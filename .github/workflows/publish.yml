@@ -48,8 +48,8 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           labels: org.opencontainers.image.title=${{ matrix.image.name }}
-      # No layer cache: its export ran in this step after the push, so every tag waited on it (16
-      # minutes at 0.5.2), and it seldom matched a build days later (docs/internals/delivery.md).
+      # No layer cache: its export would run in this step after the push and hold every tag, and a
+      # release's layers seldom match the next one's (docs/internals/delivery.md).
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

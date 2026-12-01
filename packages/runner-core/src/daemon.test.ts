@@ -133,14 +133,14 @@ function reconnectingServer(held: {
 }
 
 /**
- * A server whose first `failures` hellos fail as fetch fails them, before they reach it; then it
- * welcomes each hello, ends the first stream at once, so the runner says hello again, and keeps
- * each later one open until the runner lets it go. It keeps each hello's `cliGaps`, null for one
- * that failed.
+ * A server whose first `before` hellos fail as fetch fails them, before they reach it; then it
+ * welcomes a hello, ends that first stream at once, as a server that restarts does, fails the next
+ * `after` hellos the same way, and welcomes each hello after them, keeping each later stream open
+ * until the runner lets it go. It keeps each hello's `cliGaps`, null for one that failed.
  */
-function flakyServer(failures: number) {
+function flakyServer(before: number, after: number) {
   const gaps: unknown[] = [];
-  let left = failures;
+  const left = [before, after];
   let streams = 0;
   const serve: typeof fetch = (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
@@ -149,8 +149,9 @@ function flakyServer(failures: number) {
       return Promise.reject(signal.reason);
     }
     if (url.pathname === "/runner/hello") {
-      if (left > 0) {
-        left -= 1;
+      const failing = left[streams] ?? 0;
+      if (failing > 0) {
+        left[streams] = failing - 1;
         gaps.push(null);
         return Promise.reject(new TypeError("fetch failed"));
       }
@@ -338,9 +339,7 @@ describe("RunnerDaemon", () => {
     }
   });
 
-  // Inside the test process something always holds the event loop, so only a process of its own
-  // shows whether the runner stays up between attempts.
-  it("sends startup's answer of the CLIs' check for every hello that never got through, and checks again only once a connection has dropped", async () => {
+  it("sends startup's answer of the CLIs' check for every hello that never got through, and checks again only once for a connection that dropped, however many hellos fail after it", async () => {
     const answers: (CliSetupGap | null)[] = [
       { gap: "signed_out", detail: "agy has no sign-in", fix: "sign it in" },
       null,
@@ -359,7 +358,7 @@ describe("RunnerDaemon", () => {
     // As `apps/runner` checks at startup, before any hello.
     const cliSetup = new CliSetupCheck(log, { antigravity: agy });
     await cliSetup.check();
-    const server = flakyServer(3);
+    const server = flakyServer(3, 3);
     const runner = createRunner({
       serverUrl: "http://server",
       token: "test",
@@ -376,9 +375,19 @@ describe("RunnerDaemon", () => {
     const started = runner.start();
     try {
       await vi.waitFor(() => expect(server.streams).toBe(2), RECONNECT_WAIT_MS);
-      // Three hellos failed and the fourth got through with startup's answer, all from one check;
-      // its stream dropped, so the fifth checked again and sent what that check found.
-      expect(server.gaps).toEqual([null, null, null, { antigravity: "signed_out" }, {}]);
+      // Three hellos failed and the fourth got through with startup's answer, all from one check.
+      // Its stream dropped, so the fifth checked again; it and the next two failed, as while a
+      // server restarts, and the eighth got through with what that one check found.
+      expect(server.gaps).toEqual([
+        null,
+        null,
+        null,
+        { antigravity: "signed_out" },
+        null,
+        null,
+        null,
+        {},
+      ]);
       expect(checks).toBe(2);
     } finally {
       await runner.stop();
@@ -386,6 +395,8 @@ describe("RunnerDaemon", () => {
     }
   });
 
+  // Inside the test process something always holds the event loop, so only a process of its own
+  // shows whether the runner stays up between attempts.
   it("stays up and keeps trying while the server is unreachable", async () => {
     const script = [
       `import { createRunner } from ${JSON.stringify(path.join(import.meta.dirname, "daemon.ts"))};`,

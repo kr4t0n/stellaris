@@ -549,8 +549,10 @@ export class RunnerHub implements TurnRunner {
   }
 
   /**
-   * Stops a turn in flight, as the user asked: its runner interrupts the CLI and the turn ends
-   * `stopped`. False for a turn not in flight or on a runner that cannot stop it.
+   * Stops a turn in flight, as the user asked: its runner ends the turn `stopped`, interrupting the
+   * CLI once it runs; a turn stopped while its workspace is prepared never starts its CLI, and an
+   * Antigravity turn stopped before its first prompt ends at once and sends agy nothing. False for
+   * a turn not in flight or on a runner that cannot stop it.
    */
   async stop(turnId: Ulid, by: Name): Promise<boolean> {
     const runner = this.host.runnerOf(turnId);

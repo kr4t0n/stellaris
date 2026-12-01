@@ -291,8 +291,8 @@ export async function listAcpModels(options: AcpSessionOptions): Promise<ModelOp
 
 /**
  * Whether agy refused a request for want of a sign-in: 1.5.15 answers `session/new`,
- * `session/resume`, and `session/list` so, before any request of the network, when it has no
- * sign-in to use, an empty token file counting as none.
+ * `session/resume`, and `session/list` so when it has no sign-in to use, a token file of junk
+ * counting as none, within a second and with its network closed.
  */
 export function signInRefused(error: unknown): boolean {
   return (

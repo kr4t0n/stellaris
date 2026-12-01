@@ -192,6 +192,14 @@ In the citizen view the CLI's mark beside the citizen's name is the choice (`Cli
 
 A switch costs what a new session costs, in every conversation at once, so switch between tasks rather than in the middle of one. Memory and skills written on the old CLI may name its tools. The new CLI runs on the runner's own login of it, and its turns count against that login's quota on that runner, which other citizens on that CLI share.
 
+### A runner checks each CLI it offers for its program and its sign-in, and warns of a gap
+
+A runner offers every CLI `STELLARIS_CLIS` names, all three when it is unset, whether or not the machine can run it. So the runner checks each one it offers when it starts, before any enrollment, so a gap shows beside the code to approve, and again before every hello, through one `CliSetupCheck` in `runner-core` that `apps/runner` hands `createRunner` beside `GitIdentityCheck`: each backend that can check itself answers its `checkSetup`, without a turn or a model call, so the check spends no quota, with the CLI's gap, `missing` for its program not on the runner's `PATH` and `signed_out` for no sign-in to use, or none. Antigravity's is the only check so far ([agy's check](adapters.md#a-runner-checks-agys-program-and-sign-in-without-a-model-call)); Claude's and Codex's backends have none, so nothing is said of them.
+
+A gap is logged as a warning naming the CLI, what it lacks, and what gives it that, again only when it changes, a closed gap as a note, and a check that could not tell, by throwing, as a warning once while it keeps failing. It travels in the hello as `cliGaps`, each CLI with a gap and its gap, leaving out a CLI whose check could not tell, which `markRunner` keeps on the record and the runners view marks under the runner's name, `no agy` or `agy signed out` (`cliGapMarks`); a hello without it, from an older runner, drops what an earlier one reported, as `register` passes null. It is reported only when the runner registers, so a CLI installed or signed in clears the mark at the next reconnect or restart.
+
+The runner offers the CLI all the same, and its turns fail in the CLI's own words: agy's sign-in refusal, as the board counts it, is `auth`, which the next turn's prompt names as not the citizen's to fix. Leaving the CLI out of the offer instead would make the board refuse a switch to it, but a citizen already on it would lose its pin there, since a runner that lacks the citizen's CLI moves the pin, and its turns in a project that lives on that runner would wait in the queue with no signal saying so; and a sign-in, which the user can fix in a minute, would bring the offer back only once the runner connected again.
+
 ## Plan quota
 
 ### A CLI's quota is what its login reported, kept on its runner's record

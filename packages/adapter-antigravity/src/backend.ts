@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   AgentBackend,
   AgentSpec,
+  CliSetupGap,
   ResidentSession,
   ResidentStart,
   SessionId,
@@ -14,6 +15,7 @@ import { readPrintQuota, type RunPrint } from "./quota.js";
 import type { SpawnAgy } from "./rpc.js";
 import {
   AntigravityAcpSession,
+  checkAcpSetup,
   listAcpModels,
   PENDING_SESSION_PREFIX,
   type AcpSessionOptions,
@@ -69,6 +71,14 @@ export class AntigravityBackend implements AgentBackend {
   /** The models agy offers, asked of a server started for the question. */
   listModels(): Promise<ModelOption[]> {
     return listAcpModels(this.sessionOptions());
+  }
+
+  /**
+   * Whether agy is on the `PATH` and has a sign-in, from a session opened only to ask, as the
+   * model list opens one; it makes no model call.
+   */
+  checkSetup(): Promise<CliSetupGap | null> {
+    return checkAcpSetup(this.sessionOptions());
   }
 
   /** The plan quota from `agy -p /usage` and `/credits`, which make no model call. */

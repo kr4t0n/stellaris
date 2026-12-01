@@ -24,6 +24,7 @@ import { PaneHeader, PaneNote } from "./Pane.js";
 import { PlanQuota } from "./QuotaReadouts.js";
 import {
   heldClis,
+  cliGapMarks,
   identityGap,
   offVersion,
   runnerState,
@@ -484,6 +485,7 @@ export function RunnersView() {
   const away = registered.length - connected;
   const off = registered.filter((runner) => offVersion(runner, server)).length;
   const unidentified = registered.filter((runner) => identityGap(runner) !== null).length;
+  const unready = registered.filter((runner) => cliGapMarks(runner).length > 0).length;
   const paused = registered.filter(
     (runner) =>
       runner.paused !== undefined ||
@@ -528,6 +530,7 @@ export function RunnersView() {
           ...(server === undefined ? [] : [`server v${server}`]),
           ...(off === 0 ? [] : [`${off} on another version`]),
           ...(unidentified === 0 ? [] : [`${unidentified} without a git identity`]),
+          ...(unready === 0 ? [] : [`${unready} with a CLI missing or signed out`]),
         ].join(" · ")}
       />
       <div className="@container flex-1 overflow-y-auto px-2 py-2">
@@ -581,6 +584,7 @@ export function RunnersView() {
             const places = living(runner);
             const lives = places.length === 0 ? "no projects" : places.join(", ");
             const gap = identityGap(runner);
+            const cliGaps = cliGapMarks(runner);
             const state = runnerState(runner, now);
             const form = opened?.runner === runner.name ? opened.form : null;
             return (
@@ -608,7 +612,8 @@ export function RunnersView() {
                   })}
                   <span className="sr-only">{clis}</span>
                 </span>
-                {/* A gap in the account's git identity sits under the name, so it takes no column. */}
+                {/* A gap in the account's git identity, or a CLI's program or sign-in missing there,
+                    sits under the name, so it takes no column. */}
                 <span className="@max-[25rem]:col-start-2 @max-[25rem]:row-start-1">
                   <span className="block text-fg-primary">{runner.name}</span>
                   {gap === null ? null : (
@@ -616,6 +621,15 @@ export function RunnersView() {
                       {gap.label}
                     </span>
                   )}
+                  {cliGaps.map((mark) => (
+                    <span
+                      key={mark.cli}
+                      className="block text-xs text-amber-300"
+                      title={mark.detail}
+                    >
+                      {mark.label}
+                    </span>
+                  ))}
                 </span>
                 {/* Its own cells on one line; under 25 root ems one cell under the name. */}
                 <span className="contents @max-[25rem]:col-[2/-1] @max-[25rem]:row-start-2 @max-[25rem]:flex @max-[25rem]:min-w-0 @max-[25rem]:items-baseline @max-[25rem]:gap-x-[12px]">

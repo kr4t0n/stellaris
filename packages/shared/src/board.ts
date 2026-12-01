@@ -589,6 +589,18 @@ export const RunnerOsSchema = z.enum(["linux", "windows", "darwin"]);
 export const GitIdentityPartSchema = z.enum(["name", "email"]);
 export type GitIdentityPart = z.infer<typeof GitIdentityPartSchema>;
 
+/**
+ * What a CLI a runner offers lacks there to run a turn, as the runner found before its hello: its
+ * program on the runner's `PATH` (`missing`), or a sign-in (`signed_out`). Its turns there fail
+ * until it has it; the runner offers it all the same.
+ */
+export const CliGapSchema = z.enum(["missing", "signed_out"]);
+export type CliGap = z.infer<typeof CliGapSchema>;
+
+/** Each offered CLI's gap, for the CLIs that have one; a CLI the runner could not check is left out. */
+export const CliGapsSchema = z.partialRecord(CliKindSchema, CliGapSchema);
+export type CliGaps = z.infer<typeof CliGapsSchema>;
+
 /** When the user paused a runner, or one CLI on it, and who that was. */
 export const RunnerPauseSchema = z.object({ at: IsoDateTimeSchema, by: NameSchema });
 export type RunnerPause = z.infer<typeof RunnerPauseSchema>;
@@ -639,6 +651,11 @@ export const RunnerSchema = z.object({
    * both; absent while the runner has not said, as one from before runners checked never does.
    */
   gitIdentityMissing: z.array(GitIdentityPartSchema).optional(),
+  /**
+   * What the CLIs it offers lacked there when it last registered, empty when none lacked anything;
+   * absent while the runner has not said, as one from before runners checked never does.
+   */
+  cliGaps: CliGapsSchema.optional(),
   status: z.enum(["connected", "disconnected"]),
   lastSeen: IsoDateTimeSchema.optional(),
   /**

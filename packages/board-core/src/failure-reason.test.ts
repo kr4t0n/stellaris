@@ -318,6 +318,9 @@ const SHAPES: readonly (readonly ["claude" | "codex" | "antigravity", FailedTurn
     ),
     "auth",
   ],
+  // agy 1.5.15's `-32000` with no sign-in, the turn's whole error through the adapter, whether agy
+  // refused the new session, the resume, or the prompt.
+  ["antigravity", failed("Authentication required"), "auth"],
   ["claude", failed("Claude Code process exited with code 1"), "other"],
   [
     "claude",
@@ -340,6 +343,13 @@ const SHAPES: readonly (readonly ["claude" | "codex" | "antigravity", FailedTurn
 describe("failureReason", () => {
   it.each(SHAPES)("counts a %s turn's failure under its reason: %j", (_cli, end, reason) => {
     expect(failureReason(end)).toBe(reason);
+  });
+
+  it("reads agy's sign-in words only as the whole error", () => {
+    expect(failureReason(failed("Authentication required"))).toBe("auth");
+    // Made up: the words inside another failure's, or with more after them, are no refusal of agy's.
+    expect(failureReason(failed("the server answered 401: Authentication required"))).toBe("other");
+    expect(failureReason(failed("Authentication required: renew the key"))).toBe("other");
   });
 
   it("gives every reason for some shape of both CLIs, and no reason outside the set", () => {

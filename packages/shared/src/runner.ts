@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CliGapsSchema,
   CliKindSchema,
   GitIdentityPartSchema,
   ModelOptionSchema,
@@ -101,6 +102,12 @@ export const RunnerHelloSchema = z.object({
    * before the check, which no default fills in, so the board marks only what a runner reported.
    */
   gitIdentityMissing: z.array(GitIdentityPartSchema).optional(),
+  /**
+   * What the CLIs it offers lack to run a turn on it, checked before each hello without a turn or
+   * a model call; empty when none lacks anything, and leaving out a CLI it could not check. Absent
+   * from a runner from before the check, so the board marks only what a runner reported.
+   */
+  cliGaps: CliGapsSchema.optional(),
   /** Turns the runner runs at once, or null for no limit. */
   slots: z.number().int().positive().nullable(),
   /**

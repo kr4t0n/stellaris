@@ -20,6 +20,7 @@ import {
   saveCredentials,
   ZERO_USAGE,
   type AgentBackend,
+  type CliSetupGap,
   type PullRequestOps,
   type ResidentSession,
   type TurnControl,
@@ -6489,6 +6490,116 @@ describe("turns on a runner over the runner protocol", () => {
     const record = await board.readRunner("laptop");
     expect(record.version).toBe("0.3.21");
     expect(record).not.toHaveProperty("gitIdentityMissing");
+  });
+
+  it("keeps what a runner's CLIs lack from each hello, warning of it once", async () => {
+    const { board } = await Board.init(dir, { name: "cli-gaps" });
+    let found: CliSetupGap | null | Error = {
+      gap: "signed_out",
+      detail: "agy has no sign-in",
+      fix: "sign it in",
+    };
+    let checks = 0;
+    const agy: AgentBackend = {
+      kind: "antigravity",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+      checkSetup: () => {
+        checks += 1;
+        return found instanceof Error ? Promise.reject(found) : Promise.resolve(found);
+      },
+    };
+    const claude: AgentBackend = {
+      kind: "claude",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+    };
+    const { url, hub } = await start(board, claude);
+    const { token } = await board.addRunner(USER, "laptop");
+    const said: Array<{ level: string; message: string; context: object }> = [];
+    const note =
+      (level: string) =>
+      (context: object, message: string): void => {
+        said.push({ level, message, context });
+      };
+    const log = { info: note("info"), warn: note("warn"), error: note("error") };
+    const laptop = createRunner({
+      serverUrl: url,
+      token,
+      dataDir: path.join(dir, "laptop"),
+      // Claude's backend has no check, so the runner reports nothing of it.
+      backends: { claude, antigravity: agy },
+      version: "test",
+      slots: 1,
+      retryMs: 20,
+      // The stream goes quiet at once, so the runner connects again, and says hello, every 100 ms.
+      streamIdleMs: 100,
+      log,
+    });
+    const about = (pattern: RegExp) => said.filter((entry) => pattern.test(entry.message));
+    const cli = /antigravity/;
+
+    await laptop.start();
+    expect((await board.readRunner("laptop")).cliGaps).toEqual({ antigravity: "signed_out" });
+    // Each hello checks again, and the log speaks of a gap once, not on every reconnect.
+    await vi.waitFor(() => expect(checks).toBeGreaterThanOrEqual(3), RECONNECT_WAIT);
+    expect(about(cli)).toEqual([
+      {
+        level: "warn",
+        context: { cli: "antigravity", gap: "signed_out" },
+        message: expect.stringMatching(
+          /^this runner offers antigravity, but agy has no sign-in, so every antigravity turn on it fails: sign it in\./,
+        ),
+      },
+    ]);
+
+    // Signed in on the machine, the gap clears at the next hello.
+    found = null;
+    await vi.waitFor(
+      async () => expect((await board.readRunner("laptop")).cliGaps).toEqual({}),
+      RECONNECT_WAIT,
+    );
+    expect(about(cli).map((entry) => entry.level)).toEqual(["warn", "info"]);
+
+    // A check that fails leaves the CLI out, which the board takes as not knowing.
+    found = new Error("agy acp did not answer session/new within 15000 ms");
+    const before = checks;
+    await vi.waitFor(() => expect(checks).toBeGreaterThan(before + 1), RECONNECT_WAIT);
+    expect((await board.readRunner("laptop")).cliGaps).toEqual({});
+    expect(about(/could not check whether antigravity/)).toHaveLength(1);
+    await laptop.stop();
+
+    // An older runner's hello says nothing, so what an earlier one reported goes.
+    const hello: RunnerHello = {
+      protocol: RUNNER_PROTOCOL,
+      version: "0.5.2",
+      os: "linux",
+      clis: ["claude", "antigravity"],
+      residentClis: [],
+      steerableClis: [],
+      stoppableClis: [],
+      branchReads: true,
+      branchChanges: true,
+      quotaReads: true,
+      imageReads: true,
+      imageWrites: true,
+      projectMoves: true,
+      boardSync: false,
+      capabilities: [],
+      slots: null,
+      turns: [],
+    };
+    await hub.register("laptop", { ...hello, cliGaps: { antigravity: "missing" } });
+    expect((await board.readRunner("laptop")).cliGaps).toEqual({ antigravity: "missing" });
+    // Connecting and going away keep it.
+    const detach = await hub.attach("laptop", () => true);
+    await detach();
+    expect(await board.readRunner("laptop")).toMatchObject({
+      status: "disconnected",
+      cliGaps: { antigravity: "missing" },
+    });
+    await hub.register("laptop", hello);
+    expect(await board.readRunner("laptop")).not.toHaveProperty("cliGaps");
   });
 
   it("enrolls a runner the user approves on the board, hands its token over once, and refuses a denied one", async () => {

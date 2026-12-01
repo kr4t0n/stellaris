@@ -319,6 +319,7 @@ export class RunnerHub implements TurnRunner {
       capabilities: hello.capabilities,
       version: hello.version,
       gitIdentityMissing: hello.gitIdentityMissing ?? null,
+      cliGaps: hello.cliGaps ?? null,
       // Each connection brings the runner's board copy up to date before its first turn there.
       sync: hello.boardSync
         ? (unfinished ?? {

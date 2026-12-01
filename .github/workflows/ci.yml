@@ -69,8 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Both at once, into the runner's own Docker, where the smoke test runs them as built. No layer
-      # cache: reading publish.yml's takes a BuildKit container whose images must then be exported
-      # into Docker, and its layers seldom match a build days later, once the base images have moved.
+      # cache, as in publish.yml: a cache's layers seldom match a build days later, once the base
+      # images have moved.
       - name: Build the server and runner images
         run: |
           set -uo pipefail

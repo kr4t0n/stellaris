@@ -857,7 +857,7 @@ for (const [gap, label, detail] of [
     await page.goto("/runners");
     await expect(
       page.getByText(
-        "3 connected · 1 away · server v0.3.11 · 1 on another version · 1 without a git identity · 1 with a CLI missing or signed out",
+        "3 connected · 1 away · 1 held by a limit · server v0.3.11 · 1 on another version · 1 without a git identity · 1 with a CLI missing or signed out",
       ),
     ).toBeVisible();
     const rows = page.getByRole("list", { name: "Registered" }).getByRole("listitem");

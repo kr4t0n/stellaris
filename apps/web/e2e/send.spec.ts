@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeBoard, STAGE_TASK } from "./board.js";
+import { type FakeBoard, fakeBoard, png, POSTED_IMAGES, STAGE_TASK } from "./board.js";
 
 /** The board's content island, where a task's view opens. */
 function viewOf(page: Page) {
@@ -282,7 +282,24 @@ test("a new thread's changed title goes with a new key, and its changed first me
   expect(board.stored("Docs first, then the export view.")).toBe(1);
 });
 
-test("what is typed while a post is on its way stays in the box once it is sent", async ({
+/** Holds each post's answer until the test lets it go. */
+async function holdPosts(page: Page): Promise<PromiseWithResolvers<void>> {
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/verbs/post_message", async (route) => {
+    await held.promise;
+    await route.fallback();
+  });
+  return held;
+}
+
+/** The bodies of the posts the fake board took, in order. */
+function postsTo(board: FakeBoard): unknown[] {
+  return board.writes
+    .filter((write) => write.path === "/api/verbs/post_message")
+    .map((write) => write.body["body"]);
+}
+
+test("once a post is answered, what went leaves the box and only what was typed after it stays", async ({
   page,
 }) => {
   await fakeBoard(page);
@@ -293,11 +310,7 @@ test("what is typed while a post is on its way stays in the box once it is sent"
   const send = view.getByRole("button", { name: "Send" });
   await expect(thread).toContainText("Survey done");
 
-  const held = Promise.withResolvers<void>();
-  await page.route("**/api/verbs/post_message", async (route) => {
-    await held.promise;
-    await route.fallback();
-  });
+  const held = await holdPosts(page);
   await box.fill("First thought.");
   await box.press("Enter");
   await expect(send).toHaveAttribute("aria-busy", "true");
@@ -306,10 +319,13 @@ test("what is typed while a post is on its way stays in the box once it is sent"
   held.resolve();
   await expect(thread).toContainText("First thought.");
   await expect(send).toHaveAttribute("aria-busy", "false");
-  await expect(box).toHaveValue("First thought. And a second.");
+  await expect(box).toHaveValue("And a second.");
+  // The caret stays after what was typed, so the next key goes on from there.
+  await box.pressSequentially(" Third.");
+  await expect(box).toHaveValue("And a second. Third.");
 });
 
-test("what is typed while an approval is on its way stays in the box once it lands", async ({
+test("once an approval lands, its note leaves the box and only what was typed after it stays", async ({
   page,
 }) => {
   const board = await fakeBoard(page);
@@ -335,5 +351,228 @@ test("what is typed while an approval is on its way stays in the box once it lan
     path: "/api/verbs/advance_task",
     body: { task_id: STAGE_TASK, note: "LGTM." },
   });
-  await expect(box).toHaveValue("LGTM. One more thing.");
+  await expect(box).toHaveValue("One more thing.");
+});
+
+test("a mention picked while a post is on its way stays once the post leaves the box", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const send = view.getByRole("button", { name: "Send" });
+  await expect(thread).toContainText("Survey done");
+
+  const held = await holdPosts(page);
+  await box.fill("First thought.");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await box.press("End");
+  await box.pressSequentially(" @de");
+  await expect(view.getByRole("list", { name: "Citizens to mention" })).toBeVisible();
+  // Enter picks the mention while the list is open, and sends nothing.
+  await box.press("Enter");
+  await expect(box).toHaveValue("First thought. @desk ");
+  held.resolve();
+  await expect(thread).toContainText("First thought.");
+  await expect(box).toHaveValue("@desk ");
+  expect(postsTo(board)).toEqual(["First thought."]);
+});
+
+test("an image added while a post is on its way stays once the post leaves, and its upload still settles", async ({
+  page,
+}) => {
+  await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const send = view.getByRole("button", { name: "Send" });
+  await expect(thread).toContainText("Survey done");
+
+  const held = await holdPosts(page);
+  const upload = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === "/api/images",
+    async (route) => {
+      await upload.promise;
+      await route.fallback();
+    },
+  );
+  await box.fill("First thought.");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await box.press("End");
+  const chooser = page.waitForEvent("filechooser");
+  await view.getByRole("button", { name: "Add images" }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "wide.png", mimeType: "image/png", buffer: png(400, 100) });
+  await expect(box).toHaveValue("First thought.![Uploading wide.png…]()");
+  held.resolve();
+  await expect(thread).toContainText("First thought.");
+  await expect(box).toHaveValue("![Uploading wide.png…]()");
+  upload.resolve();
+  await expect(box).toHaveValue(`![wide.png](image:${POSTED_IMAGES[0]})`);
+});
+
+test("a mention whose list is open when a post's answer lands is picked where the caret is", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const send = view.getByRole("button", { name: "Send" });
+  const list = view.getByRole("list", { name: "Citizens to mention" });
+  await expect(thread).toContainText("Survey done");
+
+  const held = await holdPosts(page);
+  await box.fill("First thought.");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await box.press("End");
+  await box.pressSequentially(" @de");
+  await expect(list).toBeVisible();
+  held.resolve();
+  await expect(thread).toContainText("First thought.");
+  await expect(box).toHaveValue("@de");
+  await expect(list).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue("@desk ");
+  await box.pressSequentially("look");
+  await expect(box).toHaveValue("@desk look");
+  expect(postsTo(board)).toEqual(["First thought."]);
+});
+
+test("a mention typed while an image uploads is picked once the upload settles", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const list = view.getByRole("list", { name: "Citizens to mention" });
+  await expect(thread).toContainText("Survey done");
+
+  const upload = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === "/api/images",
+    async (route) => {
+      await upload.promise;
+      await route.fallback();
+    },
+  );
+  await box.fill("Look ");
+  await box.press("End");
+  const chooser = page.waitForEvent("filechooser");
+  await view.getByRole("button", { name: "Add images" }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "wide.png", mimeType: "image/png", buffer: png(400, 100) });
+  await expect(box).toHaveValue("Look ![Uploading wide.png…]()");
+  await box.pressSequentially(" @de");
+  await expect(list).toBeVisible();
+  upload.resolve();
+  const image = `![wide.png](image:${POSTED_IMAGES[0]})`;
+  await expect(box).toHaveValue(`Look ${image} @de`);
+  await expect(list).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue(`Look ${image} @desk `);
+  // Enter picked the name and sent nothing: the one post is the one Send makes now.
+  await box.pressSequentially("look");
+  await box.press("Enter");
+  await expect(box).toHaveValue("");
+  expect(postsTo(board)).toEqual([`Look ${image} @desk look`]);
+});
+
+test("a post changed while it went stays in the box as it was left", async ({ page }) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const send = view.getByRole("button", { name: "Send" });
+  await expect(thread).toContainText("Survey done");
+
+  const held = await holdPosts(page);
+  await box.fill("Ship teh");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  // Its last word replaced in one edit, as a spelling correction makes it.
+  await box.press("End");
+  await box.press("Shift+Control+ArrowLeft");
+  await page.keyboard.insertText("the");
+  held.resolve();
+  await expect(thread).toContainText("Ship teh");
+  await expect(send).toHaveAttribute("aria-busy", "false");
+  await expect(box).toHaveValue("Ship the");
+  expect(postsTo(board)).toEqual(["Ship teh"]);
+});
+
+// MDN's keydown page: compositionend may fire before the keydown of the key that ends it, which then
+// reads isComposing false and keyCode 229. Both orders of that keydown and the commit are played.
+for (const order of ["committed before", "committed after"] as const) {
+  test(`Return that ends an input method's composition sends nothing, ${order} its keydown`, async ({
+    page,
+  }) => {
+    const board = await fakeBoard(page);
+    await page.goto(`/task/${STAGE_TASK}`);
+    const view = viewOf(page);
+    const thread = view.getByRole("region", { name: "Thread" });
+    const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+    await expect(thread).toContainText("Survey done");
+
+    const cdp = await page.context().newCDPSession(page);
+    await box.fill("Hello ");
+    await box.press("End");
+    await cdp.send("Input.imeSetComposition", { text: "wor", selectionStart: 3, selectionEnd: 3 });
+    const commit = () => cdp.send("Input.insertText", { text: "world" });
+    if (order === "committed before") {
+      await commit();
+    }
+    await box.dispatchEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      keyCode: 229,
+      isComposing: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    if (order === "committed after") {
+      await commit();
+    }
+    await expect(box).toHaveValue("Hello world");
+    await box.pressSequentially(" again");
+    await box.press("Enter");
+    await expect(thread).toContainText("Hello world again");
+    await expect(box).toHaveValue("");
+    expect(postsTo(board)).toEqual(["Hello world again"]);
+  });
+}
+
+test("the steer box keeps its mention before what was typed while its post went", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page, { inFlight: true });
+  await page.goto("/citizen/desk");
+  const view = viewOf(page);
+  const box = view.getByLabel("Message desk while it works");
+  await expect(box).toHaveValue("@desk ");
+
+  const send = view.getByRole("button", { name: "Send" });
+  const held = await holdPosts(page);
+  await box.fill("@desk also check the runners");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await box.press("End");
+  await box.pressSequentially(" and the logs");
+  held.resolve();
+  await expect(send).toHaveAttribute("aria-busy", "false");
+  expect(postsTo(board)).toEqual(["@desk also check the runners"]);
+  await expect(box).toHaveValue("@desk and the logs");
 });

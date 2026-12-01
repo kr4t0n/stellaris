@@ -127,8 +127,8 @@ export function Composer({
   /** Each upload's file as an object URL, by its line, its thumbnail until the board keeps it. */
   const previewUrls = useRef(new Map<string, string>());
   const [previews, setPreviews] = useState<ReadonlyMap<string, string>>(new Map());
-  // Where the caret goes once a completed mention has rendered; set in the same frame, before
-  // the next keystroke can land.
+  // Where the caret goes once new text has rendered (a completed mention, a settled upload, a
+  // post's answer); set in the same frame, before the next keystroke can land.
   const pendingCaret = useRef<number | null>(null);
 
   /**
@@ -249,11 +249,20 @@ export function Composer({
     }
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-    if (pendingCaret.current !== null) {
-      element.setSelectionRange(pendingCaret.current, pendingCaret.current);
-      pendingCaret.current = null;
-    }
   });
+
+  // A caret set with new text goes into the box once it holds the text, and into `caret`, where
+  // the mention being typed is read: a post's answer or a settled upload moves it with no key or
+  // select to tell `caret`.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null) {
+      return;
+    }
+    const at = Math.min(pendingCaret.current, text.length);
+    pendingCaret.current = null;
+    box.current?.setSelectionRange(at, at);
+    setCaret(at);
+  }, [text, pendingCaret]);
 
   const fragment = dismissed ? null : mentionAt(text, caret);
   const citizens = (members.data ?? []).filter(

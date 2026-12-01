@@ -248,7 +248,7 @@ A list that keeps to its newest item has to stay there when its own box changes 
 
 ### The composer sets the caret in a layout effect
 
-Completing a mention replaces the text, and a caret set in `requestAnimationFrame` raced the next keystroke and scrambled what was typed. `pendingCaret` is applied in the same commit as the new text.
+Completing a mention replaces the text, and a caret set in `requestAnimationFrame` raced the next keystroke and scrambled what was typed. `pendingCaret` is applied in the same commit as the new text, and put in the `caret` state too, where `mentionAt` reads the mention being typed: a settled upload or a post's answer moves the box's caret with no key or select to tell that state, so until 2026-12-01 a mention picked right after either went in at the old caret (`@de@desk `), or its list closed and Enter sent the post.
 
 ### `applyLive` takes its step cap as an options object
 

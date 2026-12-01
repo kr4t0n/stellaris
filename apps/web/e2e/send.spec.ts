@@ -418,6 +418,78 @@ test("an image added while a post is on its way stays once the post leaves, and 
   await expect(box).toHaveValue(`![wide.png](image:${POSTED_IMAGES[0]})`);
 });
 
+test("a mention whose list is open when a post's answer lands is picked where the caret is", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const send = view.getByRole("button", { name: "Send" });
+  const list = view.getByRole("list", { name: "Citizens to mention" });
+  await expect(thread).toContainText("Survey done");
+
+  const held = await holdPosts(page);
+  await box.fill("First thought.");
+  await box.press("Enter");
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await box.press("End");
+  await box.pressSequentially(" @de");
+  await expect(list).toBeVisible();
+  held.resolve();
+  await expect(thread).toContainText("First thought.");
+  await expect(box).toHaveValue("@de");
+  await expect(list).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue("@desk ");
+  await box.pressSequentially("look");
+  await expect(box).toHaveValue("@desk look");
+  expect(postsTo(board)).toEqual(["First thought."]);
+});
+
+test("a mention typed while an image uploads is picked once the upload settles", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page);
+  await page.goto(`/task/${STAGE_TASK}`);
+  const view = viewOf(page);
+  const thread = view.getByRole("region", { name: "Thread" });
+  const box = view.getByRole("textbox", { name: "Write in the task's thread" });
+  const list = view.getByRole("list", { name: "Citizens to mention" });
+  await expect(thread).toContainText("Survey done");
+
+  const upload = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === "/api/images",
+    async (route) => {
+      await upload.promise;
+      await route.fallback();
+    },
+  );
+  await box.fill("Look ");
+  await box.press("End");
+  const chooser = page.waitForEvent("filechooser");
+  await view.getByRole("button", { name: "Add images" }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "wide.png", mimeType: "image/png", buffer: png(400, 100) });
+  await expect(box).toHaveValue("Look ![Uploading wide.png…]()");
+  await box.pressSequentially(" @de");
+  await expect(list).toBeVisible();
+  upload.resolve();
+  const image = `![wide.png](image:${POSTED_IMAGES[0]})`;
+  await expect(box).toHaveValue(`Look ${image} @de`);
+  await expect(list).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue(`Look ${image} @desk `);
+  // Enter picked the name and sent nothing: the one post is the one Send makes now.
+  await box.pressSequentially("look");
+  await box.press("Enter");
+  await expect(box).toHaveValue("");
+  expect(postsTo(board)).toEqual([`Look ${image} @desk look`]);
+});
+
 test("a post changed while it went stays in the box as it was left", async ({ page }) => {
   const board = await fakeBoard(page);
   await page.goto(`/task/${STAGE_TASK}`);

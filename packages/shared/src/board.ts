@@ -590,7 +590,7 @@ export const GitIdentityPartSchema = z.enum(["name", "email"]);
 export type GitIdentityPart = z.infer<typeof GitIdentityPartSchema>;
 
 /**
- * What a CLI a runner offers lacks there to run a turn, as the runner found before its hello: its
+ * What a CLI a runner offers lacks there to run a turn, as the runner last found it: its
  * program on the runner's `PATH` (`missing`), or a sign-in (`signed_out`). Its turns there fail
  * until it has it; the runner offers it all the same.
  */

@@ -47,7 +47,10 @@ export interface RunnerDaemonOptions {
   readonly postForMs?: number | undefined;
   /** The watch on the account's git identity, checked before every hello; a new one unless set. */
   readonly gitIdentity?: GitIdentityCheck | undefined;
-  /** The watch on the offered CLIs' programs and sign-ins, checked before every hello; none unless set. */
+  /**
+   * The watch on the offered CLIs' programs and sign-ins, checked for the first hello unless it has
+   * an answer, and again only once a connection has dropped; none unless set.
+   */
   readonly cliSetup?: CliSetupCheck | undefined;
 }
 
@@ -293,13 +296,24 @@ export class RunnerDaemon {
   ): Promise<void> {
     let delay = this.retryMs;
     let everOpened = false;
+    // Whether a stream has opened and ended since the CLIs were last checked. A CLI's check starts
+    // its program (agy's opens a session, which leaves a conversation file behind), so a hello sends
+    // the last answer, from startup or an earlier hello, until a connection has dropped: a retry of a
+    // hello that never got through asks nothing again.
+    let recheck = false;
     while (!this.stopped) {
+      let streamOpened = false;
       try {
         const { all, resident, steerable, stoppable } = this.executor.clis;
         const [gitIdentityMissing, cliGaps] = await Promise.all([
           this.identity.check(),
-          this.cliSetup?.check(),
+          this.cliSetup === undefined
+            ? undefined
+            : this.cliSetup.last !== undefined && !recheck
+              ? this.cliSetup.last
+              : this.cliSetup.check(),
         ]);
+        recheck = false;
         const hello: RunnerHelloInput = {
           protocol: RUNNER_PROTOCOL,
           version: this.version,
@@ -335,6 +349,7 @@ export class RunnerDaemon {
           onOpen: () => {
             delay = this.retryMs;
             everOpened = true;
+            streamOpened = true;
             opened();
             void this.reportHeld();
             // The server holds the runner's turns from its hello until it reports the copy synced.
@@ -357,6 +372,9 @@ export class RunnerDaemon {
         if (!this.stopped) {
           this.log.warn({ error: describeError(error) }, "runner connection failed");
         }
+      }
+      if (streamOpened) {
+        recheck = true;
       }
       if (this.stopped) {
         break;

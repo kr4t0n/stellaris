@@ -103,9 +103,10 @@ export const RunnerHelloSchema = z.object({
    */
   gitIdentityMissing: z.array(GitIdentityPartSchema).optional(),
   /**
-   * What the CLIs it offers lack to run a turn on it, checked before each hello without a turn or
-   * a model call; empty when none lacks anything, and leaving out a CLI it could not check. Absent
-   * from a runner from before the check, so the board marks only what a runner reported.
+   * What the CLIs it offers lack to run a turn on it, checked at startup and again once a connection
+   * has dropped, without a turn or a model call; empty when none lacks anything, and leaving out a
+   * CLI it could not check. Absent from a runner from before the check, so the board marks only
+   * what a runner reported.
    */
   cliGaps: CliGapsSchema.optional(),
   /** Turns the runner runs at once, or null for no limit. */

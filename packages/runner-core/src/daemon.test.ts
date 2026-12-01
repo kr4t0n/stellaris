@@ -3,10 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { execa } from "execa";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CliSetupCheck } from "./cli-setup.js";
 import { RunnerHttpError } from "./client.js";
 import { EventSender, createRunner, persist } from "./daemon.js";
 import { GitIdentityCheck } from "./git-identity.js";
+import type { AgentBackend, CliSetupGap } from "./types.js";
+
+/** How long a test waits for a runner to have connected again; it retries after 5 ms, doubling. */
+const RECONNECT_WAIT_MS = 10_000;
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -123,6 +128,60 @@ function reconnectingServer(held: {
         controller.close();
       }
       open.clear();
+    },
+  };
+}
+
+/**
+ * A server whose first `failures` hellos fail as fetch fails them, before they reach it; then it
+ * welcomes each hello, ends the first stream at once, so the runner says hello again, and keeps
+ * each later one open until the runner lets it go. It keeps each hello's `cliGaps`, null for one
+ * that failed.
+ */
+function flakyServer(failures: number) {
+  const gaps: unknown[] = [];
+  let left = failures;
+  let streams = 0;
+  const serve: typeof fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const signal = init?.signal ?? null;
+    if (signal?.aborted === true) {
+      return Promise.reject(signal.reason);
+    }
+    if (url.pathname === "/runner/hello") {
+      if (left > 0) {
+        left -= 1;
+        gaps.push(null);
+        return Promise.reject(new TypeError("fetch failed"));
+      }
+      const hello: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+      gaps.push(
+        typeof hello === "object" && hello !== null && "cliGaps" in hello
+          ? hello.cliGaps
+          : undefined,
+      );
+      return Promise.resolve(Response.json({ name: "pod", version: "test" }));
+    }
+    if (url.pathname !== "/runner/stream") {
+      return Promise.resolve(Response.json({ ok: true }));
+    }
+    streams += 1;
+    if (streams === 1) {
+      return Promise.resolve(new Response(": attached\n\n"));
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(": attached\n\n"));
+        signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      },
+    });
+    return Promise.resolve(new Response(body));
+  };
+  return {
+    fetch: serve,
+    gaps,
+    get streams() {
+      return streams;
     },
   };
 }
@@ -281,6 +340,52 @@ describe("RunnerDaemon", () => {
 
   // Inside the test process something always holds the event loop, so only a process of its own
   // shows whether the runner stays up between attempts.
+  it("sends startup's answer of the CLIs' check for every hello that never got through, and checks again only once a connection has dropped", async () => {
+    const answers: (CliSetupGap | null)[] = [
+      { gap: "signed_out", detail: "agy has no sign-in", fix: "sign it in" },
+      null,
+    ];
+    let checks = 0;
+    const agy: AgentBackend = {
+      kind: "antigravity",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.reject(new Error("no turns here")),
+      checkSetup: () => {
+        checks += 1;
+        return Promise.resolve(answers[checks - 1] ?? null);
+      },
+    };
+    const log = { info() {}, warn() {}, error() {} };
+    // As `apps/runner` checks at startup, before any hello.
+    const cliSetup = new CliSetupCheck(log, { antigravity: agy });
+    await cliSetup.check();
+    const server = flakyServer(3);
+    const runner = createRunner({
+      serverUrl: "http://server",
+      token: "test",
+      dataDir: dir,
+      backends: { antigravity: agy },
+      version: "test",
+      slots: 1,
+      retryMs: 5,
+      fetch: server.fetch,
+      log,
+      gitIdentity: new GitIdentityCheck(log, () => Promise.resolve([])),
+      cliSetup,
+    });
+    const started = runner.start();
+    try {
+      await vi.waitFor(() => expect(server.streams).toBe(2), RECONNECT_WAIT_MS);
+      // Three hellos failed and the fourth got through with startup's answer, all from one check;
+      // its stream dropped, so the fifth checked again and sent what that check found.
+      expect(server.gaps).toEqual([null, null, null, { antigravity: "signed_out" }, {}]);
+      expect(checks).toBe(2);
+    } finally {
+      await runner.stop();
+      await started;
+    }
+  });
+
   it("stays up and keeps trying while the server is unreachable", async () => {
     const script = [
       `import { createRunner } from ${JSON.stringify(path.join(import.meta.dirname, "daemon.ts"))};`,

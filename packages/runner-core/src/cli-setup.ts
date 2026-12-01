@@ -13,18 +13,24 @@ export function cliSetupWarning(cli: CliKind, found: CliSetupGap): string {
 
 /**
  * The runner's watch on the CLIs it offers, as each one's backend checks itself: its program and its
- * sign-in. It checks when asked, at startup and before every hello, and warns when a CLI's gap
- * appears or changes, notes when it closes, and warns once while a check fails, so a runner that
- * reconnects often warns once. It is only a warning: the runner offers the CLI all the same, and
- * its turns fail in the CLI's own words.
+ * sign-in. It checks when asked, at startup and when the runner connects again once a connection
+ * has dropped, and warns when a CLI's gap appears or changes, notes when it closes, and warns once
+ * while a check fails, so a runner that reconnects often warns once. It is only a warning: the
+ * runner offers the CLI all the same, and its turns fail in the CLI's own words.
  */
 export class CliSetupCheck {
   private readonly logged = new Map<CliKind, Logged>();
+  private answer: CliGaps | undefined;
 
   constructor(
     private readonly log: RunnerLog,
     private readonly backends: Partial<Record<CliKind, AgentBackend>>,
   ) {}
+
+  /** What the last check found, or undefined before the first; a hello that asks nothing new sends it. */
+  get last(): CliGaps | undefined {
+    return this.answer;
+  }
 
   /** Each offered CLI's gap, for those that have one; a CLI with no check, or whose check failed, is left out. */
   async check(): Promise<CliGaps> {
@@ -60,6 +66,7 @@ export class CliSetupCheck {
         return gap === null ? null : [cli, gap.gap];
       }),
     );
-    return Object.fromEntries(found.filter((entry) => entry !== null));
+    this.answer = Object.fromEntries(found.filter((entry) => entry !== null));
+    return this.answer;
   }
 }

@@ -6541,7 +6541,8 @@ describe("turns on a runner over the runner protocol", () => {
 
     await laptop.start();
     expect((await board.readRunner("laptop")).cliGaps).toEqual({ antigravity: "signed_out" });
-    // Each hello checks again, and the log speaks of a gap once, not on every reconnect.
+    // Each reconnect after the stream went quiet checks again, and the log speaks of a gap once,
+    // not on every reconnect.
     await vi.waitFor(() => expect(checks).toBeGreaterThanOrEqual(3), RECONNECT_WAIT);
     expect(about(cli)).toEqual([
       {

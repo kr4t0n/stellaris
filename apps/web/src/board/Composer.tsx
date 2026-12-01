@@ -15,6 +15,7 @@ import { newIdempotencyKey, withMessage } from "../lib/messages.js";
 import { useMembers, useSession, useUploadedImage } from "../lib/session.js";
 import { askTitle } from "./asks.js";
 import {
+  afterSent,
   completeMention,
   type DraftImage,
   draftImages,
@@ -140,6 +141,22 @@ export function Composer({
     threadId?: string;
   } | null>(null);
 
+  /**
+   * Takes `body`, what went, out of the box once its answer came, keeping what was typed after it
+   * with the caret among the same characters; a box whose sent text was changed on its way stays.
+   */
+  const leave = (body: string): void => {
+    setText((now) => {
+      const left = afterSent(now, caret, body, initialText);
+      if (left === null || left.text === now) {
+        return now;
+      }
+      // Setting the box's text moves its caret to the end, so it goes back among the same words.
+      pendingCaret.current = left.caret;
+      return left.text;
+    });
+  };
+
   const send = useMutation({
     mutationFn: async (body: string) => {
       const post =
@@ -166,8 +183,8 @@ export function Composer({
     onMutate: () => act.reset(),
     onSuccess: (message, body) => {
       pending.current = null;
-      // What was typed while the post was on its way stays in the box.
-      setText((now) => (now.trim() === body ? initialText : now));
+      // What went leaves the box, and only what was typed after it while it went stays.
+      leave(body);
       setUploadFailure(null);
       // The answer carries the message, so it shows now; the board's event for it reads the thread
       // or channel again, once, which a read here would only repeat.
@@ -195,8 +212,8 @@ export function Composer({
     mutationFn: ({ index, body }: { index: number; body: string }) =>
       actions[index]?.run(body) ?? Promise.resolve(),
     onSuccess: (_, { body }) => {
-      // What was typed while the action went stays in the box, as after a send.
-      setText((now) => (now.trim() === body ? initialText : now));
+      // The note leaves the box, and only what was typed after it stays, as after a send.
+      leave(body);
       setUploadFailure(null);
       if ("threadId" in target) {
         void client.invalidateQueries({ queryKey: ["thread", target.threadId] });
@@ -384,7 +401,14 @@ export function Composer({
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    // A Return that ends an input method's composition may come after the composition has ended,
+    // so `isComposing` reads false while its `keyCode` is still 229; it only ends the composition.
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.nativeEvent.keyCode !== 229
+    ) {
       event.preventDefault();
       submit();
       return;

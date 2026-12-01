@@ -95,7 +95,10 @@ export function Composer({
 }: {
   target: Target;
   placeholder: string;
-  /** What the box starts with, and returns to after a send, such as a mention. */
+  /**
+   * What the box starts with, such as a mention, and returns to after a send, before what was
+   * typed after it.
+   */
   initialText?: string;
   className?: string;
   /** For a composer the user just opened, such as the ask box. */

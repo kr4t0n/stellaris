@@ -26,7 +26,7 @@ A channel shows its messages by time, each thread hanging off it as one quiet li
 
 While a stage waits on you, a green check stands to the right of Send, at the end of the row: **Approve** at a gate and **Advance** at any other stage, finishing it with what the box holds, if anything, as its note. On a pull-request task's last stage it waits greyed until a pull request is linked, as its tooltip and the Pull request row say. A task with no thread to write in has the check alone.
 
-You can post, open a thread, close a topic's thread with a summary, and write in a task's thread, all as the user through the board's verbs. Typing `@` offers the citizens to mention; Enter sends, and never approves, and Shift+Enter starts a new line. Send is the round arrow beside the box, lit while there is something to send, dim while the box is empty or an image uploads, and turning while the post goes. A channel with messages this browser has not shown has its name in bold.
+You can post, open a thread, close a topic's thread with a summary, and write in a task's thread, all as the user through the board's verbs. Typing `@` offers the citizens to mention; Enter sends, and never approves, Shift+Enter starts a new line, and an Enter that ends an input method's composition only ends it. Send is the round arrow beside the box, lit while there is something to send, dim while the box is empty or an image uploads, and turning while the post goes. Once the post is answered it leaves the box, and only what you typed after it stays. A channel with messages this browser has not shown has its name in bold.
 
 ## Ids, paths, and files
 

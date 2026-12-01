@@ -1,6 +1,7 @@
 import { CliQuotaSchema, NAME_PATTERN, RunnerSchema, type Runner } from "@stellaris/shared";
 import { describe, expect, it } from "vitest";
 import {
+  cliGapMarks,
   heldClis,
   identityGap,
   offVersion,
@@ -60,6 +61,31 @@ describe("identityGap", () => {
         /^Its account has no git user\.name or user\.email, so git refuses/,
       ),
     });
+  });
+});
+
+describe("cliGapMarks", () => {
+  it("marks each offered CLI a runner reported a gap for, in the runner's order", () => {
+    expect(cliGapMarks({ clis: ["claude", "antigravity"] })).toEqual([]);
+    expect(cliGapMarks({ clis: ["claude", "antigravity"], cliGaps: {} })).toEqual([]);
+    expect(
+      cliGapMarks({ clis: ["claude", "antigravity"], cliGaps: { antigravity: "signed_out" } }),
+    ).toEqual([
+      {
+        cli: "antigravity",
+        label: "agy signed out",
+        detail:
+          "It offers antigravity but its agy has no sign-in, so every antigravity turn on it fails.",
+      },
+    ]);
+    expect(
+      cliGapMarks({
+        clis: ["codex", "antigravity"],
+        cliGaps: { antigravity: "missing", codex: "signed_out" },
+      }).map((mark) => mark.label),
+    ).toEqual(["codex signed out", "no agy"]);
+    // A gap for a CLI the runner no longer offers is no mark.
+    expect(cliGapMarks({ clis: ["claude"], cliGaps: { antigravity: "missing" } })).toEqual([]);
   });
 });
 

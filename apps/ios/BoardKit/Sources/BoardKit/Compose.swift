@@ -1,9 +1,10 @@
 // The mention being typed in a draft, a port of `mentionAt` and `completeMention` in the web's
-// `apps/web/src/board/compose.ts`, and the place an image holds in it while it uploads, a port of
+// `apps/web/src/board/compose.ts`, the place an image holds in it while it uploads, a port of
 // `uploadingImage`, `uploadPlaceholder`, `insertAt`, and `settleUpload` there, and of
-// `imageDescription` in `packages/shared/src/images.ts`. Both run the case tables
-// `apps/ios/fixtures/cases/compose.json` and `uploads.json`. Positions count UTF-16 code units, as
-// the web's string indices do.
+// `imageDescription` in `packages/shared/src/images.ts`, and what stays of it once a post is
+// answered, a port of `afterSent`. Both run the case tables `apps/ios/fixtures/cases/compose.json`,
+// `uploads.json`, and `after-sent.json`. Positions count UTF-16 code units, as the web's string
+// indices do.
 
 /// The `@name` being typed where the caret is: where its `@` is and what is typed of the name.
 public struct MentionFragment: Sendable, Hashable, Decodable {
@@ -226,6 +227,57 @@ public func removeDraftImage(_ text: String, caret: Int, image: DraftImage) -> D
 /// app ended holds one with no upload left to fill it.
 public func droppingUploadLines(_ text: String) -> String {
   text.replacing(/!\[Uploading [^\]\n]*…\]\(\)/, with: "")
+}
+
+/// The draft once what went from it, `sent` (as sent, trimmed), was answered, and where its caret
+/// goes: what follows `sent` in it, from its first character that isn't blank, after `initial`,
+/// what the draft starts with, unless it starts with that already, or `initial` alone when nothing
+/// follows; nil when the draft no longer begins with `sent`, as when a word of it was changed on
+/// its way, so the draft stays as it was left. Blank is what JavaScript's `trim` takes, which
+/// differs from Foundation's `whitespacesAndNewlines` at U+0085 and U+FEFF.
+public func afterSent(_ text: String, caret: Int, sent: String, initial: String) -> DraftEdit? {
+  let units = Array(text.utf16)
+  let went = Array(sent.utf16)
+  let lead = blanks(units, from: 0)
+  guard units.count - lead >= went.count, units[lead..<(lead + went.count)].elementsEqual(went)
+  else {
+    return nil
+  }
+  let from = blanks(units, from: lead + went.count)
+  let rest = Array(units[from...])
+  if rest.isEmpty {
+    return DraftEdit(text: initial, caret: initial.utf16.count)
+  }
+  let start = Array(initial.utf16)
+  let opening = blanks(start, from: 0)
+  var closing = start.count
+  while closing > opening, isBlankUnit(start[closing - 1]) {
+    closing -= 1
+  }
+  let before = rest.starts(with: start[opening..<closing]) ? [] : start
+  return DraftEdit(
+    text: String(decoding: before + rest, as: UTF16.self),
+    caret: before.count + max(caret - from, 0))
+}
+
+/// Where the blanks from `start` in `units` end.
+private func blanks(_ units: [UInt16], from start: Int) -> Int {
+  var end = start
+  while end < units.count, isBlankUnit(units[end]) {
+    end += 1
+  }
+  return end
+}
+
+/// A code unit JavaScript's `trim` takes: its white space, U+FEFF and every space separator among
+/// them, and its line terminators.
+private func isBlankUnit(_ unit: UInt16) -> Bool {
+  switch unit {
+  case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
+    0xFEFF:
+    true
+  default: false
+  }
 }
 
 private let bracket = UInt16(UInt8(ascii: "]"))

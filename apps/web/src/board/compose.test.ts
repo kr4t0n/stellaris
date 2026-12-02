@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import sentCases from "../../../ios/fixtures/cases/after-sent.json?raw";
 import composeCases from "../../../ios/fixtures/cases/compose.json?raw";
 import uploadCases from "../../../ios/fixtures/cases/uploads.json?raw";
 import {
@@ -169,51 +170,26 @@ describe("composing", () => {
     }
   });
 
-  it("takes what went out of the box once it is answered and keeps what was typed after it", () => {
-    // Nothing typed since: the box goes back to what it starts with.
-    expect(afterSent("First thought.", 14, "First thought.", "")).toEqual({ text: "", caret: 0 });
-    expect(afterSent("  First thought.\n", 17, "First thought.", "@ada ")).toEqual({
-      text: "@ada ",
-      caret: 5,
-    });
-    // What follows stays from its first character that isn't blank, the caret among the same ones.
-    expect(afterSent("First thought. And a second.", 28, "First thought.", "")).toEqual({
-      text: "And a second.",
-      caret: 13,
-    });
-    expect(afterSent("First thought. And a second.", 18, "First thought.", "")).toEqual({
-      text: "And a second.",
-      caret: 3,
-    });
-    expect(afterSent(" First thought.\n\n- one\n", 23, "First thought.", "")).toEqual({
-      text: "- one\n",
-      caret: 6,
-    });
-    // A caret left inside what went goes to the start of what stays.
-    expect(afterSent("First thought. More", 3, "First thought.", "")).toEqual({
-      text: "More",
-      caret: 0,
-    });
-    // What the box starts with comes first, unless what stays starts with it already.
+  // The iOS app's port runs the same table (apps/ios/fixtures/cases).
+  it("takes what went out of the box once it is answered, as the iOS port does", () => {
+    const cases = z
+      .object({
+        name: z.string(),
+        text: z.string(),
+        caret: z.number(),
+        sent: z.string(),
+        initial: z.string(),
+        result: z.object({ text: z.string(), caret: z.number() }).nullable(),
+      })
+      .array()
+      .parse(JSON.parse(sentCases));
+    expect(cases.length).toBeGreaterThan(15);
     expect(
-      afterSent("@ada check the runners and the logs", 35, "@ada check the runners", "@ada "),
-    ).toEqual({ text: "@ada and the logs", caret: 17 });
-    expect(
-      afterSent("@ada check the runners @ada too", 31, "@ada check the runners", "@ada "),
-    ).toEqual({ text: "@ada too", caret: 8 });
-    // An approval with no note: everything typed while it went stays.
-    expect(afterSent(" One more thing.", 16, "", "")).toEqual({
-      text: "One more thing.",
-      caret: 15,
-    });
-    expect(afterSent("", 0, "", "")).toEqual({ text: "", caret: 0 });
-  });
-
-  it("leaves the box as it is when what went was changed on its way", () => {
-    expect(afterSent("Ship the", 8, "Ship teh", "")).toBeNull();
-    expect(afterSent("Hey there", 9, "Hello", "")).toBeNull();
-    expect(afterSent("Oops. First thought.", 20, "First thought.", "")).toBeNull();
-    expect(afterSent("First thought", 13, "First thought.", "")).toBeNull();
+      cases.map((each) => ({
+        name: each.name,
+        result: afterSent(each.text, each.caret, each.sent, each.initial),
+      })),
+    ).toEqual(cases.map((each) => ({ name: each.name, result: each.result })));
   });
 
   it("lists names as a sentence", () => {

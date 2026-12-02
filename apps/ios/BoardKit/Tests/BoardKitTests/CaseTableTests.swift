@@ -4,8 +4,8 @@ import Testing
 @testable import BoardKit
 
 /// The ports run the case tables the web's own `staleKeys`, `needsYou`, `postedLine`, `withTitles`,
-/// link, `mentionAt`, upload placeholder, `firstParagraph`, `describeCharter`, and file tests run,
-/// and the one `withoutMetadata` in `shared` runs.
+/// link, `mentionAt`, upload placeholder, `afterSent`, `firstParagraph`, `describeCharter`, and
+/// file tests run, and the one `withoutMetadata` in `shared` runs.
 @Suite struct CaseTableTests {
   struct StaleKeysCase: Decodable {
     let event: BoardEvent
@@ -221,6 +221,26 @@ import Testing
         #expect(
           done == CompletedMention(text: completed.text, caret: completed.caret), "\(each.name)")
       }
+    }
+  }
+
+  struct AfterSentCase: Decodable {
+    let name: String
+    let text: String
+    let caret: Int
+    let sent: String
+    let initial: String
+    let result: DraftEdit?
+  }
+
+  @Test func aSentPostLeavesTheDraftAsOnTheWeb() throws {
+    let cases = try Fixture.table("after-sent", as: [AfterSentCase].self)
+    #expect(cases.count > 15)
+    for each in cases {
+      let left = afterSent(each.text, caret: each.caret, sent: each.sent, initial: each.initial)
+      // By UTF-16 code units, as the web compares text.
+      #expect(left.map { units([$0.text]) } == each.result.map { units([$0.text]) }, "\(each.name)")
+      #expect(left?.caret == each.result?.caret, "\(each.name)")
     }
   }
 

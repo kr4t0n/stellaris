@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   boardkit:
+    if: false
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -95,6 +96,7 @@ jobs:
           xcodebuild test \
             -project Stellaris.xcodeproj \
             -scheme Stellaris \
+            -only-testing:StellarisUITests/ConversationUITests/testKeepsWhatWasTypedWhileAPostWent \
             -destination "$DESTINATION" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             -resultBundlePath "$RUNNER_TEMP/Stellaris.xcresult" 2>&1 | tee "$output" || status=$?

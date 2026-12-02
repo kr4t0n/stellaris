@@ -560,7 +560,7 @@ struct DraftField: View {
     let key = model.memory?.postKey(for: body, in: conversation) ?? UUID().uuidString
     Task {
       do {
-        follow(try await model.postDraft(body, in: conversation, key: key) { caret() })
+        _ = try await model.postDraft(body, in: conversation, key: key) { caret() }
       } catch let refusal as BoardError where refusal.status != 0 {
         failure = refusal.message
       } catch {

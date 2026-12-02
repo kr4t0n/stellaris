@@ -13,7 +13,7 @@
   /// web at `images.example.com`, on a runner alone, and gone, and a link to a file on the task's
   /// branch. It answers that branch and the demo project's default branch, a folder of each depth
   /// and a file of each kind, which the token `runner-away` finds away and `empty-branch` empty.
-  /// It takes posts and new threads,
+  /// It takes posts, which it answers six seconds late for the token `slow-posts`, and new threads,
   /// images the user posts, which it answers six seconds late for the token `slow-uploads`, the
   /// user's advance of a task's stage, the user's approval or rejection of a proposal, and a new
   /// dashboard for the demo project, which its reads then show to the token that wrote them alone,
@@ -119,9 +119,7 @@
         client?.urlProtocolDidFinishLoading(self)
         return
       }
-      if request.httpMethod == "POST", url.path(percentEncoded: true) == "/api/images",
-        request.value(forHTTPHeaderField: "Authorization") == "Bearer slow-uploads"
-      {
+      if FakeBoard.answersLate(request) {
         let late = Late(request: self, loop: CFRunLoopGetCurrent())
         DispatchQueue.global().asyncAfter(deadline: .now() + 6) {
           CFRunLoopPerformBlock(late.loop, CFRunLoopMode.defaultMode.rawValue) {
@@ -142,6 +140,22 @@
         return
       }
       finish()
+    }
+
+    /// Whether the request is a write answered six seconds late: an image the token `slow-uploads`
+    /// posts, or a message `slow-posts` does.
+    private static func answersLate(_ request: URLRequest) -> Bool {
+      guard request.httpMethod == "POST" else {
+        return false
+      }
+      return switch (
+        request.url?.path(percentEncoded: true),
+        request.value(forHTTPHeaderField: "Authorization")
+      ) {
+      case ("/api/images", "Bearer slow-uploads"), ("/api/verbs/post_message", "Bearer slow-posts"):
+        true
+      default: false
+      }
     }
 
     /// How many seconds late a conversation's read is answered for a token `slow-<ms>-…`, as a

@@ -1,0 +1,226 @@
+[
+  {
+    "name": "nothing typed since: the box goes back to empty",
+    "text": "First thought.",
+    "caret": 14,
+    "sent": "First thought.",
+    "initial": "",
+    "result": {
+      "text": "",
+      "caret": 0
+    }
+  },
+  {
+    "name": "nothing typed since: the box goes back to what it starts with",
+    "text": "  First thought.\n",
+    "caret": 17,
+    "sent": "First thought.",
+    "initial": "@ada ",
+    "result": {
+      "text": "@ada ",
+      "caret": 5
+    }
+  },
+  {
+    "name": "what was typed after stays, the caret at its end",
+    "text": "First thought. And a second.",
+    "caret": 28,
+    "sent": "First thought.",
+    "initial": "",
+    "result": {
+      "text": "And a second.",
+      "caret": 13
+    }
+  },
+  {
+    "name": "the caret stays among the same characters",
+    "text": "First thought. And a second.",
+    "caret": 18,
+    "sent": "First thought.",
+    "initial": "",
+    "result": {
+      "text": "And a second.",
+      "caret": 3
+    }
+  },
+  {
+    "name": "what stays starts at its first character that isn't blank",
+    "text": " First thought.\n\n- one\n",
+    "caret": 23,
+    "sent": "First thought.",
+    "initial": "",
+    "result": {
+      "text": "- one\n",
+      "caret": 6
+    }
+  },
+  {
+    "name": "a caret left inside what went goes to the start of what stays",
+    "text": "First thought. More",
+    "caret": 3,
+    "sent": "First thought.",
+    "initial": "",
+    "result": {
+      "text": "More",
+      "caret": 0
+    }
+  },
+  {
+    "name": "a caret before the blanks the box starts with goes to the start of what stays",
+    "text": "  Hi more",
+    "caret": 0,
+    "sent": "Hi",
+    "initial": "",
+    "result": {
+      "text": "more",
+      "caret": 0
+    }
+  },
+  {
+    "name": "what the box starts with comes first",
+    "text": "@ada check the runners and the logs",
+    "caret": 35,
+    "sent": "@ada check the runners",
+    "initial": "@ada ",
+    "result": {
+      "text": "@ada and the logs",
+      "caret": 17
+    }
+  },
+  {
+    "name": "unless what stays starts with it already",
+    "text": "@ada check the runners @ada too",
+    "caret": 31,
+    "sent": "@ada check the runners",
+    "initial": "@ada ",
+    "result": {
+      "text": "@ada too",
+      "caret": 8
+    }
+  },
+  {
+    "name": "what stays starting with a longer name than the box starts with",
+    "text": "@ada check the runners @adam too",
+    "caret": 32,
+    "sent": "@ada check the runners",
+    "initial": "@ada ",
+    "result": {
+      "text": "@adam too",
+      "caret": 9
+    }
+  },
+  {
+    "name": "an approval with no note: everything typed while it went stays",
+    "text": " One more thing.",
+    "caret": 16,
+    "sent": "",
+    "initial": "",
+    "result": {
+      "text": "One more thing.",
+      "caret": 15
+    }
+  },
+  {
+    "name": "an empty box and nothing sent",
+    "text": "",
+    "caret": 0,
+    "sent": "",
+    "initial": "",
+    "result": {
+      "text": "",
+      "caret": 0
+    }
+  },
+  {
+    "name": "every blank JavaScript's trim takes, before and after what went",
+    "text": "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeffHi\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeffthere",
+    "caret": 57,
+    "sent": "Hi",
+    "initial": "",
+    "result": {
+      "text": "there",
+      "caret": 5
+    }
+  },
+  {
+    "name": "a next line before what went is no blank to JavaScript",
+    "text": "\u0085Hi there",
+    "caret": 9,
+    "sent": "Hi",
+    "initial": "",
+    "result": null
+  },
+  {
+    "name": "a next line or a Mongolian vowel separator after what went stays",
+    "text": "Hi\u180e\u0085 there",
+    "caret": 10,
+    "sent": "Hi",
+    "initial": "",
+    "result": {
+      "text": "\u180e\u0085 there",
+      "caret": 8
+    }
+  },
+  {
+    "name": "positions count UTF-16 code units",
+    "text": "Ship it 👋 then the rest",
+    "caret": 15,
+    "sent": "Ship it 👋",
+    "initial": "",
+    "result": {
+      "text": "then the rest",
+      "caret": 4
+    }
+  },
+  {
+    "name": "an emoji in what stays counts two",
+    "text": "Done. 👋 bye",
+    "caret": 12,
+    "sent": "Done.",
+    "initial": "",
+    "result": {
+      "text": "👋 bye",
+      "caret": 6
+    }
+  },
+  {
+    "name": "a word fixed in what went leaves the box as it is",
+    "text": "Ship the",
+    "caret": 8,
+    "sent": "Ship teh",
+    "initial": "",
+    "result": null
+  },
+  {
+    "name": "what went replaced leaves the box as it is",
+    "text": "Hey there",
+    "caret": 9,
+    "sent": "Hello",
+    "initial": "",
+    "result": null
+  },
+  {
+    "name": "text typed before what went leaves the box as it is",
+    "text": "Oops. First thought.",
+    "caret": 20,
+    "sent": "First thought.",
+    "initial": "",
+    "result": null
+  },
+  {
+    "name": "what went shortened leaves the box as it is",
+    "text": "First thought",
+    "caret": 13,
+    "sent": "First thought.",
+    "initial": "",
+    "result": null
+  },
+  {
+    "name": "an accent decomposed where what went has it composed is a change",
+    "text": "Cafe\u0301 then",
+    "caret": 10,
+    "sent": "Café",
+    "initial": "",
+    "result": null
+  }
+]

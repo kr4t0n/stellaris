@@ -70,6 +70,53 @@ import Testing
     #expect(general.messages.count == before + 1)
   }
 
+  /// Once the board answers a post from the draft, what went leaves the draft and what was typed
+  /// while it went stays, from its first character that isn't blank, the caret among the same
+  /// characters, as on the web; nothing typed leaves the draft empty, and a draft whose sent text
+  /// was changed on its way stays as it was left. The post's key is spent either way.
+  @Test(.timeLimit(.minutes(1))) func keepsWhatWasTypedWhileAPostWent() async throws {
+    let gate = HeldBoard.Gate(paths: ["/api/verbs/post_message"])
+    let (model, _) = fakeApp(holding: gate)
+    await model.start()
+    try await model.signIn(board: FakeBoard.address, token: gate.token)
+    try await waitUntilLoaded(model)
+    let general = model.feed(for: .general)
+    await general.load(using: model)
+    let rounds: [(sent: String, typed: String, caret: Int, left: DraftEdit?, draft: String)] = [
+      (
+        "First thought.", "First thought. And @e", 21, DraftEdit(text: "And @e", caret: 6),
+        "And @e"
+      ),
+      ("Second thought.", "Second thought.", 15, DraftEdit(text: "", caret: 0), ""),
+      ("Ship teh fix", "Ship the fix", 12, nil, "Ship the fix"),
+    ]
+    for (index, round) in rounds.enumerated() {
+      model.memory?.setDraft(round.sent, for: .general)
+      let key = try #require(model.memory?.postKey(for: round.sent, in: .general))
+      let post = Task {
+        try await model.postDraft(round.sent, in: .general, key: key) { round.caret }
+      }
+      await gate.arrivals(index + 1)
+      // Typed while the post was on its way.
+      model.memory?.setDraft(round.typed, for: .general)
+      gate.answer()
+      let left = try await post.value
+      #expect(left == round.left, "\(round.sent)")
+      #expect(model.memory?.draft(.general) == round.draft, "\(round.sent)")
+      #expect(general.messages.last?.body == round.sent)
+      #expect(model.memory?.postKey(for: round.sent, in: .general) != key, "the key isn't spent")
+    }
+    // An image added while the post went stays, as the line its upload holds.
+    model.memory?.setDraft("See this:", for: .general)
+    let key = try #require(model.memory?.postKey(for: "See this:", in: .general))
+    let post = Task { try await model.postDraft("See this:", in: .general, key: key) }
+    await gate.arrivals(rounds.count + 1)
+    let held = model.holdImages(1, in: .general, start: 9, end: 9)
+    gate.answer()
+    _ = try await post.value
+    #expect(model.memory?.draft(.general) == held.placeholders.first)
+  }
+
   /// A read under way when the user posts was asked before the board may have had the post: its
   /// answer leaves the post in place, after what it brings, and a read begun later settles it.
   @Test(.timeLimit(.minutes(1))) func keepsAPostThroughAReadBegunBeforeIt() async throws {

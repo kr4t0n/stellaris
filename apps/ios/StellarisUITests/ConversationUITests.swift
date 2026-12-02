@@ -227,6 +227,36 @@ final class ConversationUITests: ShellTestCase {
     keepScreen("posted")
   }
 
+  /// Once the board answers a post, what went leaves the draft and what was typed while it went
+  /// stays, a mention begun there included, which a pick then completes where it was typed. The
+  /// fake board answers the token `slow-posts` late, so there is time to type while the post goes.
+  @MainActor func testKeepsWhatWasTypedWhileAPostWent() {
+    let app = launch()
+    signIn(app, token: "slow-posts")
+    expectGeneral(app)
+    let box = draft(app)
+    box.tap()
+    box.typeText("Docs first.")
+    app.buttons["send"].firstMatch.tap()
+    box.typeText(" @e")
+    // Seen whole, so the answer came after the typing.
+    XCTAssertTrue(
+      draft(box, matches: #"Docs first\. @e"#),
+      "what was typed while the post went isn't in the draft")
+    let posted = app.scrollViews["messages"].staticTexts
+      .matching(NSPredicate(format: "label == %@", "Docs first.")).firstMatch
+    XCTAssertTrue(posted.waitForExistence(timeout: 20), "the post doesn't show in #general")
+    XCTAssertTrue(draft(box, matches: "@e"), "the post stays in the draft once it is answered")
+    let candidate = app.buttons["mention-eng-1"].firstMatch
+    XCTAssertTrue(
+      candidate.waitForExistence(timeout: 20), "the @e typed while the post went offers no eng-1")
+    keepScreen("typed-while-posting")
+    candidate.tap()
+    XCTAssertEqual(box.value as? String, "@eng-1 ")
+    box.typeText("too")
+    XCTAssertTrue(draft(box, matches: "@eng-1 too"), "what is typed after the pick isn't after it")
+  }
+
   /// New thread in the bar opens a sheet for its title and first message, with the chat's ground
   /// behind the keyboard; opening it shows the thread in Chat, and Back shows it in its channel's
   /// stream.

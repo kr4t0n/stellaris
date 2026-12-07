@@ -320,23 +320,26 @@ enum SignInFailure: Error, Equatable {
     return message
   }
 
-  /// Posts `body`, the conversation's draft as it went, trimmed, with `key`, as `post` does. Once
-  /// the board answers, the key is spent and what went leaves the draft, as on the web
-  /// (`afterSent`): if the draft still begins with it, blanks aside, only what follows it stays,
-  /// from its first character that isn't blank, so what was typed, picked, or pasted while it went
-  /// stays and the post doesn't. `caret` says where the draft's caret is as the answer comes, in
-  /// UTF-16 code units; the draft that gives back says where it goes then, among the same
-  /// characters, for the field to move it there. Nil when the draft no longer begins with what
-  /// went, as when a word of it was changed on its way: the draft stays as it was left.
+  /// Posts `draft`, the conversation's draft as Send found it, trimmed, as `post` does, with the
+  /// key it went with before if that post had no answer (`ConversationMemory.postKey(for:in:)`),
+  /// so the board stores a post sent again once. Once the board answers, the key is spent and what
+  /// went leaves the draft, as on the web (`afterSent`): if the draft still begins with it, blanks
+  /// aside, only what follows it stays, from its first character that isn't blank, so what was
+  /// typed, picked, or pasted while it went stays and the post doesn't. `caret` says where the
+  /// draft's caret is as the answer comes, in UTF-16 code units; the draft that gives back says
+  /// where it goes then, among the same characters, for the field to move it there. Nil when the
+  /// draft no longer begins with what went, as when a word of it was changed on its way: the draft
+  /// stays as it was left.
   @discardableResult func postDraft(
-    _ body: String, in conversation: Conversation, key: String, caret: () -> Int? = { nil }
+    _ draft: String, in conversation: Conversation, caret: () -> Int? = { nil }
   ) async throws -> DraftEdit? {
+    let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    let key = memory?.postKey(for: body, in: conversation) ?? UUID().uuidString
     _ = try await post(body, to: conversation, key: key)
     memory?.posted(in: conversation)
-    let draft = memory?.draft(conversation) ?? ""
+    let now = memory?.draft(conversation) ?? ""
     guard
-      let left = afterSent(
-        draft, caret: caret() ?? draft.utf16.count, sent: body, initial: "")
+      let left = afterSent(now, caret: caret() ?? now.utf16.count, sent: body, initial: "")
     else {
       return nil
     }

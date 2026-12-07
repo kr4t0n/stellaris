@@ -551,16 +551,14 @@ struct DraftField: View {
   /// failure goes with the key it went with, so a post the board stored but whose answer was lost
   /// is stored once.
   private func send(_ text: String) {
-    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard sendable(body) else {
+    guard sendable(text) else {
       return
     }
     sending = true
     failure = nil
-    let key = model.memory?.postKey(for: body, in: conversation) ?? UUID().uuidString
     Task {
       do {
-        follow(try await model.postDraft(body, in: conversation, key: key) { caret() })
+        follow(try await model.postDraft(text, in: conversation) { caret() })
       } catch let refusal as BoardError where refusal.status != 0 {
         failure = refusal.message
       } catch {

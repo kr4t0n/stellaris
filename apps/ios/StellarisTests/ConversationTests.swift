@@ -93,9 +93,7 @@ import Testing
     for (index, round) in rounds.enumerated() {
       model.memory?.setDraft(round.sent, for: .general)
       let key = try #require(model.memory?.postKey(for: round.sent, in: .general))
-      let post = Task {
-        try await model.postDraft(round.sent, in: .general, key: key) { round.caret }
-      }
+      let post = Task { try await model.postDraft(round.sent, in: .general) { round.caret } }
       await gate.arrivals(index + 1)
       // Typed while the post was on its way.
       model.memory?.setDraft(round.typed, for: .general)
@@ -108,8 +106,7 @@ import Testing
     }
     // An image added while the post went stays, as the line its upload holds.
     model.memory?.setDraft("See this:", for: .general)
-    let key = try #require(model.memory?.postKey(for: "See this:", in: .general))
-    let post = Task { try await model.postDraft("See this:", in: .general, key: key) }
+    let post = Task { try await model.postDraft("See this:", in: .general) }
     await gate.arrivals(rounds.count + 1)
     let held = model.holdImages(1, in: .general, start: 9, end: 9)
     gate.answer()

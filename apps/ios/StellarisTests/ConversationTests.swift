@@ -114,6 +114,28 @@ import Testing
     #expect(model.memory?.draft(.general) == held.placeholders.first)
   }
 
+  /// Send trims a draft of the blanks `afterSent` reads, JavaScript's `trim`'s, as the web's box
+  /// sends it, so the answer takes what went out of the draft. Trimmed with Foundation's, which
+  /// takes U+0085 and leaves U+FEFF, a draft that began with either kept the post, and one that
+  /// ended with U+0085 kept that.
+  @Test(arguments: [
+    ("\u{FEFF}Docs first.", "Docs first."),
+    ("\u{0085}Docs first.", "\u{0085}Docs first."),
+    ("Docs first.\u{0085}", "Docs first.\u{0085}"),
+  ])
+  func trimsADraftWithTheBlanksItsRuleReads(_ draft: String, _ sent: String) async throws {
+    let model = try await signedIn()
+    let general = model.feed(for: .general)
+    await general.load(using: model)
+    model.memory?.setDraft(draft, for: .general)
+    let left = try await model.postDraft(draft, in: .general)
+    // By UTF-16 code units, as the web compares text.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(model.memory?.draft(.general)) == [], "the draft kept \(draft.debugDescription)")
+    #expect(left == DraftEdit(text: "", caret: 0))
+    #expect(units(general.messages.last?.body) == units(sent))
+  }
+
   /// A read under way when the user posts was asked before the board may have had the post: its
   /// answer leaves the post in place, after what it brings, and a read begun later settles it.
   @Test(.timeLimit(.minutes(1))) func keepsAPostThroughAReadBegunBeforeIt() async throws {

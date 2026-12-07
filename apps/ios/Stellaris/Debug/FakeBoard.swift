@@ -15,7 +15,8 @@
   /// and a file of each kind, which the token `runner-away` finds away and `empty-branch` empty.
   /// It takes posts, which it answers six seconds late for the token `slow-posts`, and new threads,
   /// images the user posts, which it answers six seconds late for the token `slow-uploads`, the
-  /// user's advance of a task's stage, the user's approval or rejection of a proposal, and a new
+  /// user's advance of a task's stage, the user's approval or rejection of a proposal, which with
+  /// new threads it answers six seconds late for the token `slow-sheets`, and a new
   /// dashboard for the demo project, which its reads then show to the token that wrote them alone,
   /// so tests signed in with tokens of
   /// their own see only their own writes. Any token signs in, except
@@ -143,7 +144,8 @@
     }
 
     /// Whether the request is a write answered six seconds late: an image the token `slow-uploads`
-    /// posts, or a message `slow-posts` does.
+    /// posts, a message `slow-posts` does, or what a sheet sends for `slow-sheets`: an advance, a
+    /// decision, or a new thread.
     private static func answersLate(_ request: URLRequest) -> Bool {
       guard request.httpMethod == "POST" else {
         return false
@@ -153,6 +155,10 @@
         request.value(forHTTPHeaderField: "Authorization")
       ) {
       case ("/api/images", "Bearer slow-uploads"), ("/api/verbs/post_message", "Bearer slow-posts"):
+        true
+      case ("/api/verbs/advance_task", "Bearer slow-sheets"),
+        ("/api/verbs/approve", "Bearer slow-sheets"), ("/api/verbs/reject", "Bearer slow-sheets"),
+        ("/api/verbs/open_thread", "Bearer slow-sheets"):
         true
       default: false
       }

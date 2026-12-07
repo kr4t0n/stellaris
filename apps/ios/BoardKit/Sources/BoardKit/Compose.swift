@@ -234,7 +234,8 @@ public func droppingUploadLines(_ text: String) -> String {
 /// what the draft starts with, unless it starts with that already, or `initial` alone when nothing
 /// follows; nil when the draft no longer begins with `sent`, as when a word of it was changed on
 /// its way, so the draft stays as it was left. Blank is what JavaScript's `trim` takes, which
-/// differs from Foundation's `whitespacesAndNewlines` at U+0085 and U+FEFF.
+/// differs from Foundation's `whitespacesAndNewlines` at U+0085 and U+FEFF, so `sent` is trimmed
+/// as `trimmedAsJavaScript` trims it.
 public func afterSent(_ text: String, caret: Int, sent: String, initial: String) -> DraftEdit? {
   let units = Array(text.utf16)
   let went = Array(sent.utf16)
@@ -269,15 +270,10 @@ private func blanks(_ units: [UInt16], from start: Int) -> Int {
   return end
 }
 
-/// A code unit JavaScript's `trim` takes: its white space, U+FEFF and every space separator among
-/// them, and its line terminators.
+/// A code unit JavaScript's `trim` takes, the blanks `trimmedAsJavaScript` takes: each is one unit
+/// outside the surrogates, which are no scalar alone.
 private func isBlankUnit(_ unit: UInt16) -> Bool {
-  switch unit {
-  case 0x09...0x0D, 0x20, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
-    0xFEFF:
-    true
-  default: false
-  }
+  Unicode.Scalar(unit).map(isJavaScriptSpace) ?? false
 }
 
 private let bracket = UInt16(UInt8(ascii: "]"))

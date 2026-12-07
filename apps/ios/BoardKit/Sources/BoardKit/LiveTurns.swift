@@ -80,6 +80,13 @@ func isJavaScriptSpace(_ scalar: Unicode.Scalar) -> Bool {
   }
 }
 
+/// What JavaScript's `trim` leaves of `text`, as the web's box sends a draft, `text.trim()`: what
+/// Send posts, which `afterSent` then finds in the draft, reading the same blanks. Both run the case
+/// table `apps/ios/fixtures/cases/trim.json`.
+public func trimmedAsJavaScript(_ text: String) -> String {
+  String(String.UnicodeScalarView(trimmedAsJavaScript(Substring(text).unicodeScalars)))
+}
+
 func trimmedAsJavaScript(_ scalars: Substring.UnicodeScalarView)
   -> Substring.UnicodeScalarView
 {

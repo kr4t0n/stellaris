@@ -541,9 +541,10 @@ struct DraftField: View {
     return mentionAt(text, caret: caret).map { ($0, caret) }
   }
 
+  /// Whether Send posts `text`: nothing on its way, and something left once it is trimmed as
+  /// `AppModel.postDraft` trims it.
   private func sendable(_ text: String) -> Bool {
-    !sending && model.uploading[conversation.key] == nil
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && model.uploading[conversation.key] == nil && !trimmedAsJavaScript(text).isEmpty
   }
 
   /// Posts the draft; once the board answers, what went leaves it and only what was typed after it

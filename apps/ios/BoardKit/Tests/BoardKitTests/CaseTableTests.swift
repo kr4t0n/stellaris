@@ -4,8 +4,8 @@ import Testing
 @testable import BoardKit
 
 /// The ports run the case tables the web's own `staleKeys`, `needsYou`, `postedLine`, `withTitles`,
-/// link, `mentionAt`, upload placeholder, `afterSent`, `firstParagraph`, `describeCharter`, and
-/// file tests run, and the one `withoutMetadata` in `shared` runs.
+/// link, `mentionAt`, upload placeholder, `afterSent`, `trim`, `firstParagraph`, `describeCharter`,
+/// and file tests run, and the one `withoutMetadata` in `shared` runs.
 @Suite struct CaseTableTests {
   struct StaleKeysCase: Decodable {
     let event: BoardEvent
@@ -241,6 +241,21 @@ import Testing
       // By UTF-16 code units, as the web compares text.
       #expect(left.map { units([$0.text]) } == each.result.map { units([$0.text]) }, "\(each.name)")
       #expect(left?.caret == each.result?.caret, "\(each.name)")
+    }
+  }
+
+  struct TrimCase: Decodable {
+    let name: String
+    let text: String
+    let result: String
+  }
+
+  /// What Send posts of a draft, trimmed of the blanks `afterSent` reads, as the web's `trim` does.
+  @Test func trimsADraftAsTheWebDoes() throws {
+    let cases = try Fixture.table("trim", as: [TrimCase].self)
+    #expect(cases.count > 5)
+    for each in cases {
+      #expect(units([trimmedAsJavaScript(each.text)]) == units([each.result]), "\(each.name)")
     }
   }
 

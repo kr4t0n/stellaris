@@ -69,6 +69,19 @@ class ShellTestCase: XCTestCase {
     row.tap()
   }
 
+  /// Expects a sheet's `fields` to take no typing while its action goes: once `button` says
+  /// `label`, as it does until the answer, which the fake board gives the token `slow-sheets` six
+  /// seconds late.
+  @MainActor func expectWaiting(
+    _ fields: [XCUIElement], while button: XCUIElement, says label: String
+  ) {
+    let going = expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: button)
+    wait(for: [going], timeout: 5)
+    for field in fields {
+      XCTAssertFalse(field.isEnabled, "\(field.identifier) takes typing while it says \(label)")
+    }
+  }
+
   /// Opens the plan, or the charter, from the strip above a task's or a proposal's thread, with a
   /// tap two thirds across, clear of what takes touches over it on the outer display: the strip
   /// runs the window's width, 466 points, so from 394 points in it lies under the side column,

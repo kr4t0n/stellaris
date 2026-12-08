@@ -4,7 +4,9 @@ import SwiftUI
 /// Finishing a stage that waits on the user, as the web's form at that stage does: the stage, and
 /// an optional note for the task's thread. What the note says, whether the advance is on its way,
 /// and why it didn't go live in the model by task, so a sheet dismissed or built again keeps them;
-/// Cancel drops the note and why it didn't go, and leaves an advance on its way to go on.
+/// Cancel drops the note and why it didn't go, and leaves an advance on its way to go on. The note
+/// waits while the advance goes, since the sheet closes with the answer and the stage no longer
+/// waits on the user, so nothing typed then would be sent.
 struct AdvanceSheet: View {
   @Environment(AppModel.self) private var model
   @FocusState private var focused: Bool
@@ -27,6 +29,7 @@ struct AdvanceSheet: View {
           TextField("A note for the thread, if any", text: note, axis: .vertical)
             .lineLimit(2...6)
             .focused($focused)
+            .disabled(sending)
             .accessibilityIdentifier("advance-note")
         }
         if let failure = model.refusals[taskId] {
@@ -81,7 +84,8 @@ struct AdvanceSheet: View {
 /// the model with the open sheet (`AppModel.deciding`), and what each way's reason says by proposal
 /// and choice until the proposal is decided or the reason cancelled, and whether the decision is on
 /// its way and why it didn't go by proposal; Cancel drops the reason and why it didn't go, and
-/// leaves a decision on its way to go on.
+/// leaves a decision on its way to go on. The way and the reason wait while the decision goes,
+/// since the sheet closes with the answer and the decision closes the proposal's thread.
 struct DecisionSheet: View {
   @Environment(AppModel.self) private var model
   @FocusState private var focused: Bool
@@ -129,6 +133,7 @@ struct DecisionSheet: View {
           )
           .lineLimit(2...6)
           .focused($focused)
+          .disabled(sending)
           .accessibilityIdentifier("decision-reason")
         }
         if let failure = model.refusals[verdict.proposal] {

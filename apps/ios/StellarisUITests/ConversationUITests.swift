@@ -258,11 +258,11 @@ final class ConversationUITests: ShellTestCase {
   }
 
   /// New thread in the bar opens a sheet for its title and first message, with the chat's ground
-  /// behind the keyboard; opening it shows the thread in Chat, and Back shows it in its channel's
-  /// stream.
+  /// behind the keyboard, which wait while it opens; opening it shows the thread in Chat, and Back
+  /// shows it in its channel's stream.
   @MainActor func testOpensAThreadFromItsChannel() {
     let app = launch()
-    signIn(app)
+    signIn(app, token: "slow-sheets")
     expectGeneral(app)
     pick(app, "new-thread")
     let title = app.textFields["thread-title"].firstMatch
@@ -275,6 +275,7 @@ final class ConversationUITests: ShellTestCase {
     expectTheGroundBehindTheKeyboard(app, beside: first, "new-thread")
     expectInTheSideColumn(app, app.buttons["open-thread"].firstMatch)
     pick(app, "open-thread")
+    expectWaiting([title, first], while: app.buttons["open-thread"].firstMatch, says: "Opening…")
 
     expectConversation(app, "Release checklist")
     let said = app.scrollViews["messages"].staticTexts

@@ -76,6 +76,9 @@ enum SignInFailure: Error, Equatable {
   /// after a lost answer, or cancelled and sent again with the same text, is opened once. Signing
   /// in or out drops them with the drafts.
   private(set) var newThreadKeys: [String: NewThreadKeys] = [:]
+  /// The channels whose new thread is on its way to the board, so a sheet built again while it
+  /// goes, as after a fold, still waits for it rather than taking text the answer would drop.
+  private(set) var openingThreads: Set<String> = []
   /// The message a link named in each conversation, marked and scrolled to once, as the web marks
   /// the message its address names.
   private(set) var marks: [Conversation: MessageMark] = [:]
@@ -320,23 +323,27 @@ enum SignInFailure: Error, Equatable {
     return message
   }
 
-  /// Posts `body`, the conversation's draft as it went, trimmed, with `key`, as `post` does. Once
-  /// the board answers, the key is spent and what went leaves the draft, as on the web
-  /// (`afterSent`): if the draft still begins with it, blanks aside, only what follows it stays,
-  /// from its first character that isn't blank, so what was typed, picked, or pasted while it went
-  /// stays and the post doesn't. `caret` says where the draft's caret is as the answer comes, in
-  /// UTF-16 code units; the draft that gives back says where it goes then, among the same
-  /// characters, for the field to move it there. Nil when the draft no longer begins with what
-  /// went, as when a word of it was changed on its way: the draft stays as it was left.
+  /// Posts `draft`, the conversation's draft as Send found it, trimmed of the blanks `afterSent`
+  /// reads, as the web's box sends it (`trimmedAsJavaScript`), as `post` does, with the key it went
+  /// with before if that post had no answer (`ConversationMemory.postKey(for:in:)`), so the board
+  /// stores a post sent again once. Once the board answers, the key is spent and what
+  /// went leaves the draft, as on the web (`afterSent`): if the draft still begins with it, blanks
+  /// aside, only what follows it stays, from its first character that isn't blank, so what was
+  /// typed, picked, or pasted while it went stays and the post doesn't. `caret` says where the
+  /// draft's caret is as the answer comes, in UTF-16 code units; the draft that gives back says
+  /// where it goes then, among the same characters, for the field to move it there. Nil when the
+  /// draft no longer begins with what went, as when a word of it was changed on its way: the draft
+  /// stays as it was left.
   @discardableResult func postDraft(
-    _ body: String, in conversation: Conversation, key: String, caret: () -> Int? = { nil }
+    _ draft: String, in conversation: Conversation, caret: () -> Int? = { nil }
   ) async throws -> DraftEdit? {
+    let body = trimmedAsJavaScript(draft)
+    let key = memory?.postKey(for: body, in: conversation) ?? UUID().uuidString
     _ = try await post(body, to: conversation, key: key)
     memory?.posted(in: conversation)
-    let draft = memory?.draft(conversation) ?? ""
+    let now = memory?.draft(conversation) ?? ""
     guard
-      let left = afterSent(
-        draft, caret: caret() ?? draft.utf16.count, sent: body, initial: "")
+      let left = afterSent(now, caret: caret() ?? now.utf16.count, sent: body, initial: "")
     else {
       return nil
     }
@@ -433,8 +440,14 @@ enum SignInFailure: Error, Equatable {
   }
 
   /// Opens the thread `channel`'s draft describes, with its first message if it has one, then shows
-  /// it in Chat and forgets the draft, as the web's New thread does.
+  /// it in Chat and forgets the draft, as the web's New thread does. One open of a channel's new
+  /// thread is on its way at a time (`openingThreads`); another asked for meanwhile sends nothing.
   func openThread(in channel: String) async throws {
+    guard !openingThreads.contains(channel) else {
+      return
+    }
+    openingThreads.insert(channel)
+    defer { openingThreads.remove(channel) }
     let draft = newThreads[channel] ?? NewThreadDraft()
     let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
     let first = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -800,6 +813,7 @@ enum SignInFailure: Error, Equatable {
     marks = [:]
     newThreads = [:]
     newThreadKeys = [:]
+    openingThreads = []
     forgetSubjects()
     live.clear()
     feeds = [:]
@@ -842,6 +856,7 @@ enum SignInFailure: Error, Equatable {
     startingThread = nil
     newThreads = [:]
     newThreadKeys = [:]
+    openingThreads = []
     forgetSubjects()
     marks = [:]
     live.clear()

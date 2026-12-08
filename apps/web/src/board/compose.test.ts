@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import sentCases from "../../../ios/fixtures/cases/after-sent.json?raw";
 import composeCases from "../../../ios/fixtures/cases/compose.json?raw";
+import trimCases from "../../../ios/fixtures/cases/trim.json?raw";
 import uploadCases from "../../../ios/fixtures/cases/uploads.json?raw";
 import {
   afterSent,
@@ -190,6 +191,19 @@ describe("composing", () => {
         result: afterSent(each.text, each.caret, each.sent, each.initial),
       })),
     ).toEqual(cases.map((each) => ({ name: each.name, result: each.result })));
+  });
+
+  // The box sends `text.trim()`, the blanks `afterSent` reads, and the iOS app holds its own trim
+  // (`trimmedAsJavaScript`) to the same table, so both send the same text of the same draft.
+  it("trims what the box sends as the iOS app trims it", () => {
+    const cases = z
+      .object({ name: z.string(), text: z.string(), result: z.string() })
+      .array()
+      .parse(JSON.parse(trimCases));
+    expect(cases.length).toBeGreaterThan(5);
+    expect(cases.map((each) => ({ name: each.name, result: each.text.trim() }))).toEqual(
+      cases.map((each) => ({ name: each.name, result: each.result })),
+    );
   });
 
   it("lists names as a sentence", () => {

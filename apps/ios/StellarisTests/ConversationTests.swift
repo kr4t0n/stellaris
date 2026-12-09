@@ -192,6 +192,46 @@ import Testing
     #expect(stream.last?.id == id)
   }
 
+  /// A new thread's title and first message go without the blanks JavaScript's `trim` takes, as the
+  /// web's form sends them, and Open waits for a title only while nothing else is left of it.
+  /// Trimmed with Foundation's set, which takes U+0085 and leaves U+FEFF, a U+FEFF before either
+  /// went with it, and a title of U+0085 alone, which the web opens, kept Open waiting.
+  @Test(arguments: [
+    ("\u{FEFF}Release checklist", "Release checklist"),
+    ("\u{0085}Release checklist", "\u{0085}Release checklist"),
+    ("Release checklist\u{0085}", "Release checklist\u{0085}"),
+    ("\u{0085}", "\u{0085}"),
+  ])
+  func opensANewThreadWithTheBlanksTheWebsFormReads(_ typed: String, _ sent: String)
+    async throws
+  {
+    let model = try await signedIn()
+    let draft = NewThreadDraft(title: typed, body: typed)
+    // By UTF-16 code units, as the web compares text: what the model sends, which Open reads, and
+    // what the board keeps.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(draft.sentTitle) == units(sent), "Open reads \(draft.sentTitle.debugDescription)")
+    #expect(units(draft.sentFirst) == units(sent))
+    model.newThreads["general"] = draft
+    try await model.openThread(in: "general")
+    guard case .thread(let id) = model.history.current else {
+      Issue.record("Chat shows \(model.history.current), not the thread")
+      return
+    }
+    let opened = model.store.threads.first { $0.id == id }
+    #expect(units(opened?.thread.title) == units(sent))
+    let feed = model.feed(for: .thread(id))
+    await feed.load(using: model)
+    #expect(feed.messages.map { units($0.body) } == [units(sent)])
+  }
+
+  /// Open waits on a title of blanks alone, JavaScript's and Foundation's both, as the web's does.
+  @Test func waitsForATitleOfBlanksAlone() {
+    for blank in ["", " \n", "\u{FEFF}", "\u{00A0}\u{3000}"] {
+      #expect(NewThreadDraft(title: blank).sentTitle.isEmpty, "\(blank.debugDescription)")
+    }
+  }
+
   /// A new thread whose open's, or first message's, answer was lost goes again with the same keys,
   /// and the board, which stored both, answers with what it stored: one thread, one message.
   @Test(

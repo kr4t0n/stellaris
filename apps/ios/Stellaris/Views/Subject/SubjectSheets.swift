@@ -106,8 +106,7 @@ struct DecisionSheet: View {
       get: { model.reasons[verdict] ?? "" },
       set: { model.reasons[verdict] = $0 })
     let approving = verdict.choice == .approve
-    let missing =
-      !approving && reason.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let missing = model.lacksReason(verdict)
     let sending = model.underWay.contains(verdict.proposal)
     let choice = Binding(
       get: { verdict.choice },

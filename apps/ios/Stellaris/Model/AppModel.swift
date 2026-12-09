@@ -480,10 +480,11 @@ enum SignInFailure: Error, Equatable {
   }
 
   /// Finishes the task's current stage as the user, with the note its sheet holds for the task's
-  /// thread, as the web's form at a stage that names the user does; then shows the task as the
-  /// board answered, and reads its thread and the board's tasks and questions again. Only a stage
-  /// that waits on the user is finished here, though the board takes the user's advance of any,
-  /// and only one advance of a task is on its way at a time.
+  /// thread, trimmed as the web's box trims it (`trimmedAsJavaScript`), as the web's form at a
+  /// stage that names the user does; then shows the task as the board answered, and reads its
+  /// thread and the board's tasks and questions again. Only a stage that waits on the user is
+  /// finished here, though the board takes the user's advance of any, and only one advance of a
+  /// task is on its way at a time.
   func advance(_ id: String) async throws {
     guard !underWay.contains(id) else {
       throw SubjectRefusal.underWay
@@ -516,9 +517,9 @@ enum SignInFailure: Error, Equatable {
   }
 
   /// The note the task's Advance sheet holds, as it goes to the board, without the blanks around
-  /// it; an empty one goes as none.
+  /// it that the web's box trims (`trimmedAsJavaScript`); an empty one goes as none.
   func sentNote(_ id: String) -> String {
-    (advanceNotes[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    trimmedAsJavaScript(advanceNotes[id] ?? "")
   }
 
   /// Drops what the task's Advance sheet says and why its last advance didn't go, and closes it,
@@ -586,13 +587,13 @@ enum SignInFailure: Error, Equatable {
   }
 
   /// The reason the decision's sheet holds for `verdict`, as it goes to the board, without the
-  /// blanks around it.
+  /// blanks around it that the web's box trims (`trimmedAsJavaScript`).
   func sentReason(_ verdict: Verdict) -> String {
-    (reasons[verdict] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    trimmedAsJavaScript(reasons[verdict] ?? "")
   }
 
-  /// Whether `verdict` waits for its reason, as its sheet's Reject does: a rejection's that is
-  /// blank, which the verb refuses.
+  /// Whether `verdict` waits for its reason, as its sheet's Reject does and the web's: a
+  /// rejection's that is blank, which the verb refuses.
   func lacksReason(_ verdict: Verdict) -> Bool {
     verdict.choice == .reject && sentReason(verdict).isEmpty
   }

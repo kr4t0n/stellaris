@@ -42,13 +42,13 @@ struct NewThreadDraft: Equatable, Sendable {
     self.body = body
   }
 
-  /// The title as it goes to the board, without the blanks around it; Open waits while it is
-  /// empty.
-  var sentTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// The title as it goes to the board, without the blanks around it that the web's form trims
+  /// (`trimmedAsJavaScript`); Open waits while it is empty, as the web's does.
+  var sentTitle: String { trimmedAsJavaScript(title) }
 
-  /// The first message as it goes to the board, without the blanks around it; an empty one goes
-  /// as none.
-  var sentFirst: String { body.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// The first message as it goes to the board, trimmed as the title is; an empty one goes as
+  /// none.
+  var sentFirst: String { trimmedAsJavaScript(body) }
 
   /// `text` cut to the title's limit, never inside a character.
   static func capped(_ text: String) -> String {

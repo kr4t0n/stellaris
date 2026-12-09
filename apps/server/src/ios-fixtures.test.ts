@@ -582,6 +582,22 @@ describe("the answers the iOS client reads", () => {
     // the event stream, which these changes would join.
     const observedAt = new Date().toISOString();
     const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    // What the society's own runner reported of its machine, its account's git identity and the
+    // bytes its board copy took, differs from machine to machine, so it is set as one would be.
+    await board.markRunner("runner-1", {
+      gitIdentityMissing: [],
+      sync: {
+        phase: "done",
+        files: 13,
+        totalFiles: 13,
+        bytes: 12_294,
+        totalBytes: 12_294,
+        attempt: 1,
+        startedAt: observedAt,
+        updatedAt: observedAt,
+        finishedAt: observedAt,
+      },
+    });
     await board.recordQuota(
       "runner-1",
       "codex",

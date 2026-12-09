@@ -135,6 +135,8 @@ for (const [runners, root] of ([3, 4] as const).flatMap((count) =>
               // Each row's projects' width, which on one line keeps 2 root ems, or 1.5 while the red
               // Remove shows.
               projects: cells.map((row) => row[5]?.getBoundingClientRect().width ?? Number.NaN),
+              // Each row's capabilities' width.
+              capabilities: cells.map((row) => row[4]?.getBoundingClientRect().width ?? Number.NaN),
               // The states cut short: only one of several parts may be, or one of several words
               // while the list lets it.
               cut: cells
@@ -186,6 +188,10 @@ for (const [runners, root] of ([3, 4] as const).flatMap((count) =>
           if (island >= ONE_LINE[root]!) {
             const least = (state === "marks" ? 2 : 1.5) * root - 0.5;
             expect(Math.min(...fit.projects), at).toBeGreaterThanOrEqual(least);
+            // While a state is cut on one line, the capabilities take none of the room it lacks.
+            if (fit.cutting) {
+              expect(fit.capabilities, at).toEqual(fit.capabilities.map(() => 0));
+            }
           }
         }
       }

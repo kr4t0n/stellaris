@@ -60,7 +60,8 @@ function fitStates(view: HTMLElement, list: HTMLElement): void {
 /**
  * Keeps each runner's state whole unless, with every state whole, the list would scroll the view
  * sideways: only then may a state of one part but several words, as `codex paused`, be cut as a
- * state of several parts always may. A grid gives a cell that may shrink its share of the room
+ * state of several parts always may, and a row on one line gives its capabilities no room, so the
+ * cut takes no more than the row lacks. A grid gives a cell that may shrink its share of the room
  * whether or not the row is short of it, so the list is tried whole before each paint that follows
  * a render, a resize of the list, which the view's scrollbar coming or going makes too, or a font
  * loading. The view itself is not observed: the mark takes its sideways scrollbar away, a resize
@@ -607,7 +608,8 @@ export function RunnersView() {
             capabilities give way to the rest, cut at their end, and the projects down to 2 root
             ems, or 1.5 while a red Remove shows, which is 6 px wider than the marks at a 16 px
             root; then a state of several parts, and one of several words only while, whole, it
-            would run its row past the island (`useCutStates`).
+            would run its row past the island, when the capabilities take no room on one line
+            (`useCutStates`).
             Under 25 root ems, which a 420 px island holds at a 16 px root font but not at a larger
             one, a row takes two lines: the marks, the name, the state, and the controls, and under
             the name one cell of the OS, the version, the capabilities, and the projects, cut at
@@ -698,7 +700,7 @@ export function RunnersView() {
                     </span>
                   )}
                   <span
-                    className="min-w-0 truncate text-xs text-fg-muted"
+                    className="min-w-0 truncate text-xs text-fg-muted @min-[25rem]:group-data-cut/registered:max-w-0"
                     title={runner.capabilities.join(", ")}
                   >
                     {runner.capabilities.join(", ")}

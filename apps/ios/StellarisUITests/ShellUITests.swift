@@ -82,6 +82,58 @@ class ShellTestCase: XCTestCase {
     }
   }
 
+  /// Presses `button` with the keyboard up for `field`, which holds `typed`, and expects the field
+  /// to have the keyboard again once `refusal` shows why the board didn't take it: the fake board
+  /// refuses six seconds late for the token `refused-sheets`, while `button` says `label`, and at
+  /// once for `refused-sheets-now`. Prints whether the keyboard is up, and the field has it, as
+  /// each changes from the press until five seconds after the refusal, and keeps a picture once
+  /// the refusal shows and five seconds after.
+  @MainActor func expectTheKeyboardBack(
+    _ app: XCUIApplication, to field: XCUIElement, holding typed: String,
+    pressing button: XCUIElement, says label: String, refusal: XCUIElement, late: Bool,
+    _ name: String
+  ) {
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 20), "no keyboard came up")
+    let pressed = Date.now
+    var last = ""
+    func note(_ phase: String) {
+      let focused = (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+      let reading =
+        "keyboard \(keyboard.exists ? "up" : "down"), field \(focused ? "focused" : "unfocused")"
+        + ", \(field.isEnabled ? "enabled" : "disabled")"
+      if reading != last {
+        let at = String(format: "%.2f", Date.now.timeIntervalSince(pressed))
+        print("sheet-focus: \(name) \(phase) +\(at) s: \(reading)")
+        last = reading
+      }
+    }
+    note("before")
+    button.tap()
+    if late {
+      expectWaiting([field], while: button, says: label)
+    }
+    let deadline = Date.now.addingTimeInterval(20)
+    while !refusal.exists && Date.now < deadline {
+      note("going")
+      RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+    }
+    XCTAssertTrue(refusal.exists, "no refusal shows")
+    note("refused")
+    keepScreen("\(name)-refused")
+    let settled = Date.now.addingTimeInterval(5)
+    while Date.now < settled {
+      note("after")
+      RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+    }
+    keepScreen("\(name)-refused-later")
+    XCTAssertEqual(field.value as? String, typed, "the field lost what it held")
+    XCTAssertTrue(keyboard.exists, "the keyboard doesn't come back after the refusal")
+    XCTAssertEqual(
+      (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false, true,
+      "\(field.identifier) doesn't have the keyboard after the refusal")
+  }
+
   /// Opens the plan, or the charter, from the strip above a task's or a proposal's thread, with a
   /// tap two thirds across, clear of what takes touches over it on the outer display: the strip
   /// runs the window's width, 466 points, so from 394 points in it lies under the side column,

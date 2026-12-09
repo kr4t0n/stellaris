@@ -296,6 +296,36 @@ final class ConversationUITests: ShellTestCase {
     keepScreen("thread-in-channel")
   }
 
+  /// A new thread the board refuses says why in the sheet, and the first message, which waited
+  /// while it opened, has the keyboard again for the edit.
+  @MainActor func testGivesTheNewThreadTheKeyboardAgainWhenTheBoardRefuses() {
+    refuseANewThread(token: "refused-sheets", late: true)
+  }
+
+  @MainActor func testGivesTheNewThreadTheKeyboardAgainWhenTheBoardRefusesAtOnce() {
+    refuseANewThread(token: "refused-sheets-now", late: false)
+  }
+
+  @MainActor private func refuseANewThread(token: String, late: Bool) {
+    let app = launch()
+    signIn(app, token: token)
+    expectGeneral(app)
+    pick(app, "new-thread")
+    let title = app.textFields["thread-title"].firstMatch
+    XCTAssertTrue(title.waitForExistence(timeout: 20), "New thread opens no sheet")
+    title.tap()
+    title.typeText("Release checklist")
+    let first = app.textFields["thread-first-message"].firstMatch
+    first.tap()
+    first.typeText("Docs first.")
+    expectTheKeyboardBack(
+      app, to: first, holding: "Docs first.",
+      pressing: app.buttons["open-thread"].firstMatch, says: "Opening…",
+      refusal: app.staticTexts["thread-failed"].firstMatch, late: late,
+      late ? "new-thread" : "new-thread-at-once")
+    XCTAssertEqual(title.value as? String, "Release checklist", "the title lost what it held")
+  }
+
   /// A link to a message opens its conversation at that message, marked, not at the foot.
   @MainActor func testOpensALinkedMessageWhereItIs() {
     let app = launch()

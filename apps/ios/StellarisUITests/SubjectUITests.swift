@@ -49,6 +49,67 @@ final class SubjectUITests: ShellTestCase {
     keepScreen("advanced")
   }
 
+  /// An advance the board refuses says why in the sheet, and the note, which waited while it
+  /// went, has the keyboard again for the edit.
+  @MainActor func testGivesTheNoteTheKeyboardAgainWhenTheBoardRefuses() {
+    refuseAnAdvance(token: "refused-sheets", late: true)
+  }
+
+  @MainActor func testGivesTheNoteTheKeyboardAgainWhenTheBoardRefusesAtOnce() {
+    refuseAnAdvance(token: "refused-sheets-now", late: false)
+  }
+
+  @MainActor private func refuseAnAdvance(token: String, late: Bool) {
+    let app = launch()
+    signIn(app, token: token)
+    expectGeneral(app)
+    tab(app, "Needs you")
+    pick(app, "stage-\(exportView)")
+    pick(app, "advance")
+    let note = app.textFields["advance-note"].firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 20), "Advance opens no sheet")
+    note.tap()
+    note.typeText("The design is approved.")
+    expectTheKeyboardBack(
+      app, to: note, holding: "The design is approved.",
+      pressing: app.buttons["advance-confirm"].firstMatch, says: "Advancing…",
+      refusal: app.staticTexts["advance-failed"].firstMatch, late: late,
+      late ? "advance" : "advance-at-once")
+  }
+
+  /// A rejection the board refuses says why in the sheet, and the reason, which waited while it
+  /// went, has the keyboard again for the edit.
+  @MainActor func testGivesTheReasonTheKeyboardAgainWhenTheBoardRefuses() {
+    refuseARejection(token: "refused-sheets", late: true)
+  }
+
+  @MainActor func testGivesTheReasonTheKeyboardAgainWhenTheBoardRefusesAtOnce() {
+    refuseARejection(token: "refused-sheets-now", late: false)
+  }
+
+  @MainActor private func refuseARejection(token: String, late: Bool) {
+    let app = launch()
+    signIn(app, token: token)
+    expectGeneral(app)
+    tab(app, "Needs you")
+    pick(app, "proposal-\(reallocation)")
+    pick(app, "decide")
+    let reason = app.textFields["decision-reason"].firstMatch
+    XCTAssertTrue(reason.waitForExistence(timeout: 20), "Decide opens no sheet")
+    let confirm = app.buttons["decision-confirm"].firstMatch
+    app.segmentedControls.firstMatch.buttons["Reject"].tap()
+    let turned = expectation(
+      for: NSPredicate(format: "label == %@", "Reject"), evaluatedWith: confirm)
+    wait(for: [turned], timeout: 20)
+    reason.tap()
+    reason.typeText("One reviewer keeps up for now.")
+    expectTheKeyboardBack(
+      app, to: reason, holding: "One reviewer keeps up for now.",
+      pressing: confirm, says: "Deciding…",
+      refusal: app.staticTexts["decision-failed"].firstMatch, late: late,
+      late ? "reject" : "reject-at-once")
+  }
+
   /// A task whose stage another citizen holds shows its strip, and neither Advance nor Plan in the
   /// bar: the strip opens the plan.
   @MainActor func testOffersNoAdvanceAtAStageThatIsNotYours() {

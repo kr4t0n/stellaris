@@ -1427,6 +1427,299 @@
         "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
         "tone": "muted"
       }
+    },
+    {
+      "name": "credits in hexadecimal",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0x10"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 16",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in octal, the prefix upper case",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0O17"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 15",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in binary",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0b101"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 5",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in hexadecimal with a sign",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "-0x10"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": null,
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits of a prefix alone",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0x"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": null,
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits of a digit past the radix",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0b102"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": null,
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in hexadecimal past 2^64",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0x1ffffffffffffffff"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 36,893,488,147,419,103,000",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage of 267.5 cents, which the double for 2.675 rounds down",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": 100.5,
+          "usedCredits": 267.5,
+          "currency": "USD"
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 2.67 USD of 1.00 USD",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage at other halves of a cent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": 0.5,
+          "usedCredits": 1005,
+          "currency": null
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 10.05 of 0.01",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage under half a cent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": 0.4,
+          "usedCredits": 0.0001,
+          "currency": null
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 0.00 of 0.00",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
     }
   ],
   "rows": [

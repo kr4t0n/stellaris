@@ -277,11 +277,16 @@ public func meterTone(_ quota: CliQuota, _ window: QuotaWindow, now: Int64) -> M
 }
 
 /// A string read as a number, as JavaScript's `Number` reads one: blanks around it dropped, none
-/// at all zero, a decimal with an exponent or `Infinity`, else `NaN`.
+/// at all zero, a decimal with an exponent or `Infinity`, or a whole number in hexadecimal, octal,
+/// or binary after `0x`, `0o`, or `0b` in either case and with no sign, else `NaN`.
 private func numberAsJavaScript(_ text: String) -> Double {
   let trimmed = trimmedAsJavaScript(text)
   if trimmed.isEmpty {
     return 0
+  }
+  let radixes: [(String, Int)] = [("0x", 16), ("0o", 8), ("0b", 2)]
+  if let radix = radixes.first(where: { trimmed.lowercased().hasPrefix($0.0) })?.1 {
+    return wholeNumber(trimmed.dropFirst(2), radix: radix)
   }
   let unsigned =
     trimmed.hasPrefix("-") || trimmed.hasPrefix("+") ? trimmed.dropFirst() : trimmed[...]
@@ -292,6 +297,27 @@ private func numberAsJavaScript(_ text: String) -> Double {
     let value = Double(trimmed)
   else { return .nan }
   return value
+}
+
+/// ASCII digits in `radix` read as a whole number, `NaN` for none or any other character; exact up
+/// to `UInt64`'s range, and summed as a double past it.
+private func wholeNumber(_ digits: Substring, radix: Int) -> Double {
+  guard !digits.isEmpty else { return .nan }
+  var exact: UInt64? = 0
+  var value = 0.0
+  for character in digits {
+    guard character.isASCII, let digit = character.hexDigitValue, digit < radix else {
+      return .nan
+    }
+    value = value * Double(radix) + Double(digit)
+    exact = exact.flatMap { sum in
+      let (shifted, over) = sum.multipliedReportingOverflow(by: UInt64(radix))
+      let (next, carried) = shifted.addingReportingOverflow(UInt64(digit))
+      return over || carried ? nil : next
+    }
+  }
+  // Spelled out, since `Double.init` alone takes `init(bitPattern:)` for a `UInt64`.
+  return exact.map { Double($0) } ?? value
 }
 
 /// A number as `toLocaleString("en")` writes it: its shortest digits, at most three of them after
@@ -353,11 +379,36 @@ private func englishNumber(_ value: Double) -> String {
   return sign + integer + grouped + decimals
 }
 
-/// An amount in a currency's minor units as `(minor / 100).toFixed(2)` writes it.
+/// An amount in a currency's minor units as `(minor / 100).toFixed(2)` writes it: the hundredths
+/// nearest the double `minor / 100` holds, a tie the larger, read from that double exactly, so
+/// 267.5 writes 2.67 as JavaScript does, the double for 2.675 being 2.67499….
 private func money(_ minor: Double) -> String {
-  let cents = Int64((minor / 100 * 100).rounded(.toNearestOrAwayFromZero))
+  let value = minor / 100
+  let cents =
+    hundredths(abs(value)) ?? UInt64((abs(value) * 100).rounded(.toNearestOrAwayFromZero))
   let rest = String(cents % 100)
-  return "\(cents / 100).\(rest.count == 1 ? "0" + rest : rest)"
+  return "\(value < 0 ? "-" : "")\(cents / 100).\(rest.count == 1 ? "0" + rest : rest)"
+}
+
+/// The whole hundredths nearest a finite double of 0 or more, a tie the larger, worked out from its
+/// significand and exponent without rounding; nil for one too large to work out so.
+private func hundredths(_ value: Double) -> UInt64? {
+  guard value.isFinite, value > 0 else { return 0 }
+  // The value is `significand` times 2 to the power `exponent`.
+  let subnormal = value.exponentBitPattern == 0
+  let significand = value.significandBitPattern | (subnormal ? 0 : 1 << 52)
+  let exponent = (subnormal ? 1 : Int(value.exponentBitPattern)) - 1075
+  let scaled = significand * 100
+  if exponent >= 0 {
+    guard exponent < 4 else { return nil }
+    return scaled << UInt64(exponent)
+  }
+  let shift = -exponent
+  // Past 62 places the remainder is below a half of the unit, so it rounds to nothing.
+  guard shift < 63 else { return 0 }
+  let whole = scaled >> UInt64(shift)
+  let remainder = scaled & ((1 << UInt64(shift)) - 1)
+  return remainder >= 1 << UInt64(shift - 1) ? whole + 1 : whole
 }
 
 /// Codex's credits, or Claude's extra usage in its currency's minor units, when the plan has them.

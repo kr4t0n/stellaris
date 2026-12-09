@@ -449,8 +449,8 @@ enum SignInFailure: Error, Equatable {
     openingThreads.insert(channel)
     defer { openingThreads.remove(channel) }
     let draft = newThreads[channel] ?? NewThreadDraft()
-    let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let first = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = draft.sentTitle
+    let first = draft.sentFirst
     let keys = NewThreadKeys(title: title, first: first, after: newThreadKeys[channel])
     newThreadKeys[channel] = keys
     let thread = try await send(BoardAPI.openThread(channel: channel, title: title, key: keys.open))
@@ -480,10 +480,11 @@ enum SignInFailure: Error, Equatable {
   }
 
   /// Finishes the task's current stage as the user, with the note its sheet holds for the task's
-  /// thread, as the web's form at a stage that names the user does; then shows the task as the
-  /// board answered, and reads its thread and the board's tasks and questions again. Only a stage
-  /// that waits on the user is finished here, though the board takes the user's advance of any,
-  /// and only one advance of a task is on its way at a time.
+  /// thread, trimmed as the web's box trims it (`trimmedAsJavaScript`), as the web's form at a
+  /// stage that names the user does; then shows the task as the board answered, and reads its
+  /// thread and the board's tasks and questions again. Only a stage that waits on the user is
+  /// finished here, though the board takes the user's advance of any, and only one advance of a
+  /// task is on its way at a time.
   func advance(_ id: String) async throws {
     guard !underWay.contains(id) else {
       throw SubjectRefusal.underWay
@@ -495,7 +496,7 @@ enum SignInFailure: Error, Equatable {
     underWay.insert(id)
     defer { underWay.remove(id) }
     refusals[id] = nil
-    let note = (advanceNotes[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let note = sentNote(id)
     let advanced: BoardTask
     do {
       advanced = try await send(BoardAPI.advanceTask(id, note: note.isEmpty ? nil : note))
@@ -513,6 +514,12 @@ enum SignInFailure: Error, Equatable {
       await feed.load(using: self)
       await store.reload(["tasks", "requests"], using: self)
     }
+  }
+
+  /// The note the task's Advance sheet holds, as it goes to the board, without the blanks around
+  /// it that the web's box trims (`trimmedAsJavaScript`); an empty one goes as none.
+  func sentNote(_ id: String) -> String {
+    trimmedAsJavaScript(advanceNotes[id] ?? "")
   }
 
   /// Drops what the task's Advance sheet says and why its last advance didn't go, and closes it,
@@ -547,8 +554,8 @@ enum SignInFailure: Error, Equatable {
       refusals[id] = "This proposal no longer waits on you."
       throw SubjectRefusal.notYours
     }
-    let reason = (reasons[verdict] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    if verdict.choice == .reject, reason.isEmpty {
+    let reason = sentReason(verdict)
+    if lacksReason(verdict) {
       refusals[id] = "A rejection needs its reason."
       throw SubjectRefusal.noReason
     }
@@ -577,6 +584,18 @@ enum SignInFailure: Error, Equatable {
       await feed.load(using: self)
       await store.reload(["proposals", "threads", "members", "channels"], using: self)
     }
+  }
+
+  /// The reason the decision's sheet holds for `verdict`, as it goes to the board, without the
+  /// blanks around it that the web's box trims (`trimmedAsJavaScript`).
+  func sentReason(_ verdict: Verdict) -> String {
+    trimmedAsJavaScript(reasons[verdict] ?? "")
+  }
+
+  /// Whether `verdict` waits for its reason, as its sheet's Reject does and the web's: a
+  /// rejection's that is blank, which the verb refuses.
+  func lacksReason(_ verdict: Verdict) -> Bool {
+    verdict.choice == .reject && sentReason(verdict).isEmpty
   }
 
   /// Drops what the decision's sheet says and why the proposal's last decision didn't go, and

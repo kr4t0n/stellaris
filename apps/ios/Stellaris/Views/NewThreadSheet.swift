@@ -17,7 +17,7 @@ struct NewThreadSheet: View {
     let draft = Binding(
       get: { model.newThreads[channel] ?? NewThreadDraft() },
       set: { model.newThreads[channel] = $0 })
-    let title = draft.wrappedValue.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = draft.wrappedValue.sentTitle
     let opening = model.openingThreads.contains(channel)
     NavigationStack {
       Form {

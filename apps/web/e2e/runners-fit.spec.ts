@@ -72,10 +72,13 @@ for (const [runners, root] of ([3, 4] as const).flatMap((count) =>
         }
         // The narrowest island and the widest default, the edges of the bands where dev's rows ran
         // past the island, and of the two lines a row takes under 25 root ems. A window tall
-        // enough for the whole view, and one short enough that it scrolls, with its scrollbar.
+        // enough for the whole view, four runners' two-line rows at a 24 px root included, and
+        // one short enough that it scrolls, with its scrollbar.
         for (const [island, height] of [
           420, 425, 426, 440, 444, 460, 503, 519, 520, 528, 556, 572, 623, 624, 680,
-        ].flatMap((width) => [1400, 500].map((tall) => [width, tall] as const))) {
+        ].flatMap((width) =>
+          [runners === 4 ? 1800 : 1400, 500].map((tall) => [width, tall] as const),
+        )) {
           // The default content is two fifths of the window.
           await page.setViewportSize({ width: Math.round(island * 2.5), height });
           await expect(handle).toHaveAccessibleName(

@@ -1,0 +1,384 @@
+import BoardKit
+import SwiftUI
+
+/// The society's runners, read only, as the web's runners view reads them: each registered runner,
+/// connected ones first, with its CLIs, name, OS, release, capabilities, the projects living on it,
+/// and its state, then each CLI login's plan quota as the board last recorded it, a meter per
+/// window, runners reporting the same numbers in one row. The app asks no CLI for its numbers, so
+/// each row says how old they are. A row's lines wrap rather than cut, since nothing here has a
+/// pointer to show the rest; at the accessibility sizes the list is plain, as a project's is.
+struct RunnersView: View {
+  @Environment(AppModel.self) private var model
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    let store = model.store
+    let runners = store.runners.sorted(by: connectedFirst)
+    let plain = typeSize.isAccessibilitySize
+    TimelineView(.periodic(from: .now, by: 30)) { context in
+      let now = context.date.epochMilliseconds
+      let rows = quotaRows(runners)
+      List {
+        if !runners.isEmpty {
+          Section("Registered") {
+            ForEach(runners, id: \.name) { runner in
+              RunnerRow(
+                runner: runner, server: store.serverVersion,
+                living: living(on: runner.name), now: now
+              )
+              .islandRow(plain: plain)
+            }
+          }
+        }
+        if !rows.isEmpty {
+          Section("Plan quota") {
+            ForEach(rows, id: \.key) { row in
+              QuotaRowView(row: row, now: now)
+                .islandRow(plain: plain)
+            }
+          }
+        }
+      }
+      .modifier(ProjectListStyle(plain: plain))
+      .islandList()
+      .navigationSubtitle(runners.isEmpty ? "" : summary(of: runners, now: now))
+    }
+    .overlay { RunnersState(state: store.runnersState, rows: !runners.isEmpty) }
+    .navigationTitle("Runners")
+    .refreshable { await store.loadRunners(using: model) }
+    .task { await store.loadRunners(using: model) }
+  }
+
+  /// The projects living on a runner, archived ones aside.
+  private func living(on runner: String) -> [String] {
+    model.store.projects.filter { $0.runner == runner && $0.archived == nil }.map(\.slug)
+  }
+
+  /// The web's header line, but for the runners waiting for approval, which the app doesn't read.
+  private func summary(of runners: [Runner], now: Int64) -> String {
+    let server = model.store.serverVersion
+    func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
+    let connected = count { $0.status == .known(.connected) }
+    let parts: [(Int, String)] = [
+      (runners.count - connected, "away"),
+      (
+        count { runner in
+          runner.paused != nil || runner.clis.contains { runner.pausedClis?[$0.rawValue] != nil }
+        }, "paused"
+      ),
+      (count { heldClis($0, now: now).contains { !$0.paused } }, "held by a limit"),
+      (count { runnerSyncing($0) != nil }, "syncing"),
+    ]
+    let marks: [(Int, String)] = [
+      (count { offVersion($0, server: server) }, "on another version"),
+      (count { identityGap($0) != nil }, "without a git identity"),
+      (count { !cliGapMarks($0).isEmpty }, "with a CLI missing or signed out"),
+    ]
+    return
+      (["\(connected) connected"]
+      + parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+      + (server.map { ["server v\($0)"] } ?? [])
+      + marks.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" })
+      .joined(separator: " · ")
+  }
+}
+
+/// Connected runners first, each group by name, as the web's `byStatus` orders them.
+private func connectedFirst(_ a: Runner, _ b: Runner) -> Bool {
+  let away = (a.status != .known(.connected), b.status != .known(.connected))
+  return away.0 == away.1 ? byName(a.name, b.name) < 0 : !away.0
+}
+
+extension QuotaRow {
+  /// A row's key: its CLI and its first runner, which no other row shares.
+  fileprivate var key: String { "\(cli.rawValue)/\(runners.first ?? "")" }
+}
+
+/// What the runners screen shows while its first read is on its way, when it fails, or when the
+/// board has no runner: nothing once it has a row.
+private struct RunnersState: View {
+  @Environment(AppModel.self) private var model
+  let state: Loading
+  let rows: Bool
+
+  var body: some View {
+    if !rows {
+      switch state {
+      case .idle, .loading:
+        ProgressView()
+      case .loaded:
+        ContentUnavailableView("No runners yet", systemImage: "server.rack")
+      case .failed(let reason):
+        ContentUnavailableView {
+          Label(reason, systemImage: "wifi.exclamationmark")
+        } actions: {
+          Button("Retry") {
+            Task { await model.store.loadRunners(using: model) }
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The colours the web's runners view reads a state and a meter in, beyond the theme's: Tailwind's
+/// amber and red, 300 for words and 400 for a bar.
+enum RunnerColor {
+  static let amber = Color(sky: SkyColor(hex: "#fcd34d"))
+  static let red = Color(sky: SkyColor(hex: "#fca5a5"))
+  static let amberFill = Color(sky: SkyColor(hex: "#fbbf24"))
+  static let redFill = Color(sky: SkyColor(hex: "#f87171"))
+
+  static func of(_ tone: ReadoutTone) -> Color {
+    switch tone {
+    case .muted: MessageColor.muted
+    case .secondary: MessageColor.secondary
+    case .amber: amber
+    case .red: red
+    }
+  }
+}
+
+/// A runner: its CLIs' marks, a paused one dimmed, its name, and its state's label at the end of
+/// the line, or under the name where the line has no room; then its OS, release, and capabilities,
+/// the projects living on it, and, as each applies, what its account or a CLI lacks there, its
+/// state in full, and how far its board sync has come.
+private struct RunnerRow: View {
+  let runner: Runner
+  let server: String?
+  let living: [String]
+  let now: Int64
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    let state = runnerState(runner, now: now)
+    let lives = living.isEmpty ? "no projects" : living.joined(separator: ", ")
+    VStack(alignment: .leading, spacing: 4) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) {
+          title
+          Spacer(minLength: 8)
+          label(state)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          title
+          label(state)
+        }
+      }
+      about
+      Text("\(Image(systemName: "folder")) \(lives)")
+        .font(.footnote)
+        .foregroundStyle(MessageColor.muted)
+        .accessibilityLabel(living.isEmpty ? lives : "projects \(lives)")
+      if let gap = identityGap(runner) {
+        mark(gap.label, detail: gap.detail)
+      }
+      ForEach(cliGapMarks(runner), id: \.cli) { gap in
+        mark(gap.label, detail: gap.detail)
+      }
+      if state.detail != state.label {
+        Text(state.detail)
+          .font(.footnote)
+          .foregroundStyle(RunnerColor.of(state.tone))
+      }
+      if let line = syncLine(runner, now: now) {
+        SyncProgress(line: line)
+      }
+    }
+    .padding(.vertical, 2)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("runner-\(runner.name)")
+  }
+
+  private var title: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 3) {
+        ForEach(runner.clis, id: \.self) { cli in
+          CliMarkGlyph(cli: cli, size: markSize)
+            .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
+        }
+      }
+      Text(runner.name)
+        .foregroundStyle(MessageColor.primary)
+    }
+  }
+
+  private func label(_ state: RunnerState) -> some View {
+    Text(state.label)
+      .font(.footnote)
+      .foregroundStyle(RunnerColor.of(state.tone))
+  }
+
+  /// The OS, the release, amber when it is not the server's, and the capabilities.
+  private var about: some View {
+    let off = offVersion(runner, server: server)
+    var line = Text(runner.os)
+    var words = runner.os
+    if let version = runner.version {
+      let release = Text("v\(version)").foregroundStyle(
+        off ? RunnerColor.amber : MessageColor.muted)
+      line = Text("\(line) · \(release)")
+      words += ", v\(version)" + (off ? ", not the server's v\(server ?? "")" : "")
+    }
+    if !runner.capabilities.isEmpty {
+      let capabilities = runner.capabilities.joined(separator: ", ")
+      line = Text("\(line) · \(capabilities)")
+      words += ", \(capabilities)"
+    }
+    return
+      line
+      .font(.footnote)
+      .foregroundStyle(MessageColor.secondary)
+      .accessibilityLabel(words)
+  }
+
+  private func mark(_ label: String, detail: String) -> some View {
+    Text(label)
+      .font(.footnote)
+      .foregroundStyle(RunnerColor.amber)
+      .accessibilityLabel(detail)
+  }
+}
+
+/// How far a runner's board sync has come: the count, a bar while the total is known, and after a
+/// failed try, when the next is and why it failed.
+private struct SyncProgress: View {
+  let line: SyncLine
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(line.label)
+        .font(.footnote)
+        .foregroundStyle(line.error == nil ? MessageColor.secondary : RunnerColor.amber)
+      if let fraction = line.fraction {
+        Meter(fraction: fraction, fill: MessageColor.tertiary, height: 2)
+      }
+      if let error = line.error {
+        Text(error)
+          .font(.footnote)
+          .foregroundStyle(MessageColor.muted)
+      }
+    }
+  }
+}
+
+/// A bar `fraction` full, on the theme's `surface-2`.
+private struct Meter: View {
+  let fraction: Double
+  let fill: Color
+  var height: CGFloat = 6
+
+  var body: some View {
+    Capsule()
+      .fill(MessageColor.surface2)
+      .frame(height: height)
+      .overlay(alignment: .leading) {
+        GeometryReader { proxy in
+          Capsule()
+            .fill(fill)
+            .frame(width: proxy.size.width * min(1, max(0, fraction)))
+        }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
+/// One CLI login's quota: its mark and the runners reporting it, the CLI, its plan and any
+/// balance, its words and how old its numbers are, a meter per window, and which runners share
+/// its numbers. The CLI's line and the words share a line where it has room.
+private struct QuotaRowView: View {
+  let row: QuotaRow
+  let now: Int64
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    let state = quotaRowState(row, now: now)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        CliMarkGlyph(cli: row.cli, size: markSize)
+        Text(row.runners.joined(separator: " · "))
+          .foregroundStyle(MessageColor.primary)
+      }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) {
+          plan
+          Spacer(minLength: 8)
+          words(state)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          plan
+          words(state)
+        }
+      }
+      if let quota = row.quota {
+        ForEach(quota.windows, id: \.key) { window in
+          WindowMeter(cli: row.cli, quota: quota, window: window, now: now)
+        }
+      }
+      if row.runners.count > 1 {
+        Text("Same numbers on \(row.runners.joined(separator: " and "))")
+          .font(.footnote)
+          .foregroundStyle(MessageColor.muted)
+      }
+    }
+    .padding(.vertical, 2)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("quota-\(row.cli.rawValue)-\(row.runners.first ?? "")")
+  }
+
+  private var plan: some View {
+    let parts =
+      [row.cli.rawValue] + [row.quota?.plan, row.quota.flatMap(quotaBalance)].compactMap { $0 }
+    return Text(parts.joined(separator: " · "))
+      .font(.footnote)
+      .foregroundStyle(MessageColor.muted)
+  }
+
+  private func words(_ state: QuotaRowState) -> some View {
+    Text(state.words)
+      .font(.footnote)
+      .foregroundStyle(RunnerColor.of(state.tone))
+      .accessibilityLabel("\(state.words), \(state.detail)")
+  }
+}
+
+/// One window of a quota: its name and when it starts afresh, how full in words at the line's end,
+/// and under them a bar across the row, so every bar on the screen starts and ends where the others
+/// do. It is red when used up, or named by the limit that holds; amber when near full; else in the
+/// CLI's colour.
+private struct WindowMeter: View {
+  let cli: OrUnknown<CliKind>
+  let quota: CliQuota
+  let window: QuotaWindow
+  let now: Int64
+
+  var body: some View {
+    let reading = windowReading(window, now: now)
+    let fill: Color =
+      switch meterTone(quota, window, now: now) {
+      case .limit?: RunnerColor.redFill
+      case .high?: RunnerColor.amberFill
+      case nil: Color(sky: SkyColor(hex: CliMark.of(cli).accent))
+      }
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        if reading.reset.isEmpty {
+          Text(reading.name)
+            .foregroundStyle(MessageColor.secondary)
+        } else {
+          let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
+          Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
+        }
+        Spacer(minLength: 8)
+        Text(reading.label)
+          .monospacedDigit()
+          .foregroundStyle(MessageColor.secondary)
+      }
+      .font(.footnote)
+      Meter(fraction: (reading.percent ?? 0) / 100, fill: fill)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      [reading.name, reading.label, reading.reset].filter { !$0.isEmpty }.joined(separator: ", "))
+  }
+}

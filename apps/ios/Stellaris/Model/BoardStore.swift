@@ -92,6 +92,13 @@ enum ChangeRead: Equatable, Sendable {
   /// Each project's dashboard as last read, and how its read went.
   private(set) var dashboards: [String: Dashboard] = [:]
   private(set) var dashboardStates: [String: Loading] = [:]
+  /// The registered runners, read when the runners screen first shows and again as events touch
+  /// them, kept through a read that fails; `runnersState` stays idle until that first read.
+  private(set) var runners: [Runner] = []
+  private(set) var runnersState: Loading = .idle
+  /// The release the server runs, read with the runners; nil until that read answered.
+  private(set) var serverVersion: String?
+  @ObservationIgnored private var runnersReads = 0
   /// How many times each lone task and each dashboard has been read, from the first read on, so an
   /// event reads again what is on its first read or failed it too, and an answer a later read
   /// overtook changes nothing.
@@ -226,6 +233,37 @@ enum ChangeRead: Equatable, Sendable {
     } catch {
       if model.generation == signIn, dashboardReads[project] == read, dashboards[project] == nil {
         dashboardStates[project] = Loading(error)
+      }
+    }
+  }
+
+  /// Reads the runners and the server's release, keeping the last answer through a read that
+  /// fails; an answer a later read overtook changes nothing. The release dresses the list alone,
+  /// so the runners show without it.
+  func loadRunners(using model: AppModel) async {
+    let signIn = model.generation
+    runnersReads += 1
+    let read = runnersReads
+    if runnersState != .loaded {
+      runnersState = .loading
+    }
+    async let version = try? model.send(BoardAPI.version())
+    do {
+      let runners = try await model.send(BoardAPI.runners())
+      let release = await version
+      guard model.generation == signIn, runnersReads == read else {
+        return
+      }
+      self.runners = runners
+      if let release {
+        serverVersion = release.version
+      }
+      runnersState = .loaded
+    } catch is CancellationError {
+      return
+    } catch {
+      if model.generation == signIn, runnersReads == read, runnersState != .loaded {
+        runnersState = Loading(error)
       }
     }
   }
@@ -587,6 +625,9 @@ enum ChangeRead: Equatable, Sendable {
     lookedUpTasks = [:]
     dashboards = [:]
     dashboardStates = [:]
+    runners = []
+    runnersState = .idle
+    serverVersion = nil
     taskReads = [:]
     dashboardReads = [:]
     branchFiles = [:]

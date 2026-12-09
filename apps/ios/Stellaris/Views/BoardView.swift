@@ -1,8 +1,8 @@
 import BoardKit
 import SwiftUI
 
-/// The board's places: the society's channels, then each project's dashboard and tasks, files,
-/// channels, and tasks in play. Picking a channel or a task opens it in Chat; a project's dashboard
+/// The board's places: the society's runners and channels, then each project's dashboard and
+/// tasks, files, channels, and tasks in play. Picking a channel or a task opens it in Chat; a project's dashboard
 /// and tasks, and its default branch's files, open here, kept in the model as the place Board
 /// shows.
 struct BoardView: View {
@@ -10,9 +10,18 @@ struct BoardView: View {
 
   var body: some View {
     @Bindable var model = model
+    // The board's own rows, without which the list shows how its read stands, the runners' too.
+    let rows = !model.store.societyChannels.isEmpty || !model.store.openProjects.isEmpty
     NavigationStack(path: $model.boardPath) {
       List {
         Section("Society") {
+          if rows {
+            NavigationLink(value: BoardPlace.runners) {
+              Label("Runners", systemImage: "server.rack")
+            }
+            .accessibilityIdentifier("runners")
+            .islandRow()
+          }
           ForEach(model.store.societyChannels, id: \.ref) { channel in
             ChannelRow(channel: channel)
               .islandRow()
@@ -48,7 +57,7 @@ struct BoardView: View {
       .overlay {
         BoardState(
           state: model.store.state,
-          rows: !model.store.societyChannels.isEmpty || !model.store.openProjects.isEmpty,
+          rows: rows,
           empty: nil)
       }
       .refreshable { await model.refresh() }
@@ -64,6 +73,8 @@ struct BoardView: View {
       }
       .navigationDestination(for: BoardPlace.self) { place in
         switch place {
+        case .runners:
+          RunnersView()
         case .project(let slug):
           ProjectView(slug: slug)
         case .files(let file):
@@ -247,8 +258,8 @@ struct BoardState: View {
   }
 }
 
-/// A project's list: grouped as Board's is, but plain where `plain` is set.
-private struct ProjectListStyle: ViewModifier {
+/// A project's list, or the runners': grouped as Board's is, but plain where `plain` is set.
+struct ProjectListStyle: ViewModifier {
   let plain: Bool
 
   func body(content: Content) -> some View {

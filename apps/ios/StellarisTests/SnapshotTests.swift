@@ -179,6 +179,9 @@ final class SnapshotTests: XCTestCase {
     try await expectIslandGray(ShellView().environment(model), named: "board")
     model.boardPath = [.project("demo")]
     try await expectIslandGray(ShellView().environment(model), named: "board-project")
+    await model.store.loadRunners(using: model)
+    model.boardPath = [.runners]
+    try await expectIslandGray(ShellView().environment(model), named: "board-runners")
     model.tab = .needsYou
     try await expectIslandGray(ShellView().environment(model), named: "needs-you")
     try await expectIslandGray(SettingsView().environment(model), named: "settings")
@@ -557,6 +560,24 @@ final class SnapshotTests: XCTestCase {
     model.tab = .board
     model.boardPath = [.project("demo")]
     try await Snapshot.record(ShellView().environment(model), named: "board-project", in: self)
+  }
+
+  /// The runners under Board, with eight more projects living on runner-1, the longest line a
+  /// runner's row draws: at every width and type size, and taller at Split View's and the outer
+  /// display's widths, which hold more of the list.
+  @MainActor func testTheRunners() async throws {
+    let model = try await signedIn(token: "crowded")
+    await model.store.loadRunners(using: model)
+    model.tab = .board
+    model.boardPath = [.runners]
+    try await Snapshot.record(ShellView().environment(model), named: "board-runners", in: self)
+    for width in [320.0, 410.0] {
+      for type in Snapshot.typeSizes {
+        let image = try await Snapshot.image(
+          of: ShellView().environment(model), size: CGSize(width: width, height: 2600), type: type)
+        try Snapshot.keep(image, named: "board-runners-tall-\(Int(width))-\(type.name)", in: self)
+      }
+    }
   }
 
   /// A project's files under Board: Board with its Files row, the branch's root, markdown, and

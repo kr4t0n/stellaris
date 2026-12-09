@@ -6,7 +6,7 @@ import {
 } from "@stellaris/shared";
 import { useSearch } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "../components/Button.js";
 import { CliIcon } from "../components/CliIcon.js";
 import { readNote } from "../lib/api.js";
@@ -47,6 +47,47 @@ function byStatus(a: Runner, b: Runner): number {
 
 function offers(clis: readonly string[], capabilities: readonly string[]): string {
   return [clis.length === 0 ? "no CLI" : clis.join(", "), ...capabilities].join(" · ");
+}
+
+/** Marks the list `data-cut` while, with every state whole, it would scroll the view sideways. */
+function fitStates(view: HTMLElement, list: HTMLElement): void {
+  list.removeAttribute("data-cut");
+  if (view.scrollWidth > view.clientWidth) {
+    list.setAttribute("data-cut", "");
+  }
+}
+
+/**
+ * Keeps each runner's state whole unless, with every state whole, the list would scroll the view
+ * sideways: only then may a state of one part but several words, as `codex paused`, be cut as a
+ * state of several parts always may. A grid gives a cell that may shrink its share of the room
+ * whether or not the row is short of it, so the list is tried whole before each paint that follows
+ * a render, a resize of the view, its scrollbar coming or going included, or a font loading.
+ */
+function useCutStates(
+  view: RefObject<HTMLElement | null>,
+  list: RefObject<HTMLElement | null>,
+): void {
+  // After every render, since a state, a runner, or a form may have changed what a row holds.
+  useLayoutEffect(() => {
+    if (view.current !== null && list.current !== null) {
+      fitStates(view.current, list.current);
+    }
+  });
+  useLayoutEffect(() => {
+    const [box, rows] = [view.current, list.current];
+    if (box === null || rows === null) {
+      throw new Error("the runners list is not mounted");
+    }
+    const fit = () => fitStates(box, rows);
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", fit);
+    };
+  }, [view, list]);
 }
 
 /** One runner waiting to join: what its machine offers, and the name it would join under. */
@@ -470,6 +511,9 @@ export function RunnersView() {
       controls.current.set(key, element);
     }
   };
+  const view = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useCutStates(view, list);
   const members = useMembers();
   const enrollments = useEnrollments();
   const runners = useRunners();
@@ -533,7 +577,7 @@ export function RunnersView() {
           ...(unready === 0 ? [] : [`${unready} with a CLI missing or signed out`]),
         ].join(" · ")}
       />
-      <div className="@container flex-1 overflow-y-auto px-2 py-2">
+      <div ref={view} className="@container flex-1 overflow-y-auto px-2 py-2">
         {code !== undefined && enrollments.data !== undefined && followed === undefined ? (
           <output className="block px-2 pb-2 text-meta">
             No runner waits with the code {code}.
@@ -560,7 +604,8 @@ export function RunnersView() {
         {/* Rows are subgrids of one grid, so each column is as wide as its widest cell. The
             capabilities give way to the rest, cut at their end, and the projects down to 2 root
             ems, or 1.5 while a red Remove shows, which is 6 px wider than the marks at a 16 px
-            root; then a state of several parts.
+            root; then a state of several parts, and one of several words only while, whole, it
+            would run its row past the island (`useCutStates`).
             Under 25 root ems, which a 420 px island holds at a 16 px root font but not at a larger
             one, a row takes two lines: the marks, the name, the state, and the controls, and under
             the name one cell of the OS, the version, the capabilities, and the projects, cut at
@@ -570,13 +615,16 @@ export function RunnersView() {
             gaps are pixels, 12 as at a 16 px root, which leaves one line at a 20 px root room for
             it from 25 ems up. */}
         <ul
-          ref={control("list")}
+          ref={(element) => {
+            list.current = element;
+            control("list")(element);
+          }}
           tabIndex={-1}
           aria-label="Registered"
           className={
             opened?.form === "remove"
-              ? "focus-visible:outline-none grid grid-cols-[auto_auto_auto_auto_minmax(0,max-content)_minmax(1.5rem,1fr)_auto_auto] gap-x-[12px] @max-[25rem]:grid-cols-[auto_minmax(auto,1fr)_auto_auto]"
-              : "focus-visible:outline-none grid grid-cols-[auto_auto_auto_auto_minmax(0,max-content)_minmax(2rem,1fr)_auto_auto] gap-x-[12px] @max-[25rem]:grid-cols-[auto_minmax(auto,1fr)_auto_auto]"
+              ? "group/registered focus-visible:outline-none grid grid-cols-[auto_auto_auto_auto_minmax(0,max-content)_minmax(1.5rem,1fr)_auto_auto] gap-x-[12px] @max-[25rem]:grid-cols-[auto_minmax(auto,1fr)_auto_auto]"
+              : "group/registered focus-visible:outline-none grid grid-cols-[auto_auto_auto_auto_minmax(0,max-content)_minmax(2rem,1fr)_auto_auto] gap-x-[12px] @max-[25rem]:grid-cols-[auto_minmax(auto,1fr)_auto_auto]"
           }
         >
           {registered.map((runner) => {
@@ -659,9 +707,11 @@ export function RunnersView() {
                 </span>
                 {/* A state of several parts is cut where the row runs out of room, with the whole of
                     it as its title; one word stays whole, so capabilities and projects give way
-                    before it. */}
+                    before it, and so does one part of several words, as `antigravity held`, unless
+                    whole it would run the row past the island, when it is cut as several parts
+                    are. */}
                 <span
-                  className={`text-right text-xs ${state.label.includes(" · ") ? "truncate" : "whitespace-nowrap"} @max-[25rem]:col-start-3 @max-[25rem]:row-start-1 ${state.tone}`}
+                  className={`text-right text-xs ${state.label.includes(" · ") ? "truncate" : state.label.includes(" ") ? "whitespace-nowrap group-data-cut/registered:truncate" : "whitespace-nowrap"} @max-[25rem]:col-start-3 @max-[25rem]:row-start-1 ${state.tone}`}
                   title={state.detail}
                 >
                   {state.label}

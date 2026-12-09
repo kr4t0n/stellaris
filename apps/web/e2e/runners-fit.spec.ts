@@ -25,6 +25,11 @@ for (const [runners, root] of ([3, 4] as const).flatMap((count) =>
             document.documentElement.style.fontSize = `${size}px`;
           });
           localStorage.setItem("stellaris.boardLayout", chosen);
+          // A resize observer's loop is an `error` on the window, which neither the page's errors
+          // nor its console report.
+          const seen: string[] = [];
+          Object.assign(window, { errorsSeen: seen });
+          window.addEventListener("error", (event) => seen.push(event.message));
         },
         { size: root, chosen: layout },
       );
@@ -184,6 +189,7 @@ for (const [runners, root] of ([3, 4] as const).flatMap((count) =>
           }
         }
       }
+      expect(await page.evaluate(() => Reflect.get(window, "errorsSeen"))).toEqual([]);
     });
   }
 }

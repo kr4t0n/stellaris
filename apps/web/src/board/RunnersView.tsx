@@ -62,7 +62,9 @@ function fitStates(view: HTMLElement, list: HTMLElement): void {
  * sideways: only then may a state of one part but several words, as `codex paused`, be cut as a
  * state of several parts always may. A grid gives a cell that may shrink its share of the room
  * whether or not the row is short of it, so the list is tried whole before each paint that follows
- * a render, a resize of the view, its scrollbar coming or going included, or a font loading.
+ * a render, a resize of the list, which the view's scrollbar coming or going makes too, or a font
+ * loading. The view itself is not observed: the mark takes its sideways scrollbar away, a resize
+ * in the frame that observed one, which the browser reports as a loop.
  */
 function useCutStates(
   view: RefObject<HTMLElement | null>,
@@ -81,7 +83,7 @@ function useCutStates(
     }
     const fit = () => fitStates(box, rows);
     const observer = new ResizeObserver(fit);
-    observer.observe(box);
+    observer.observe(rows);
     document.fonts.addEventListener("loadingdone", fit);
     return () => {
       observer.disconnect();

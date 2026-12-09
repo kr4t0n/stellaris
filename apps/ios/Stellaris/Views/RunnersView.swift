@@ -155,8 +155,11 @@ private struct RunnerRow: View {
     let lives = living.isEmpty ? "no projects" : living.joined(separator: ", ")
     VStack(alignment: .leading, spacing: 4) {
       ViewThatFits(in: .horizontal) {
+        // The name takes its width first, since an HStack offers its texts even shares and a
+        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
         HStack(spacing: 8) {
           title
+            .layoutPriority(1)
           Spacer(minLength: 8)
           label(state)
         }
@@ -185,6 +188,8 @@ private struct RunnerRow: View {
         SyncProgress(line: line)
       }
     }
+    // Every line at its full height, so a text that wraps shows whole rather than cut short.
+    .fixedSize(horizontal: false, vertical: true)
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("runner-\(runner.name)")
@@ -302,6 +307,7 @@ private struct QuotaRowView: View {
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           plan
+            .layoutPriority(1)
           Spacer(minLength: 8)
           words(state)
         }
@@ -321,6 +327,7 @@ private struct QuotaRowView: View {
           .foregroundStyle(MessageColor.muted)
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
     .padding(.vertical, 2)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("quota-\(row.cli.rawValue)-\(row.runners.first ?? "")")
@@ -370,9 +377,12 @@ private struct WindowMeter: View {
           Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
         }
         Spacer(minLength: 8)
+        // The percent at its own width, so the name and the reset beside it take the rest
+        // rather than an even share.
         Text(reading.label)
           .monospacedDigit()
           .foregroundStyle(MessageColor.secondary)
+          .fixedSize()
       }
       .font(.footnote)
       Meter(fraction: (reading.percent ?? 0) / 100, fill: fill)

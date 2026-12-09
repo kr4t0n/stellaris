@@ -3,7 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { Board } from "@stellaris/board-core";
 import { ZERO_USAGE, type AgentBackend } from "@stellaris/runner-core";
-import { BoardEventSchema, BranchFileSchema, ULID_PATTERN } from "@stellaris/shared";
+import {
+  BoardEventSchema,
+  BranchFileSchema,
+  CliQuotaSchema,
+  ULID_PATTERN,
+} from "@stellaris/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { startTestSociety, type TestSociety } from "./testing/harness.js";
@@ -570,6 +575,115 @@ describe("the answers the iOS client reads", () => {
       "application/octet-stream",
     );
 
+    // The runners and their plans' quotas, as the app's runners screen reads them: the society's
+    // own runner with Codex's window and credits; rig, connected, with agy signed out, a sync
+    // retrying after a failed try, and Antigravity's third-party pool spent; and laptop, away and
+    // paused, with Claude's windows, extra usage, no git email, and no release reported yet. After
+    // the event stream, which these changes would join.
+    const observedAt = new Date().toISOString();
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    await board.recordQuota(
+      "runner-1",
+      "codex",
+      CliQuotaSchema.parse({
+        observedAt,
+        source: "turn",
+        status: "allowed",
+        plan: "pro",
+        windows: [{ key: "primary", minutes: 300, usedPercent: 46, resetsAt, observedAt }],
+        credits: { hasCredits: true, unlimited: false, balance: "120.5" },
+      }),
+    );
+    await board.addRunner(USER, "rig");
+    await board.markRunner("rig", {
+      status: "connected",
+      os: "linux",
+      clis: ["antigravity"],
+      capabilities: ["gpu"],
+      version: "0.4.3",
+      gitIdentityMissing: [],
+      cliGaps: { antigravity: "signed_out" },
+      sync: {
+        phase: "fetching",
+        files: 6200,
+        totalFiles: 15152,
+        bytes: 1_000_000,
+        totalBytes: null,
+        attempt: 2,
+        error: "the server answered 503",
+        startedAt: observedAt,
+        updatedAt: observedAt,
+        nextTryAt: resetsAt,
+      },
+    });
+    await board.recordQuota(
+      "rig",
+      "antigravity",
+      CliQuotaSchema.parse({
+        observedAt,
+        source: "read",
+        status: "warning",
+        windows: [
+          {
+            key: "3p-weekly",
+            label: "Claude and GPT models",
+            minutes: 10080,
+            usedPercent: 100,
+            resetsAt,
+            observedAt,
+          },
+          { key: "gemini-5h", label: "Gemini Models", minutes: 300, observedAt },
+        ],
+        pools: [
+          { key: "gemini", label: "Gemini Models", limited: false, observedAt },
+          {
+            key: "3p",
+            label: "Claude and GPT models",
+            limited: true,
+            limitedUntil: resetsAt,
+            limitedBy: "3p-weekly",
+            observedAt,
+          },
+        ],
+      }),
+    );
+    await board.addRunner(USER, "laptop");
+    await board.markRunner("laptop", {
+      os: "darwin",
+      clis: ["claude", "codex"],
+      capabilities: [],
+      gitIdentityMissing: ["email"],
+      cliGaps: {},
+    });
+    await board.recordQuota(
+      "laptop",
+      "claude",
+      CliQuotaSchema.parse({
+        observedAt,
+        source: "turn",
+        status: "limited",
+        limitedUntil: resetsAt,
+        limitedBy: "five_hour",
+        plan: "max",
+        windows: [
+          { key: "five_hour", minutes: 300, usedPercent: 100, resetsAt, observedAt },
+          {
+            key: "model:Fable",
+            label: "Fable",
+            minutes: 10080,
+            usedPercent: 12.5,
+            resetsAt,
+            observedAt,
+          },
+        ],
+        extraUsage: { enabled: true, monthlyLimit: 5000, usedCredits: 1234, currency: "USD" },
+      }),
+    );
+    await board.setRunnerPaused(USER, "laptop", { paused: true });
+    await board.setRunnerPaused(USER, "laptop", { paused: true, cli: "codex" });
+    await call("runners", "GET", "/api/runners");
+    await call("version", "GET", "/api/version");
+
     // The project's runner away, which the board says with a 503 for its files and for a task's
     // changes, last, since nothing reads a branch after it.
     await society.runner.stop();
@@ -578,7 +692,7 @@ describe("the answers the iOS client reads", () => {
     await call("error-changes-away", "GET", `/api/tasks/${task?.id}/changes`);
 
     expect(events.map((event) => event.type)).toContain("proposal.decided");
-    expect(captures.size).toBe(52);
+    expect(captures.size).toBe(54);
     for (const [name, capture] of captures) {
       await expect(`${JSON.stringify(capture, null, 2)}\n`).toMatchFileSnapshot(
         `../../ios/fixtures/api/${name}.json`,

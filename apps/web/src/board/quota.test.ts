@@ -1,8 +1,14 @@
 import { CliQuotaSchema, RunnerSchema, type CliQuotaInput, type Runner } from "@stellaris/shared";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import quotaCases from "../../../ios/fixtures/cases/quota.json?raw";
+import { ago, span } from "../lib/format.js";
 import {
   QUOTA_STALE_MS,
+  meterTone,
+  quotaBalance,
   quotaLine,
+  quotaRowState,
   quotaRows,
   quotaStale,
   quotaWords,
@@ -217,5 +223,104 @@ describe("readings", () => {
     expect(quotaWords(both, NOON, "3p").words).toBe("limited for 3h 50m");
     expect(quotaWords(both, NOON, "gemini").words).toBe("limited for 1h 0m");
     expect(quotaWords(both, NOON).words).toBe("limited for 1h 0m");
+  });
+});
+
+// The iOS app's port (`Quota.swift` in BoardKit) runs the same table, so both read a plan alike.
+describe("the quota case table", () => {
+  const TONES: Record<string, string> = {
+    "text-fg-muted": "muted",
+    "text-amber-300": "amber",
+    "text-red-300": "red",
+  };
+  const state = z.object({ words: z.string(), detail: z.string(), tone: z.string() });
+  const table = z
+    .object({
+      now: z.string(),
+      quotas: z
+        .object({
+          name: z.string(),
+          quota: CliQuotaSchema,
+          level: z.string(),
+          words: z.string(),
+          wordsTone: z.string(),
+          stale: z.boolean(),
+          balance: z.string().nullable(),
+          windows: z.unknown().array(),
+          state,
+        })
+        .array(),
+      rows: z
+        .object({
+          name: z.string(),
+          runners: RunnerSchema.array(),
+          rows: z
+            .object({
+              cli: z.string(),
+              runners: z.string().array(),
+              connected: z.boolean(),
+              reported: z.boolean(),
+              state,
+            })
+            .array(),
+        })
+        .array(),
+      until: z.object({ ms: z.number(), text: z.string() }).array(),
+      span: z.object({ ms: z.number(), text: z.string() }).array(),
+      ago: z.object({ at: z.string(), text: z.string() }).array(),
+    })
+    .parse(JSON.parse(quotaCases));
+  const now = Date.parse(table.now);
+
+  it("reads every plan as the table says", () => {
+    expect(table.quotas.length).toBeGreaterThan(25);
+    expect(
+      table.quotas.map((each) => {
+        const words = quotaWords(each.quota, now);
+        const row = quotaRowState(
+          { cli: "claude", runners: ["pod"], quota: each.quota, connected: true },
+          now,
+          false,
+          undefined,
+        );
+        return {
+          name: each.name,
+          level: words.level,
+          words: words.words,
+          wordsTone: TONES[words.tone],
+          stale: quotaStale(each.quota, now),
+          balance: quotaBalance(each.quota),
+          windows: each.quota.windows.map((window) => ({
+            ...windowReading(window, now),
+            tone: meterTone(each.quota, window, now),
+          })),
+          state: { words: row.words, detail: row.detail, tone: TONES[row.tone] },
+        };
+      }),
+    ).toEqual(table.quotas.map(({ quota: _quota, ...each }) => each));
+  });
+
+  it("groups runners' numbers into rows as the table says", () => {
+    expect(
+      table.rows.map((each) => ({
+        name: each.name,
+        rows: quotaRows(each.runners).map((row) => {
+          const said = quotaRowState(row, now, false, undefined);
+          return {
+            cli: row.cli,
+            runners: row.runners,
+            connected: row.connected,
+            reported: row.quota !== undefined,
+            state: { words: said.words, detail: said.detail, tone: TONES[said.tone] },
+          };
+        }),
+      })),
+    ).toEqual(table.rows.map(({ runners: _runners, ...each }) => each));
+  });
+
+  it("says spans of time as the table says", () => {
+    expect(table.until.map((each) => until(each.ms))).toEqual(table.until.map((each) => each.text));
+    expect(table.span.map((each) => span(each.ms))).toEqual(table.span.map((each) => each.text));
+    expect(table.ago.map((each) => ago(each.at, now))).toEqual(table.ago.map((each) => each.text));
   });
 });

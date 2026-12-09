@@ -449,8 +449,8 @@ enum SignInFailure: Error, Equatable {
     openingThreads.insert(channel)
     defer { openingThreads.remove(channel) }
     let draft = newThreads[channel] ?? NewThreadDraft()
-    let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let first = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = draft.sentTitle
+    let first = draft.sentFirst
     let keys = NewThreadKeys(title: title, first: first, after: newThreadKeys[channel])
     newThreadKeys[channel] = keys
     let thread = try await send(BoardAPI.openThread(channel: channel, title: title, key: keys.open))
@@ -547,8 +547,8 @@ enum SignInFailure: Error, Equatable {
       refusals[id] = "This proposal no longer waits on you."
       throw SubjectRefusal.notYours
     }
-    let reason = (reasons[verdict] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    if verdict.choice == .reject, reason.isEmpty {
+    let reason = sentReason(verdict)
+    if lacksReason(verdict) {
       refusals[id] = "A rejection needs its reason."
       throw SubjectRefusal.noReason
     }
@@ -577,6 +577,18 @@ enum SignInFailure: Error, Equatable {
       await feed.load(using: self)
       await store.reload(["proposals", "threads", "members", "channels"], using: self)
     }
+  }
+
+  /// The reason the decision's sheet holds for `verdict`, as it goes to the board, without the
+  /// blanks around it.
+  func sentReason(_ verdict: Verdict) -> String {
+    (reasons[verdict] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Whether `verdict` waits for its reason, as its sheet's Reject does: a rejection's that is
+  /// blank, which the verb refuses.
+  func lacksReason(_ verdict: Verdict) -> Bool {
+    verdict.choice == .reject && sentReason(verdict).isEmpty
   }
 
   /// Drops what the decision's sheet says and why the proposal's last decision didn't go, and

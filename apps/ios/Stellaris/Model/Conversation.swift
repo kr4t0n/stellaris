@@ -42,6 +42,14 @@ struct NewThreadDraft: Equatable, Sendable {
     self.body = body
   }
 
+  /// The title as it goes to the board, without the blanks around it; Open waits while it is
+  /// empty.
+  var sentTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  /// The first message as it goes to the board, without the blanks around it; an empty one goes
+  /// as none.
+  var sentFirst: String { body.trimmingCharacters(in: .whitespacesAndNewlines) }
+
   /// `text` cut to the title's limit, never inside a character.
   static func capped(_ text: String) -> String {
     var kept = Substring(text)

@@ -201,6 +201,7 @@ One long-running process, the board server, hosts the only writer of the data di
 - A wait for a turn on a test society's runner to reach its CLI passes `TURN_START_WAIT` (`apps/server/src/testing/harness.ts`), since the runner's git work before it outlasts Vitest's 1 s default under load; no other wait takes it ([the wait](./docs/internals/testing.md#a-wait-for-a-turn-to-start-takes-turn_start_wait)).
 - A wait for a turn's job to reach its runner, or a stand-in attached to the hub, passes `JOB_ARRIVAL_WAIT` from the same file, since the server opens the turn on the board's files before it sends the job ([the wait](./docs/internals/testing.md#a-wait-for-a-job-to-arrive-takes-job_arrival_wait)).
 - A wait for a runner of a test board's server to connect again, whatever ended its stream, passes `RECONNECT_WAIT` from the same file, and a test that stops work once it reaches a point waits for what reports that point, never a fixed time ([reconnects](./docs/internals/testing.md#a-wait-for-a-runner-to-connect-again-takes-reconnect_wait), [stopping](./docs/internals/testing.md#a-test-that-stops-work-at-a-point-waits-for-that-point)).
+- A test that stops a runner and then sends a hello of its own through `RunnerHub.register` registers that stand-in under a runner name of its own, since the server can still write the stopped runner's last hello after `stop` resolves ([the rule](./docs/internals/testing.md#a-stopped-runners-last-hello-can-still-land-so-a-stand-in-takes-a-name-of-its-own)).
 
 ## Gotchas
 

@@ -495,7 +495,7 @@ enum SignInFailure: Error, Equatable {
     underWay.insert(id)
     defer { underWay.remove(id) }
     refusals[id] = nil
-    let note = (advanceNotes[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let note = sentNote(id)
     let advanced: BoardTask
     do {
       advanced = try await send(BoardAPI.advanceTask(id, note: note.isEmpty ? nil : note))
@@ -513,6 +513,12 @@ enum SignInFailure: Error, Equatable {
       await feed.load(using: self)
       await store.reload(["tasks", "requests"], using: self)
     }
+  }
+
+  /// The note the task's Advance sheet holds, as it goes to the board, without the blanks around
+  /// it; an empty one goes as none.
+  func sentNote(_ id: String) -> String {
+    (advanceNotes[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Drops what the task's Advance sheet says and why its last advance didn't go, and closes it,

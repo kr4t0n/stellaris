@@ -5,7 +5,7 @@ import XCTest
 final class RunnersUITests: ShellTestCase {
   /// Board's Runners row opens the runners, connected ones first; a runner's row says its agy is
   /// signed out and its release isn't the server's, and the quota says how old its numbers are,
-  /// runners reporting the same numbers in one row.
+  /// runners reporting the same numbers in one row, and reads each reset's own time.
   @MainActor func testOpensTheRunnersFromBoard() {
     let app = launch()
     signIn(app)
@@ -40,6 +40,14 @@ final class RunnersUITests: ShellTestCase {
     XCTAssertTrue(
       app.staticTexts.matching(age).firstMatch.exists,
       "runner-1's Codex numbers don't say how old they are")
+    // A window reads as its name, how full, and when it resets, with the reset's own time.
+    let window = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "7d, 46%, resets in")).firstMatch
+    for _ in 0..<4 where !window.exists {
+      app.swipeUp()
+    }
+    XCTAssertTrue(window.waitForExistence(timeout: 20), "runner-1's Codex window reads no reset")
+    XCTAssertTrue(window.label.contains(", at "), "a window doesn't read the reset's own time")
     keepScreen("runners-quota")
   }
 }

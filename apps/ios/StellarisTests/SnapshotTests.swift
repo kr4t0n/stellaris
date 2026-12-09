@@ -563,8 +563,9 @@ final class SnapshotTests: XCTestCase {
   }
 
   /// The runners under Board, with eight more projects living on runner-1, the longest line a
-  /// runner's row draws: at every width and type size, and taller at Split View's and the outer
-  /// display's widths, which hold more of the list.
+  /// runner's row draws: at every width and type size, taller at Split View's and the outer
+  /// display's widths, which hold more of the list, and there at the largest size scrolled to
+  /// Plan quota.
   @MainActor func testTheRunners() async throws {
     let model = try await signedIn(token: "crowded")
     await model.store.loadRunners(using: model)
@@ -576,6 +577,28 @@ final class SnapshotTests: XCTestCase {
         let image = try await Snapshot.image(
           of: ShellView().environment(model), size: CGSize(width: width, height: 2600), type: type)
         try Snapshot.keep(image, named: "board-runners-tall-\(Int(width))-\(type.name)", in: self)
+      }
+    }
+    // Plan quota at the largest type size, which no picture from the list's top reaches there:
+    // the list scrolled to the section's header, then on by most of a window.
+    for width in [320.0, 410.0] {
+      for (step, below) in [0.0, 2_400.0].enumerated() {
+        let image = try await Snapshot.image(
+          of: ShellView().environment(model), size: CGSize(width: width, height: 2600),
+          type: Snapshot.typeSizes[1]
+        ) { view in
+          let list = try XCTUnwrap(
+            self.collectionViews(in: view).first {
+              $0.numberOfSections == 2 && $0.numberOfItems(inSection: 0) == 4
+            }, "the view holds no list of the four runners")
+          let row = try XCTUnwrap(
+            list.layoutAttributesForItem(at: IndexPath(item: 0, section: 1)),
+            "the runners' list has no Plan quota")
+          list.contentOffset.y = row.frame.minY - 120 + below - list.adjustedContentInset.top
+          list.layoutIfNeeded()
+        }
+        try Snapshot.keep(
+          image, named: "board-runners-quota-\(Int(width))-largest-\(step + 1)", in: self)
       }
     }
   }

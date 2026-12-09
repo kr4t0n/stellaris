@@ -15,7 +15,9 @@ struct RunnersView: View {
     let store = model.store
     let runners = store.runners.sorted(by: connectedFirst)
     let plain = typeSize.isAccessibilitySize
-    TimelineView(.periodic(from: .now, by: 30)) { context in
+    // Ages count every 30 seconds, and a failed sync's next try every second, as on the web.
+    let syncing = runners.contains { runnerSyncing($0) != nil }
+    TimelineView(.periodic(from: .now, by: syncing ? 1 : 30)) { context in
       let now = context.date.epochMilliseconds
       let rows = quotaRows(runners)
       List {
@@ -369,8 +371,8 @@ private struct WindowMeter: View {
       }
     VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        // The name and the reset take the line before the spacer, which an HStack would
-        // otherwise give an even share, wrapping them at 320 points with room to spare.
+        // The name and the reset take the line first, leaving the spacer its minimum, and wrap
+        // where what the percent leaves is too narrow for them.
         Group {
           if reading.reset.isEmpty {
             Text(reading.name)
@@ -382,8 +384,7 @@ private struct WindowMeter: View {
         }
         .layoutPriority(1)
         Spacer(minLength: 8)
-        // The percent at its own width, so the name and the reset beside it take the rest
-        // rather than an even share.
+        // The percent at its own width, never wrapped or cut.
         Text(reading.label)
           .monospacedDigit()
           .foregroundStyle(MessageColor.secondary)
@@ -393,7 +394,17 @@ private struct WindowMeter: View {
       Meter(fraction: (reading.percent ?? 0) / 100, fill: fill)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(
-      [reading.name, reading.label, reading.reset].filter { !$0.isEmpty }.joined(separator: ", "))
+    .accessibilityLabel(words(reading))
+  }
+
+  /// The window as VoiceOver reads it: its name, how full, when it starts afresh, and the reset's
+  /// own time, which the web's view gives a pointer as the reset's title.
+  private func words(_ reading: WindowReading) -> String {
+    let at = window.resetsAt.flatMap(epochMilliseconds).map { milliseconds in
+      let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+      return "at \(date.formatted(date: .abbreviated, time: .shortened))"
+    }
+    let reset = reading.reset.isEmpty ? [] : [reading.reset] + (at.map { [$0] } ?? [])
+    return ([reading.name, reading.label] + reset).filter { !$0.isEmpty }.joined(separator: ", ")
   }
 }

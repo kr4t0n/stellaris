@@ -2,9 +2,9 @@ import BoardKit
 import SwiftUI
 
 /// The board's places: the society's runners and channels, then each project's dashboard and
-/// tasks, files, channels, and tasks in play. Picking a channel or a task opens it in Chat; a project's dashboard
-/// and tasks, and its default branch's files, open here, kept in the model as the place Board
-/// shows.
+/// tasks, files, channels, and tasks in play. Picking a channel or a task opens it in Chat; the
+/// runners, a project's dashboard and tasks, and its default branch's files open here, kept in the
+/// model as the place Board shows.
 struct BoardView: View {
   @Environment(AppModel.self) private var model
 

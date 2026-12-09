@@ -260,7 +260,7 @@ The app's tests run in CI on the iPhone Duo simulator, which boots closed, doesn
 **The runners**
 
 - Board > Runners against the real board, beside the web's runners view at the same moment: the same states, marks, and numbers, and each quota row's age counting up while the screen stays open. A read with **Read again** on the web shows in the app within seconds. CI shows only the fake board's four runners.
-- VoiceOver reads a runner's row as one element, with what its marks mean, and a window as its name, percent, and reset.
+- VoiceOver reads a runner's row as one element, with what its marks mean, and a window as its name, percent, reset, and the reset's own time.
 
 **Text**
 

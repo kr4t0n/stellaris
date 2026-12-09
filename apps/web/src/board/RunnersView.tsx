@@ -60,12 +60,12 @@ function fitStates(view: HTMLElement, list: HTMLElement): void {
 /**
  * Keeps each runner's state whole unless, with every state whole, the list would scroll the view
  * sideways: only then may a state of one part but several words, as `codex paused`, be cut as a
- * state of several parts always may, and a row on one line gives its capabilities no room, so the
- * cut takes no more than the row lacks. A grid gives a cell that may shrink its share of the room
- * whether or not the row is short of it, so the list is tried whole before each paint that follows
- * a render, a resize of the list, which the view's scrollbar coming or going makes too, or a font
- * loading. The view itself is not observed: the mark takes its sideways scrollbar away, a resize
- * in the frame that observed one, which the browser reports as a loop.
+ * state of several parts always may, and a row on one line gives its capabilities no room, so a cut
+ * state keeps what they would otherwise share with it. A grid gives a cell that may shrink its
+ * share of the room whether or not the row is short of it, so the list is tried whole before each
+ * paint that follows a render, a resize of the list, which the view's scrollbar coming or going
+ * makes too, or a font loading. The view itself is not observed: the mark takes its sideways
+ * scrollbar away, a resize in the frame that observed one, which the browser reports as a loop.
  */
 function useCutStates(
   view: RefObject<HTMLElement | null>,

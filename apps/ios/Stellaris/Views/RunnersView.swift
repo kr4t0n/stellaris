@@ -369,13 +369,18 @@ private struct WindowMeter: View {
       }
     VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        if reading.reset.isEmpty {
-          Text(reading.name)
-            .foregroundStyle(MessageColor.secondary)
-        } else {
-          let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
-          Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
+        // The name and the reset take the line before the spacer, which an HStack would
+        // otherwise give an even share, wrapping them at 320 points with room to spare.
+        Group {
+          if reading.reset.isEmpty {
+            Text(reading.name)
+              .foregroundStyle(MessageColor.secondary)
+          } else {
+            let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
+            Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
+          }
         }
+        .layoutPriority(1)
         Spacer(minLength: 8)
         // The percent at its own width, so the name and the reset beside it take the rest
         // rather than an even share.

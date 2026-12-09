@@ -6457,7 +6457,10 @@ describe("turns on a runner over the runner protocol", () => {
     });
     await laptop.stop();
 
-    // An older runner's hello says nothing either, so what an earlier one reported goes.
+    // An older runner's hello says nothing either, so what an earlier one reported goes. It has a
+    // name of its own: a stop gives up a hello only on the runner's side, so one the server has
+    // already taken can still write laptop's record after `stop` resolves.
+    await board.addRunner(USER, "older");
     const hello: RunnerHello = {
       protocol: RUNNER_PROTOCOL,
       version: "0.3.21",
@@ -6477,17 +6480,17 @@ describe("turns on a runner over the runner protocol", () => {
       slots: null,
       turns: [],
     };
-    await hub.register("laptop", { ...hello, gitIdentityMissing: ["name", "email"] });
-    expect((await board.readRunner("laptop")).gitIdentityMissing).toEqual(["name", "email"]);
+    await hub.register("older", { ...hello, gitIdentityMissing: ["name", "email"] });
+    expect((await board.readRunner("older")).gitIdentityMissing).toEqual(["name", "email"]);
     // Connecting and going away keep it.
-    const detach = await hub.attach("laptop", () => true);
+    const detach = await hub.attach("older", () => true);
     await detach();
-    expect(await board.readRunner("laptop")).toMatchObject({
+    expect(await board.readRunner("older")).toMatchObject({
       status: "disconnected",
       gitIdentityMissing: ["name", "email"],
     });
-    await hub.register("laptop", hello);
-    const record = await board.readRunner("laptop");
+    await hub.register("older", hello);
+    const record = await board.readRunner("older");
     expect(record.version).toBe("0.3.21");
     expect(record).not.toHaveProperty("gitIdentityMissing");
   });
@@ -6570,7 +6573,10 @@ describe("turns on a runner over the runner protocol", () => {
     expect(about(/could not check whether antigravity/)).toHaveLength(1);
     await laptop.stop();
 
-    // An older runner's hello says nothing, so what an earlier one reported goes.
+    // An older runner's hello says nothing, so what an earlier one reported goes. It has a name of
+    // its own: a stop gives up a hello only on the runner's side, so one the server has already
+    // taken can still write laptop's record after `stop` resolves.
+    await board.addRunner(USER, "older");
     const hello: RunnerHello = {
       protocol: RUNNER_PROTOCOL,
       version: "0.5.2",
@@ -6590,17 +6596,17 @@ describe("turns on a runner over the runner protocol", () => {
       slots: null,
       turns: [],
     };
-    await hub.register("laptop", { ...hello, cliGaps: { antigravity: "missing" } });
-    expect((await board.readRunner("laptop")).cliGaps).toEqual({ antigravity: "missing" });
+    await hub.register("older", { ...hello, cliGaps: { antigravity: "missing" } });
+    expect((await board.readRunner("older")).cliGaps).toEqual({ antigravity: "missing" });
     // Connecting and going away keep it.
-    const detach = await hub.attach("laptop", () => true);
+    const detach = await hub.attach("older", () => true);
     await detach();
-    expect(await board.readRunner("laptop")).toMatchObject({
+    expect(await board.readRunner("older")).toMatchObject({
       status: "disconnected",
       cliGaps: { antigravity: "missing" },
     });
-    await hub.register("laptop", hello);
-    expect(await board.readRunner("laptop")).not.toHaveProperty("cliGaps");
+    await hub.register("older", hello);
+    expect(await board.readRunner("older")).not.toHaveProperty("cliGaps");
   });
 
   it("enrolls a runner the user approves on the board, hands its token over once, and refuses a denied one", async () => {

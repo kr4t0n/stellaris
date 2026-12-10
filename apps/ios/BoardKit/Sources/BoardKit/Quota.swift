@@ -333,7 +333,7 @@ private func wholeNumber(_ digits: Substring, radix: Int) -> Double {
 
 /// The shortest digits that read back as a finite double, as Swift and JavaScript both find them,
 /// with no zero leading or trailing, and how many of them come before the point, which may be more
-/// than there are, or none or fewer, for a number below 0.1. None for zero.
+/// than there are, none from 0.1 up to 1, or fewer than none below 0.1. None for zero.
 private func shortestDigits(_ value: Double) -> (digits: [Int], point: Int) {
   let described = String(describing: abs(value))
   let parts = described.split(separator: "e", maxSplits: 1)
@@ -412,7 +412,7 @@ private func englishNumber(_ value: Double) -> String {
     grouped = "," + integer.suffix(3) + grouped
     integer = String(integer.dropLast(3))
   }
-  let sign = value < 0 ? "-" : ""
+  let sign = value.sign == .minus ? "-" : ""
   let decimals = fraction.isEmpty ? "" : "." + fraction.map(String.init).joined()
   return sign + integer + grouped + decimals
 }

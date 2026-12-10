@@ -567,6 +567,147 @@
       }
     },
     {
+      "name": "a window used 2^63 percent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [
+          {
+            "key": "five_hour",
+            "minutes": 300,
+            "usedPercent": 9223372036854776000,
+            "resetsAt": "2026-10-13T14:50:00.000Z",
+            "observedAt": "2026-10-13T11:55:00.000Z"
+          }
+        ],
+        "credits": null,
+        "extraUsage": null
+      },
+      "level": "warning",
+      "words": "near a limit",
+      "wordsTone": "amber",
+      "stale": false,
+      "balance": null,
+      "windows": [
+        {
+          "name": "5h",
+          "percent": 100,
+          "label": "9223372036854776000%",
+          "reset": "resets in 2h 50m",
+          "high": true,
+          "tone": "limit"
+        }
+      ],
+      "state": {
+        "words": "near a limit · as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "a window used 1e19 percent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [
+          {
+            "key": "five_hour",
+            "minutes": 300,
+            "usedPercent": 10000000000000000000,
+            "resetsAt": "2026-10-13T14:50:00.000Z",
+            "observedAt": "2026-10-13T11:55:00.000Z"
+          }
+        ],
+        "credits": null,
+        "extraUsage": null
+      },
+      "level": "warning",
+      "words": "near a limit",
+      "wordsTone": "amber",
+      "stale": false,
+      "balance": null,
+      "windows": [
+        {
+          "name": "5h",
+          "percent": 100,
+          "label": "10000000000000000000%",
+          "reset": "resets in 2h 50m",
+          "high": true,
+          "tone": "limit"
+        }
+      ],
+      "state": {
+        "words": "near a limit · as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "percents JavaScript writes with an exponent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [
+          {
+            "key": "five_hour",
+            "minutes": 300,
+            "usedPercent": 1e21,
+            "resetsAt": "2026-10-13T14:50:00.000Z",
+            "observedAt": "2026-10-13T11:55:00.000Z"
+          },
+          {
+            "key": "seven_day",
+            "minutes": 10080,
+            "usedPercent": 1.7976931348623157e308,
+            "resetsAt": "2026-10-16T14:00:00.000Z",
+            "observedAt": "2026-10-13T11:55:00.000Z"
+          }
+        ],
+        "credits": null,
+        "extraUsage": null
+      },
+      "level": "warning",
+      "words": "near a limit",
+      "wordsTone": "amber",
+      "stale": false,
+      "balance": null,
+      "windows": [
+        {
+          "name": "5h",
+          "percent": 100,
+          "label": "1e+21%",
+          "reset": "resets in 2h 50m",
+          "high": true,
+          "tone": "limit"
+        },
+        {
+          "name": "7d",
+          "percent": 100,
+          "label": "1.7976931348623157e+308%",
+          "reset": "resets in 3d 2h",
+          "high": true,
+          "tone": "limit"
+        }
+      ],
+      "state": {
+        "words": "near a limit · as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "amber"
+      }
+    },
+    {
       "name": "resets passed, due, and unknown",
       "quota": {
         "observedAt": "2026-10-13T11:55:00.000Z",
@@ -1632,6 +1773,93 @@
       }
     },
     {
+      "name": "credits in hexadecimal past 2^64, rounded once",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0X5479bAd370F602C32"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 97,393,628,618,623,570,000",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in hexadecimal just past a half, which a sum digit by digit rounds twice",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0x100000000000008001"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 295,147,905,179,352,900,000",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits in octal past 2^64, rounded once",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "0O440043005267660651144337"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits 2,656,961,839,117,625,700,000",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
       "name": "extra usage of 267.5 cents, which the double for 2.675 rounds down",
       "quota": {
         "observedAt": "2026-10-13T11:55:00.000Z",
@@ -1714,6 +1942,96 @@
       "wordsTone": "muted",
       "stale": false,
       "balance": "extra usage 0.00 of 0.00",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage of 1.8e19 cents, just under 2^64",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": null,
+          "usedCredits": 18000000000000000000,
+          "currency": "USD"
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 180000000000000000.00 USD",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage of 2^70 cents, written to its last digit",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": null,
+          "usedCredits": 1.1805916207174113e21,
+          "currency": "USD"
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 11805916207174113280.00 USD",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage past 10^21 units, written with an exponent",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": 1e23,
+          "usedCredits": 1e30,
+          "currency": "USD"
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 1e+28 USD of 999999999999999868928.00 USD",
       "windows": [],
       "state": {
         "words": "as of 5 minutes ago",
@@ -2580,6 +2898,257 @@
             "words": "as of 5 minutes ago",
             "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
             "tone": "muted"
+          }
+        }
+      ]
+    },
+    {
+      "name": "percents past 2^63, the same on two runners",
+      "runners": [
+        {
+          "name": "pod",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 10000000000000000000,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        },
+        {
+          "name": "studio",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 10000000000000000000,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        }
+      ],
+      "rows": [
+        {
+          "cli": "claude",
+          "runners": ["pod", "studio"],
+          "connected": true,
+          "reported": true,
+          "state": {
+            "words": "near a limit · as of 5 minutes ago",
+            "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+            "tone": "amber"
+          }
+        }
+      ]
+    },
+    {
+      "name": "percents of none and a hair under a half, the same whole percent",
+      "runners": [
+        {
+          "name": "pod",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 0,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        },
+        {
+          "name": "studio",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 0.49999999999999994,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        }
+      ],
+      "rows": [
+        {
+          "cli": "claude",
+          "runners": ["pod", "studio"],
+          "connected": true,
+          "reported": true,
+          "state": {
+            "words": "as of 5 minutes ago",
+            "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+            "tone": "muted"
+          }
+        }
+      ]
+    },
+    {
+      "name": "percents of 2^52 + 1 and 2^52 + 2, a whole percent apart",
+      "runners": [
+        {
+          "name": "pod",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 4503599627370497,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        },
+        {
+          "name": "studio",
+          "os": "linux",
+          "clis": ["claude"],
+          "capabilities": [],
+          "version": "0.5.2",
+          "gitIdentityMissing": [],
+          "cliGaps": {},
+          "status": "connected",
+          "quotas": {
+            "claude": {
+              "observedAt": "2026-10-13T11:55:00.000Z",
+              "source": "turn",
+              "status": "allowed",
+              "limitedUntil": null,
+              "limitedBy": null,
+              "plan": "max",
+              "windows": [
+                {
+                  "key": "five_hour",
+                  "minutes": 300,
+                  "usedPercent": 4503599627370498,
+                  "resetsAt": "2026-10-13T14:50:00.000Z",
+                  "observedAt": "2026-10-13T11:55:00.000Z"
+                }
+              ],
+              "credits": null,
+              "extraUsage": null
+            }
+          }
+        }
+      ],
+      "rows": [
+        {
+          "cli": "claude",
+          "runners": ["pod"],
+          "connected": true,
+          "reported": true,
+          "state": {
+            "words": "near a limit · as of 5 minutes ago",
+            "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+            "tone": "amber"
+          }
+        },
+        {
+          "cli": "claude",
+          "runners": ["studio"],
+          "connected": true,
+          "reported": true,
+          "state": {
+            "words": "near a limit · as of 5 minutes ago",
+            "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+            "tone": "amber"
           }
         }
       ]

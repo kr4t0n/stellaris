@@ -109,6 +109,12 @@ public enum BoardAPI {
 
   public static func projects() -> BoardRequest<[Project]> { read("/api/projects") }
 
+  /// The registered runners, with what each last reported of itself and its CLIs' plans.
+  public static func runners() -> BoardRequest<[Runner]> { read("/api/runners") }
+
+  /// The release the server runs, which a runner's own is held against.
+  public static func version() -> BoardRequest<ServerVersion> { read("/api/version") }
+
   public static func channels() -> BoardRequest<[ChannelSummary]> { read("/api/channels") }
 
   /// A channel's messages, by its ref: `general`, or `demo/general`.

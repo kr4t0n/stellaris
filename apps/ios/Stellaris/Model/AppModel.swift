@@ -11,9 +11,10 @@ enum LinkOutcome: Equatable {
   case nowhere
 }
 
-/// A place Board's stack, a file sheet's, or a plan's shows: a project's dashboard and tasks, a
-/// file or a folder on a branch, or what a task's branch did to a file.
+/// A place Board's stack, a file sheet's, or a plan's shows: the runners, a project's dashboard and
+/// tasks, a file or a folder on a branch, or what a task's branch did to a file.
 enum BoardPlace: Hashable {
+  case runners
   case project(String)
   case files(FilePlace)
   case change(task: String, path: String)
@@ -284,6 +285,10 @@ enum SignInFailure: Error, Equatable {
       }
     }
     await store.refresh(using: self)
+    // The runners, once their screen has read them, since no list of Board's holds them.
+    if store.runnersState != .idle {
+      await store.loadRunners(using: self)
+    }
   }
 
   // MARK: Chat
@@ -656,6 +661,10 @@ enum SignInFailure: Error, Equatable {
     }
     for project in store.dashboardReads.keys where touched("dashboard", project) {
       await store.loadDashboard(project, using: self)
+    }
+    // The runners, once the runners screen has read them, on its first read or failed too.
+    if store.runnersState != .idle, touched("runners") || touched("server-version") {
+      await store.loadRunners(using: self)
     }
     // A path on a branch a view shows; one none shows is read again when a view next shows it.
     // A project's path never read on the branch the project names as its default now is read

@@ -382,6 +382,8 @@ struct SubjectStack: View {
               opened: { model.inspecting = nil })
           case .project(let slug):
             ProjectView(slug: slug)
+          case .runners:
+            RunnersView()
           }
         }
     }

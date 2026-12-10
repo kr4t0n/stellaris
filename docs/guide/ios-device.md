@@ -257,6 +257,11 @@ The app's tests run in CI on the iPhone Duo simulator, which boots closed, doesn
 - A file's change on a real branch: removed lines red, added ones green, long lines wrapping, and a tap on a line's number opening the whole file at that line. Whole file opens it at its top. A long patch scrolls smoothly, and one the board cut says so at its foot.
 - On the inner display in portrait, the plan's column beside the thread: a file's change opens in the column, with Back to the plan in the column's own bar, and the thread's bar keeps Advance. Fold or turn the phone with a change open: it stays open, moving between the column and the sheet. CI resizes a window in place of the fold, and draws the column only in that window.
 
+**The runners**
+
+- Board > Runners against the real board, beside the web's runners view at the same moment: the same states, marks, and numbers, and each quota row's age counting up while the screen stays open. A read with **Read again** on the web shows in the app within seconds. CI shows only the fake board's four runners.
+- VoiceOver reads a runner's row as one element, with what its marks mean, and a window as its name, percent, reset, and the reset's own time.
+
 **Text**
 
 - A New thread title pasted past 200 characters. The cap lives in the model, behind a binding, and is tested only there; a field that shows more than 200 opens a thread with the first 200.

@@ -11,16 +11,17 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button.js";
 import { CliIcon } from "../components/CliIcon.js";
 import { failureOf } from "../lib/api.js";
-import { ago } from "../lib/format.js";
 import { useSession } from "../lib/session.js";
 import { turnRunners } from "./citizen.js";
 import {
+  meterTone,
+  quotaBalance,
   quotaLine,
+  quotaRowState,
   quotaRows,
   quotaStale,
   quotaWords,
   windowReading,
-  type QuotaRow,
 } from "./quota.js";
 
 const FILL: Record<CliKind, string> = {
@@ -29,43 +30,18 @@ const FILL: Record<CliKind, string> = {
   antigravity: "bg-antigravity",
 };
 
-/** Codex's credits, or Claude's extra usage in its currency's minor units, when the plan has them. */
-function balance(quota: CliQuota): string | null {
-  if (quota.credits !== null) {
-    if (quota.credits.unlimited) {
-      return "unlimited credits";
-    }
-    const amount = Number(quota.credits.balance);
-    return quota.credits.balance === null || Number.isNaN(amount)
-      ? null
-      : `credits ${amount.toLocaleString("en")}`;
-  }
-  const extra = quota.extraUsage;
-  if (extra === null || !extra.enabled || extra.usedCredits === null) {
-    return null;
-  }
-  const money = (minor: number): string =>
-    `${(minor / 100).toFixed(2)}${extra.currency === null ? "" : ` ${extra.currency}`}`;
-  return `extra usage ${money(extra.usedCredits)}${extra.monthlyLimit === null ? "" : ` of ${money(extra.monthlyLimit)}`}`;
-}
-
 /**
  * Each window of a CLI's quota as a meter: how full, and when it starts afresh. A window used up,
  * or the one a limit names while it holds, is red; one near full is amber. Its columns are the
  * panel's, so every row's bars start where the others' do, whatever its windows are called.
  */
 function Windows({ cli, quota, now }: { cli: CliKind; quota: CliQuota; now: number }) {
-  const binding = quotaWords(quota, now).level === "limited" ? quota.limitedBy : null;
   return (
     <ul className="col-span-full mt-1 grid grid-cols-subgrid gap-y-0.5 pl-6">
       {quota.windows.map((window) => {
         const reading = windowReading(window, now);
-        const fill =
-          window.key === binding || (reading.percent ?? 0) >= 100
-            ? "bg-red-400"
-            : reading.high
-              ? "bg-amber-400"
-              : FILL[cli];
+        const tone = meterTone(quota, window, now);
+        const fill = tone === "limit" ? "bg-red-400" : tone === "high" ? "bg-amber-400" : FILL[cli];
         return (
           <li
             key={window.key}
@@ -91,43 +67,6 @@ function Windows({ cli, quota, now }: { cli: CliKind; quota: CliQuota; now: numb
       })}
     </ul>
   );
-}
-
-/** Why a row says what it says on the right: a read under way or failed, a limit, or its age. */
-function rowState(
-  row: QuotaRow,
-  now: number,
-  reading: boolean,
-  failure: string | undefined,
-): { words: string; detail: string; tone: string } {
-  if (reading) {
-    return { words: "reading…", detail: "asking the CLI on the runner", tone: "text-fg-muted" };
-  }
-  const quota = row.quota;
-  if (failure !== undefined && quota === undefined) {
-    return {
-      words: failure.includes("upgrade it") ? "runner too old to read" : "read failed",
-      detail: failure,
-      tone: "text-amber-300",
-    };
-  }
-  if (quota === undefined) {
-    return row.connected
-      ? { words: "unknown", detail: "nothing reported yet", tone: "text-fg-muted" }
-      : {
-          words: "unknown",
-          detail: "nothing reported yet, and the runner is away",
-          tone: "text-fg-muted",
-        };
-  }
-  const { words, tone } = quotaWords(quota, now);
-  const age = `as of ${ago(quota.observedAt, now)}`;
-  const from = quota.source === "read" ? "read on request" : "reported by a turn";
-  return {
-    words: words === "" ? age : `${words} · ${age}`,
-    detail: `${from} at ${quota.observedAt}${failure === undefined ? "" : `; the last read failed: ${failure}`}`,
-    tone: quotaStale(quota, now) && words === "" ? "text-fg-muted" : tone,
-  };
 }
 
 /**
@@ -223,9 +162,9 @@ export function PlanQuota({ runners, now }: { runners: readonly Runner[]; now: n
         {rows.map((row) => {
           const first = row.runners[0] ?? "";
           const key = `${first}/${row.cli}`;
-          const state = rowState(row, now, reading.has(key), failed.get(key));
+          const state = quotaRowState(row, now, reading.has(key), failed.get(key));
           const plan = row.quota?.plan;
-          const money = row.quota === undefined ? null : balance(row.quota);
+          const money = row.quota === undefined ? null : quotaBalance(row.quota);
           return (
             <li
               key={`${row.cli}/${first}`}

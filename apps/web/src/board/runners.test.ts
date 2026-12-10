@@ -1,5 +1,7 @@
 import { CliQuotaSchema, NAME_PATTERN, RunnerSchema, type Runner } from "@stellaris/shared";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import runnerCases from "../../../ios/fixtures/cases/runners.json?raw";
 import {
   cliGapMarks,
   heldClis,
@@ -290,5 +292,51 @@ describe("a runner's board sync", () => {
       expect(syncLine(settled, now)).toBeNull();
       expect(runnerState(settled, now).label).not.toContain("syncing");
     }
+  });
+});
+
+// The iOS app's port (`Runners.swift` in BoardKit) runs the same table, so both read a runner alike.
+describe("the runners case table", () => {
+  const TONES: Record<string, string> = {
+    "text-fg-muted": "muted",
+    "text-fg-secondary": "secondary",
+    "text-amber-300": "amber",
+  };
+  const table = z
+    .object({
+      now: z.string(),
+      server: z.string(),
+      cases: z
+        .object({
+          name: z.string(),
+          runner: RunnerSchema,
+          offVersion: z.boolean(),
+          identityGap: z.unknown(),
+          cliGaps: z.unknown(),
+          held: z.unknown(),
+          sync: z.unknown(),
+          state: z.object({ label: z.string(), detail: z.string(), tone: z.string() }),
+        })
+        .array(),
+    })
+    .parse(JSON.parse(runnerCases));
+
+  it("reads every runner as the table says", () => {
+    const now = Date.parse(table.now);
+    expect(table.cases.length).toBeGreaterThan(30);
+    expect(
+      table.cases.map((each) => {
+        const state = runnerState(each.runner, now);
+        return {
+          name: each.name,
+          offVersion: offVersion(each.runner, table.server),
+          identityGap: identityGap(each.runner),
+          cliGaps: cliGapMarks(each.runner),
+          held: heldClis(each.runner, now),
+          sync: syncLine(each.runner, now),
+          state: { label: state.label, detail: state.detail, tone: TONES[state.tone] },
+        };
+      }),
+    ).toEqual(table.cases.map(({ runner: _runner, ...each }) => each));
   });
 });

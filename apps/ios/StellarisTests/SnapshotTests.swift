@@ -179,6 +179,9 @@ final class SnapshotTests: XCTestCase {
     try await expectIslandGray(ShellView().environment(model), named: "board")
     model.boardPath = [.project("demo")]
     try await expectIslandGray(ShellView().environment(model), named: "board-project")
+    await model.store.loadRunners(using: model)
+    model.boardPath = [.runners]
+    try await expectIslandGray(ShellView().environment(model), named: "board-runners")
     model.tab = .needsYou
     try await expectIslandGray(ShellView().environment(model), named: "needs-you")
     try await expectIslandGray(SettingsView().environment(model), named: "settings")
@@ -557,6 +560,64 @@ final class SnapshotTests: XCTestCase {
     model.tab = .board
     model.boardPath = [.project("demo")]
     try await Snapshot.record(ShellView().environment(model), named: "board-project", in: self)
+  }
+
+  /// The runners under Board, with eight more projects living on runner-1, the longest line a
+  /// runner's row draws: at every width and type size, taller at Split View's and the outer
+  /// display's widths, which hold more of the list, and there at the largest size scrolled to
+  /// Plan quota.
+  @MainActor func testTheRunners() async throws {
+    let model = try await signedIn(token: "crowded")
+    await model.store.loadRunners(using: model)
+    model.tab = .board
+    model.boardPath = [.runners]
+    try await Snapshot.record(ShellView().environment(model), named: "board-runners", in: self)
+    for width in [320.0, 410.0] {
+      for type in Snapshot.typeSizes {
+        let image = try await Snapshot.image(
+          of: ShellView().environment(model), size: CGSize(width: width, height: 2600), type: type)
+        try Snapshot.keep(image, named: "board-runners-tall-\(Int(width))-\(type.name)", in: self)
+      }
+    }
+    // Plan quota at the largest type size, which no picture from the list's top reaches there:
+    // the list scrolled to the section's header, then to the list's end, with its last row shown.
+    for width in [320.0, 410.0] {
+      for step in 1...2 {
+        let image = try await Snapshot.image(
+          of: ShellView().environment(model), size: CGSize(width: width, height: 2600),
+          type: Snapshot.typeSizes[1]
+        ) { view in
+          let list = try XCTUnwrap(
+            self.collectionViews(in: view).first {
+              $0.numberOfSections == 2 && $0.numberOfItems(inSection: 0) == 4
+            }, "the view holds no list of the four runners")
+          if step == 1 {
+            let row = try XCTUnwrap(
+              list.layoutAttributesForItem(at: IndexPath(item: 0, section: 1)),
+              "the runners' list has no Plan quota")
+            list.contentOffset.y = row.frame.minY - 120 - list.adjustedContentInset.top
+            list.layoutIfNeeded()
+            return
+          }
+          // The list sizes the rows it hasn't shown from an estimate, so its end is found again
+          // until its height settles.
+          for _ in 0..<5 {
+            let height = list.contentSize.height
+            list.contentOffset.y = max(
+              0, height + list.adjustedContentInset.bottom - list.bounds.height)
+            list.layoutIfNeeded()
+            if list.contentSize.height == height {
+              break
+            }
+          }
+          let last = IndexPath(item: list.numberOfItems(inSection: 1) - 1, section: 1)
+          XCTAssertTrue(
+            list.indexPathsForVisibleItems.contains(last), "the list's last row isn't shown")
+        }
+        try Snapshot.keep(
+          image, named: "board-runners-quota-\(Int(width))-largest-\(step)", in: self)
+      }
+    }
   }
 
   /// A project's files under Board: Board with its Files row, the branch's root, markdown, and

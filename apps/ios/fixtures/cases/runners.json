@@ -1,0 +1,1731 @@
+{
+  "now": "2026-10-13T12:00:00.000Z",
+  "server": "0.5.2",
+  "cases": [
+    {
+      "name": "connected with nothing to say",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "away, last seen three days ago",
+      "runner": {
+        "name": "laptop",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "disconnected",
+        "lastSeen": "2026-10-10T12:00:00.000Z"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "away",
+        "detail": "away, last seen 3 days ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "away and never seen",
+      "runner": {
+        "name": "laptop",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "disconnected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "away",
+        "detail": "away",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "away and paused, with a limit that still holds",
+      "runner": {
+        "name": "laptop",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "disconnected",
+        "lastSeen": "2026-10-13T10:30:00.000Z",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:40:00.000Z",
+            "limitedBy": "five_hour",
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        },
+        "paused": {
+          "at": "2026-10-13T10:00:00.000Z",
+          "by": "user"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:40:00.000Z",
+          "paused": true
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "away · paused",
+        "detail": "away, last seen 1 hour ago; paused 2 hours ago; claude held by its limit for 40m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "paused whole",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "paused": {
+          "at": "2026-10-13T10:00:00.000Z",
+          "by": "user"
+        },
+        "pausedClis": {
+          "codex": {
+            "at": "2026-10-13T11:30:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "paused",
+        "detail": "connected; paused 2 hours ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "one CLI paused",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "pausedClis": {
+          "codex": {
+            "at": "2026-10-13T11:30:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "codex paused",
+        "detail": "connected; codex paused 30 minutes ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "two CLIs paused",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "pausedClis": {
+          "claude": {
+            "at": "2026-10-12T10:00:00.000Z",
+            "by": "user"
+          },
+          "codex": {
+            "at": "2026-10-13T11:59:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "claude, codex paused",
+        "detail": "connected; claude paused yesterday; codex paused 1 minute ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "a pause of a CLI it no longer offers",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "pausedClis": {
+          "codex": {
+            "at": "2026-10-13T11:30:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "held by a limit for forty minutes",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:40:00.000Z",
+            "limitedBy": "five_hour",
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:40:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "claude held",
+        "detail": "connected; claude held by its limit for 40m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "held by a limit with no reset, half an hour from its report",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:50:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:20:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "claude held",
+        "detail": "connected; claude held by its limit for 20m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "a limit with no reset that has lapsed",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:29:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "a limit whose reset has passed",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T11:59:00.000Z",
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "a limit extra usage covers, from a read",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:40:00.000Z",
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": {
+              "enabled": true,
+              "monthlyLimit": 5000,
+              "usedCredits": 1234,
+              "currency": "USD"
+            }
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "a limit under the user's pause of that CLI",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:40:00.000Z",
+            "limitedBy": "five_hour",
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        },
+        "pausedClis": {
+          "claude": {
+            "at": "2026-10-13T11:30:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:40:00.000Z",
+          "paused": true
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "claude paused",
+        "detail": "connected; claude paused 30 minutes ago; claude held by its limit for 40m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "two CLIs held, one of them paused",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T16:12:00.000Z",
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          },
+          "codex": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-16T18:00:00.000Z",
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        },
+        "pausedClis": {
+          "codex": {
+            "at": "2026-10-13T11:30:00.000Z",
+            "by": "user"
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T16:12:00.000Z",
+          "paused": false
+        },
+        {
+          "cli": "codex",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-16T18:00:00.000Z",
+          "paused": true
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "codex paused · claude held",
+        "detail": "connected; codex paused 30 minutes ago; claude held by its limit for 4h 12m; codex held by its limit for 3d 6h",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "Antigravity's third-party pool spent, agy signed out",
+      "runner": {
+        "name": "rig",
+        "os": "linux",
+        "clis": ["antigravity"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {
+          "antigravity": "signed_out"
+        },
+        "status": "connected",
+        "quotas": {
+          "antigravity": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "warning",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [
+              {
+                "key": "gemini-weekly",
+                "label": "Gemini Models",
+                "minutes": 10080,
+                "usedPercent": 85.68,
+                "resetsAt": "2026-10-17T12:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-weekly",
+                "label": "Claude and GPT models",
+                "minutes": 10080,
+                "usedPercent": 100,
+                "resetsAt": "2026-10-13T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-5h",
+                "label": "Claude and GPT models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": null,
+                "observedAt": "2026-10-10T17:00:00.000Z"
+              },
+              {
+                "key": "gemini-5h",
+                "label": "Gemini Models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-13T16:47:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null,
+            "pools": [
+              {
+                "key": "gemini",
+                "label": "Gemini Models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p",
+                "label": "Claude and GPT models",
+                "limited": true,
+                "limitedUntil": "2026-10-13T14:00:00.000Z",
+                "limitedBy": "3p-weekly",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [
+        {
+          "cli": "antigravity",
+          "label": "agy signed out",
+          "detail": "It offers antigravity but its agy has no sign-in, so every antigravity turn on it fails."
+        }
+      ],
+      "held": [
+        {
+          "cli": "antigravity",
+          "pool": "3p",
+          "label": "Claude and GPT models",
+          "until": "2026-10-13T14:00:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "antigravity held",
+        "detail": "connected; antigravity's Claude and GPT models held by their limit for 2h 0m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "Antigravity's login and pool both limited",
+      "runner": {
+        "name": "rig",
+        "os": "linux",
+        "clis": ["antigravity"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "antigravity": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:30:00.000Z",
+            "limitedBy": "gemini-5h",
+            "plan": null,
+            "windows": [
+              {
+                "key": "gemini-weekly",
+                "label": "Gemini Models",
+                "minutes": 10080,
+                "usedPercent": 85.68,
+                "resetsAt": "2026-10-17T12:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-weekly",
+                "label": "Claude and GPT models",
+                "minutes": 10080,
+                "usedPercent": 100,
+                "resetsAt": "2026-10-13T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-5h",
+                "label": "Claude and GPT models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": null,
+                "observedAt": "2026-10-10T17:00:00.000Z"
+              },
+              {
+                "key": "gemini-5h",
+                "label": "Gemini Models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-13T16:47:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null,
+            "pools": [
+              {
+                "key": "gemini",
+                "label": "Gemini Models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p",
+                "label": "Claude and GPT models",
+                "limited": true,
+                "limitedUntil": "2026-10-13T14:00:00.000Z",
+                "limitedBy": "3p-weekly",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "antigravity",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:30:00.000Z",
+          "paused": false
+        },
+        {
+          "cli": "antigravity",
+          "pool": "3p",
+          "label": "Claude and GPT models",
+          "until": "2026-10-13T14:00:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "antigravity held",
+        "detail": "connected; antigravity held by its limit for 30m; antigravity's Claude and GPT models held by their limit for 2h 0m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "a pool's limit Antigravity gave no reset for",
+      "runner": {
+        "name": "rig",
+        "os": "linux",
+        "clis": ["antigravity"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "antigravity": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "warning",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [
+              {
+                "key": "gemini-weekly",
+                "label": "Gemini Models",
+                "minutes": 10080,
+                "usedPercent": 85.68,
+                "resetsAt": "2026-10-17T12:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-weekly",
+                "label": "Claude and GPT models",
+                "minutes": 10080,
+                "usedPercent": 100,
+                "resetsAt": "2026-10-13T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-5h",
+                "label": "Claude and GPT models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": null,
+                "observedAt": "2026-10-10T17:00:00.000Z"
+              },
+              {
+                "key": "gemini-5h",
+                "label": "Gemini Models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-13T16:47:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null,
+            "pools": [
+              {
+                "key": "gemini",
+                "label": "Gemini Models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p",
+                "label": "Claude and GPT models",
+                "limited": true,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:48:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "antigravity",
+          "pool": "3p",
+          "label": "Claude and GPT models",
+          "until": "2026-10-13T12:18:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "antigravity held",
+        "detail": "connected; antigravity's Claude and GPT models held by their limit for 18m",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "Antigravity with neither pool spent",
+      "runner": {
+        "name": "rig",
+        "os": "linux",
+        "clis": ["antigravity"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "antigravity": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "warning",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [
+              {
+                "key": "gemini-weekly",
+                "label": "Gemini Models",
+                "minutes": 10080,
+                "usedPercent": 85.68,
+                "resetsAt": "2026-10-17T12:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-weekly",
+                "label": "Claude and GPT models",
+                "minutes": 10080,
+                "usedPercent": 100,
+                "resetsAt": "2026-10-13T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-5h",
+                "label": "Claude and GPT models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": null,
+                "observedAt": "2026-10-10T17:00:00.000Z"
+              },
+              {
+                "key": "gemini-5h",
+                "label": "Gemini Models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-13T16:47:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null,
+            "pools": [
+              {
+                "key": "gemini",
+                "label": "Gemini Models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p",
+                "label": "Claude and GPT models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "three CLIs and five capabilities",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex", "antigravity"],
+        "capabilities": ["python", "node", "go", "rust", "k8s"],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "allowed",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": "max",
+            "windows": [
+              {
+                "key": "five_hour",
+                "minutes": 300,
+                "usedPercent": 43,
+                "resetsAt": "2026-10-13T14:50:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "seven_day",
+                "minutes": 10080,
+                "usedPercent": 73,
+                "resetsAt": "2026-10-16T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "model:Fable",
+                "label": "Fable",
+                "minutes": 10080,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-16T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null
+          },
+          "codex": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "allowed",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": "prolite",
+            "windows": [
+              {
+                "key": "primary",
+                "minutes": 10080,
+                "usedPercent": 46,
+                "resetsAt": "2026-10-14T17:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null
+          },
+          "antigravity": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "read",
+            "status": "warning",
+            "limitedUntil": null,
+            "limitedBy": null,
+            "plan": null,
+            "windows": [
+              {
+                "key": "gemini-weekly",
+                "label": "Gemini Models",
+                "minutes": 10080,
+                "usedPercent": 85.68,
+                "resetsAt": "2026-10-17T12:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-weekly",
+                "label": "Claude and GPT models",
+                "minutes": 10080,
+                "usedPercent": 100,
+                "resetsAt": "2026-10-13T14:00:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p-5h",
+                "label": "Claude and GPT models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": null,
+                "observedAt": "2026-10-10T17:00:00.000Z"
+              },
+              {
+                "key": "gemini-5h",
+                "label": "Gemini Models",
+                "minutes": 300,
+                "usedPercent": 0,
+                "resetsAt": "2026-10-13T16:47:00.000Z",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ],
+            "credits": null,
+            "extraUsage": null,
+            "pools": [
+              {
+                "key": "gemini",
+                "label": "Gemini Models",
+                "limited": false,
+                "limitedUntil": null,
+                "limitedBy": null,
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              },
+              {
+                "key": "3p",
+                "label": "Claude and GPT models",
+                "limited": true,
+                "limitedUntil": "2026-10-14T23:30:00.000Z",
+                "limitedBy": "3p-weekly",
+                "observedAt": "2026-10-13T11:55:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "antigravity",
+          "pool": "3p",
+          "label": "Claude and GPT models",
+          "until": "2026-10-14T23:30:00.000Z",
+          "paused": false
+        }
+      ],
+      "sync": null,
+      "state": {
+        "label": "antigravity held",
+        "detail": "connected; antigravity's Claude and GPT models held by their limit for 1d 11h",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "syncing, not started writing",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "starting",
+          "files": 0,
+          "totalFiles": null,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board",
+        "fraction": null,
+        "error": null
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "secondary"
+      }
+    },
+    {
+      "name": "syncing, listing",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "listing",
+          "files": 0,
+          "totalFiles": null,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board",
+        "fraction": null,
+        "error": null
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "secondary"
+      }
+    },
+    {
+      "name": "syncing, copying with no total",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "copying",
+          "files": 1234,
+          "totalFiles": null,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board 1,234 files",
+        "fraction": null,
+        "error": null
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "secondary"
+      }
+    },
+    {
+      "name": "syncing, fetching",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "fetching",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board 6,200 / 15,152 files",
+        "fraction": 0.40918690601900737,
+        "error": null
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "secondary"
+      }
+    },
+    {
+      "name": "syncing, an empty total",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "fetching",
+          "files": 0,
+          "totalFiles": 0,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board 0 / 0 files",
+        "fraction": null,
+        "error": null
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "secondary"
+      }
+    },
+    {
+      "name": "syncing, a failed try with the next to come",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "fetching",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 3,
+          "error": "fetch failed: connect ECONNREFUSED",
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z",
+          "nextTryAt": "2026-10-13T12:01:30.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board 6,200 / 15,152 files · try 3 failed, next in 1m",
+        "fraction": 0.40918690601900737,
+        "error": "fetch failed: connect ECONNREFUSED"
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "syncing, a failed try whose next is due",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "fetching",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 2,
+          "error": "the server answered 503",
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z",
+          "nextTryAt": "2026-10-13T11:59:54.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": {
+        "label": "Syncing board 6,200 / 15,152 files · try 2 failed, trying again",
+        "fraction": 0.40918690601900737,
+        "error": "the server answered 503"
+      },
+      "state": {
+        "label": "syncing",
+        "detail": "connected; syncing its board copy since 3 minutes ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "syncing, paused, and held",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "quotas": {
+          "claude": {
+            "observedAt": "2026-10-13T11:55:00.000Z",
+            "source": "turn",
+            "status": "limited",
+            "limitedUntil": "2026-10-13T12:40:00.000Z",
+            "limitedBy": null,
+            "plan": null,
+            "windows": [],
+            "credits": null,
+            "extraUsage": null
+          }
+        },
+        "paused": {
+          "at": "2026-10-13T10:00:00.000Z",
+          "by": "user"
+        },
+        "sync": {
+          "phase": "fetching",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [
+        {
+          "cli": "claude",
+          "pool": null,
+          "label": null,
+          "until": "2026-10-13T12:40:00.000Z",
+          "paused": true
+        }
+      ],
+      "sync": {
+        "label": "Syncing board 6,200 / 15,152 files",
+        "fraction": 0.40918690601900737,
+        "error": null
+      },
+      "state": {
+        "label": "paused · syncing",
+        "detail": "connected; paused 2 hours ago; claude held by its limit for 40m; syncing its board copy since 3 minutes ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "a sync that is done",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected",
+        "sync": {
+          "phase": "done",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z",
+          "finishedAt": "2026-10-13T11:59:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "away while syncing",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "disconnected",
+        "lastSeen": "2026-10-13T11:55:00.000Z",
+        "sync": {
+          "phase": "fetching",
+          "files": 6200,
+          "totalFiles": 15152,
+          "bytes": 1000000,
+          "totalBytes": 3000000,
+          "attempt": 1,
+          "startedAt": "2026-10-13T11:57:00.000Z",
+          "updatedAt": "2026-10-13T12:00:00.000Z"
+        }
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "away",
+        "detail": "away, last seen 5 minutes ago",
+        "tone": "amber"
+      }
+    },
+    {
+      "name": "no git email",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": ["email"],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": {
+        "label": "no git user.email",
+        "detail": "Its account has no git user.email, so the commits citizens make themselves on it carry an empty address or one git made up."
+      },
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "no git name",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": ["name"],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": {
+        "label": "no git user.name",
+        "detail": "Its account has no git user.name, so git refuses the commits citizens make themselves on it."
+      },
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "no git identity",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": ["name", "email"],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": {
+        "label": "no git identity",
+        "detail": "Its account has no git user.name or user.email, so git refuses the commits citizens make themselves on it."
+      },
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "a runner from before identity checks",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "CLIs missing and signed out",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex", "antigravity"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {
+          "codex": "missing",
+          "antigravity": "signed_out",
+          "claude": "missing"
+        },
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [
+        {
+          "cli": "claude",
+          "label": "no claude",
+          "detail": "It offers claude but has no claude on its PATH, so every claude turn on it fails."
+        },
+        {
+          "cli": "codex",
+          "label": "no codex",
+          "detail": "It offers codex but has no codex on its PATH, so every codex turn on it fails."
+        },
+        {
+          "cli": "antigravity",
+          "label": "agy signed out",
+          "detail": "It offers antigravity but its agy has no sign-in, so every antigravity turn on it fails."
+        }
+      ],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "a gap for a CLI it doesn't offer",
+      "runner": {
+        "name": "pod",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {
+          "antigravity": "missing"
+        },
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "another release",
+      "runner": {
+        "name": "laptop",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "version": "0.4.3",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": true,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "no release reported",
+      "runner": {
+        "name": "laptop",
+        "os": "linux",
+        "clis": ["claude", "codex"],
+        "capabilities": [],
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "no CLI",
+      "runner": {
+        "name": "bare",
+        "os": "linux",
+        "clis": [],
+        "capabilities": [],
+        "version": "0.5.2",
+        "gitIdentityMissing": [],
+        "cliGaps": {},
+        "status": "connected"
+      },
+      "offVersion": false,
+      "identityGap": null,
+      "cliGaps": [],
+      "held": [],
+      "sync": null,
+      "state": {
+        "label": "connected",
+        "detail": "connected",
+        "tone": "muted"
+      }
+    }
+  ]
+}

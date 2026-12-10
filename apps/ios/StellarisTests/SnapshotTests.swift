@@ -580,9 +580,9 @@ final class SnapshotTests: XCTestCase {
       }
     }
     // Plan quota at the largest type size, which no picture from the list's top reaches there:
-    // the list scrolled to the section's header, then on by most of a window.
+    // the list scrolled to the section's header, then to the list's end, with its last row shown.
     for width in [320.0, 410.0] {
-      for (step, below) in [0.0, 2_400.0].enumerated() {
+      for step in 1...2 {
         let image = try await Snapshot.image(
           of: ShellView().environment(model), size: CGSize(width: width, height: 2600),
           type: Snapshot.typeSizes[1]
@@ -591,14 +591,31 @@ final class SnapshotTests: XCTestCase {
             self.collectionViews(in: view).first {
               $0.numberOfSections == 2 && $0.numberOfItems(inSection: 0) == 4
             }, "the view holds no list of the four runners")
-          let row = try XCTUnwrap(
-            list.layoutAttributesForItem(at: IndexPath(item: 0, section: 1)),
-            "the runners' list has no Plan quota")
-          list.contentOffset.y = row.frame.minY - 120 + below - list.adjustedContentInset.top
-          list.layoutIfNeeded()
+          if step == 1 {
+            let row = try XCTUnwrap(
+              list.layoutAttributesForItem(at: IndexPath(item: 0, section: 1)),
+              "the runners' list has no Plan quota")
+            list.contentOffset.y = row.frame.minY - 120 - list.adjustedContentInset.top
+            list.layoutIfNeeded()
+            return
+          }
+          // The list sizes the rows it hasn't shown from an estimate, so its end is found again
+          // until its height settles.
+          for _ in 0..<5 {
+            let height = list.contentSize.height
+            list.contentOffset.y = max(
+              0, height + list.adjustedContentInset.bottom - list.bounds.height)
+            list.layoutIfNeeded()
+            if list.contentSize.height == height {
+              break
+            }
+          }
+          let last = IndexPath(item: list.numberOfItems(inSection: 1) - 1, section: 1)
+          XCTAssertTrue(
+            list.indexPathsForVisibleItems.contains(last), "the list's last row isn't shown")
         }
         try Snapshot.keep(
-          image, named: "board-runners-quota-\(Int(width))-largest-\(step + 1)", in: self)
+          image, named: "board-runners-quota-\(Int(width))-largest-\(step)", in: self)
       }
     }
   }

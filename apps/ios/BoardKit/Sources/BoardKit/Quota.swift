@@ -139,7 +139,7 @@ private func sortedAsJavaScript(_ texts: [String]) -> [String] {
 /// each pool's limit and its end.
 private func readings(_ quota: CliQuota) -> String {
   let windows = quota.windows.map { window in
-    let used = window.usedPercent.map { String(Int(jsRound($0))) } ?? "?"
+    let used = window.usedPercent.map { wholeAsJavaScript(jsRound($0)) } ?? "?"
     let reset =
       window.resetsAt.map { at in
         epochMilliseconds(at).map { String(roundedDivision($0, 60_000)) } ?? "NaN"
@@ -213,7 +213,8 @@ public struct WindowReading: Sendable, Hashable, Decodable {
 }
 
 /// One window's meter. The percent is shown rounded down, so a label reads 80% exactly when the
-/// window is at `quotaWarningPercent`, where it turns amber.
+/// window is at `quotaWarningPercent`, where it turns amber, and written as JavaScript writes it,
+/// with an exponent from 10^21.
 public func windowReading(_ window: QuotaWindow, now: Int64) -> WindowReading {
   let name = windowName(window)
   guard windowCurrent(window, now: now) else {
@@ -227,7 +228,7 @@ public func windowReading(_ window: QuotaWindow, now: Int64) -> WindowReading {
   return WindowReading(
     name: name,
     percent: used.map { min(100, $0) },
-    label: used.map { "\(Int($0.rounded(.down)))%" } ?? "?",
+    label: used.map { "\(wholeAsJavaScript($0.rounded(.down)))%" } ?? "?",
     reset: reset ?? "",
     high: used.map { $0 >= quotaWarningPercent } ?? false)
 }
@@ -299,25 +300,70 @@ private func numberAsJavaScript(_ text: String) -> Double {
   return value
 }
 
-/// ASCII digits in `radix` read as a whole number, `NaN` for none or any other character; exact up
-/// to `UInt64`'s range, and summed as a double past it.
+/// ASCII digits in `radix`, 2, 8, or 16, read as a whole number, `NaN` for none or any other
+/// character: the exact number rounded once to the nearest double, a tie to the even one.
 private func wholeNumber(_ digits: Substring, radix: Int) -> Double {
   guard !digits.isEmpty else { return .nan }
-  var exact: UInt64? = 0
-  var value = 0.0
+  // Each digit is `width` bits of the number, so its bits are the digits' bits in turn.
+  let width = radix.trailingZeroBitCount
+  var bits: [Bool] = []
   for character in digits {
     guard character.isASCII, let digit = character.hexDigitValue, digit < radix else {
       return .nan
     }
-    value = value * Double(radix) + Double(digit)
-    exact = exact.flatMap { sum in
-      let (shifted, over) = sum.multipliedReportingOverflow(by: UInt64(radix))
-      let (next, carried) = shifted.addingReportingOverflow(UInt64(digit))
-      return over || carried ? nil : next
+    for place in stride(from: width - 1, through: 0, by: -1) {
+      let bit = (digit >> place) & 1 == 1
+      // Leading zeros are left out, so the first bit kept is the number's highest.
+      if bit || !bits.isEmpty {
+        bits.append(bit)
+      }
     }
   }
-  // Spelled out, since `Double.init` alone takes `init(bitPattern:)` for a `UInt64`.
-  return exact.map { Double($0) } ?? value
+  func number(_ bits: ArraySlice<Bool>) -> UInt64 {
+    bits.reduce(0) { ($0 << 1) | ($1 ? 1 : 0) }
+  }
+  // A double holds 53 bits; past them, the next bit and any set after it round the 53.
+  guard bits.count > 53 else { return Double(number(bits[...])) }
+  var significand = number(bits[..<53])
+  if bits[53], significand & 1 == 1 || bits[54...].contains(true) {
+    significand += 1
+  }
+  return Double(sign: .plus, exponent: bits.count - 53, significand: Double(significand))
+}
+
+/// The shortest digits that read back as a finite double, as Swift and JavaScript both find them,
+/// with no zero leading or trailing, and how many of them come before the point, which may be more
+/// than there are, or none or fewer, for a number below 0.1. None for zero.
+private func shortestDigits(_ value: Double) -> (digits: [Int], point: Int) {
+  let described = String(describing: abs(value))
+  let parts = described.split(separator: "e", maxSplits: 1)
+  let exponent = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+  let pieces = parts[0].split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+  var digits = Array((pieces[0] + (pieces.count > 1 ? pieces[1] : "")).utf8).map { Int($0) - 48 }
+  var point = pieces[0].count + exponent
+  while digits.first == 0 {
+    digits.removeFirst()
+    point -= 1
+  }
+  while digits.last == 0 {
+    digits.removeLast()
+  }
+  return (digits, point)
+}
+
+/// A whole double as JavaScript's `String` writes it: its shortest digits, with zeros up to the
+/// point while that is 21 digits or fewer, else the digits with an exponent, as `1e+21` or
+/// `1.7976931348623157e+308`.
+private func wholeAsJavaScript(_ whole: Double) -> String {
+  if whole == 0 { return "0" }
+  let (digits, point) = shortestDigits(whole)
+  let sign = whole < 0 ? "-" : ""
+  let text = digits.map(String.init).joined()
+  if point <= 21 {
+    return sign + text + String(repeating: "0", count: point - digits.count)
+  }
+  let mantissa = digits.count == 1 ? text : "\(text.prefix(1)).\(text.dropFirst())"
+  return "\(sign)\(mantissa)e+\(point - 1)"
 }
 
 /// A number as `toLocaleString("en")` writes it: its shortest digits, at most three of them after
@@ -325,15 +371,7 @@ private func wholeNumber(_ digits: Substring, radix: Int) -> Double {
 private func englishNumber(_ value: Double) -> String {
   if value.isNaN { return "NaN" }
   if value.isInfinite { return value < 0 ? "-∞" : "∞" }
-  // The shortest digits that read back as the value, as Swift and JavaScript both find them.
-  let described = String(describing: abs(value))
-  let parts = described.split(separator: "e", maxSplits: 1)
-  let mantissa = parts[0]
-  let exponent = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
-  let pieces = mantissa.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-  var digits = Array((pieces[0] + (pieces.count > 1 ? pieces[1] : "")).utf8).map { Int($0) - 48 }
-  // Where the point goes among the digits.
-  var point = pieces[0].count + exponent
+  var (digits, point) = shortestDigits(value)
   if point < 0 {
     digits = Array(repeating: 0, count: -point) + digits
     point = 0
@@ -381,17 +419,47 @@ private func englishNumber(_ value: Double) -> String {
 
 /// An amount in a currency's minor units as `(minor / 100).toFixed(2)` writes it: the hundredths
 /// nearest the double `minor / 100` holds, a tie the larger, read from that double exactly, so
-/// 267.5 writes 2.67 as JavaScript does, the double for 2.675 being 2.67499….
+/// 267.5 writes 2.67 as JavaScript does, the double for 2.675 being 2.67499…; from 10^21 units, as
+/// `String` writes the number, with an exponent.
 private func money(_ minor: Double) -> String {
   let value = minor / 100
-  let cents =
-    hundredths(abs(value)) ?? UInt64((abs(value) * 100).rounded(.toNearestOrAwayFromZero))
+  let sign = value < 0 ? "-" : ""
+  let size = abs(value)
+  if size >= 1e21 {
+    return sign + wholeAsJavaScript(size)
+  }
+  guard let cents = hundredths(size) else {
+    return "\(sign)\(exactWhole(size)).00"
+  }
   let rest = String(cents % 100)
-  return "\(value < 0 ? "-" : "")\(cents / 100).\(rest.count == 1 ? "0" + rest : rest)"
+  return "\(sign)\(cents / 100).\(rest.count == 1 ? "0" + rest : rest)"
+}
+
+/// Every digit of a whole double, as `toFixed` writes one: 2^66 writes 73786976294838206464, where
+/// its shortest digits would read 73786976294838210000.
+private func exactWhole(_ whole: Double) -> String {
+  let significand = whole.significandBitPattern | (whole.exponentBitPattern == 0 ? 0 : 1 << 52)
+  let exponent = Int(whole.exponentBitPattern) - 1075
+  guard exponent > 0 else { return String(significand >> UInt64(-exponent)) }
+  // Decimal digits, the lowest first, doubled once for each power of two.
+  var digits = String(significand).utf8.reversed().map { Int($0) - 48 }
+  for _ in 0..<exponent {
+    var carry = 0
+    for index in digits.indices {
+      let doubled = digits[index] * 2 + carry
+      digits[index] = doubled % 10
+      carry = doubled / 10
+    }
+    if carry > 0 {
+      digits.append(carry)
+    }
+  }
+  return digits.reversed().map(String.init).joined()
 }
 
 /// The whole hundredths nearest a finite double of 0 or more, a tie the larger, worked out from its
-/// significand and exponent without rounding; nil for one too large to work out so.
+/// significand and exponent without rounding; nil for 2^56 or more, a whole number whose hundredths
+/// the shift could carry past `UInt64`.
 private func hundredths(_ value: Double) -> UInt64? {
   guard value.isFinite, value > 0 else { return 0 }
   // The value is `significand` times 2 to the power `exponent`.

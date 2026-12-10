@@ -24,9 +24,12 @@ func roundedDivision(_ a: Int64, _ b: Int64) -> Int64 {
   floorDivision(2 * a + b, 2 * b)
 }
 
-/// A number to the nearest whole one, a half rounded up, as `Math.round`.
+/// A number to the nearest whole one, a half rounded up, as `Math.round`. What it is past the whole
+/// one below is exact, where `value + 0.5` would round: 0.49999999999999994 stays 0, and 2^52 + 1
+/// stays itself.
 func jsRound(_ value: Double) -> Double {
-  (value + 0.5).rounded(.down)
+  let down = value.rounded(.down)
+  return value - down >= 0.5 ? down + 1 : down
 }
 
 /// Milliseconds since 1970 of a time as the board writes one, `2026-10-13T12:00:00.000Z`, read as

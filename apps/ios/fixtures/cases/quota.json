@@ -1386,6 +1386,64 @@
       }
     },
     {
+      "name": "credits of -0, which keeps its sign",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "-0"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits -0",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "credits of -0.0, which keeps its sign",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "-0.0"
+        },
+        "extraUsage": null
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "credits -0",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
       "name": "extra usage with a limit",
       "quota": {
         "observedAt": "2026-10-13T11:55:00.000Z",
@@ -1942,6 +2000,36 @@
       "wordsTone": "muted",
       "stale": false,
       "balance": "extra usage 0.00 of 0.00",
+      "windows": [],
+      "state": {
+        "words": "as of 5 minutes ago",
+        "detail": "reported by a turn at 2026-10-13T11:55:00.000Z",
+        "tone": "muted"
+      }
+    },
+    {
+      "name": "extra usage of -0 cents, which toFixed writes with no sign",
+      "quota": {
+        "observedAt": "2026-10-13T11:55:00.000Z",
+        "source": "turn",
+        "status": "allowed",
+        "limitedUntil": null,
+        "limitedBy": null,
+        "plan": null,
+        "windows": [],
+        "credits": null,
+        "extraUsage": {
+          "enabled": true,
+          "monthlyLimit": -0,
+          "usedCredits": -0,
+          "currency": "USD"
+        }
+      },
+      "level": "ok",
+      "words": "",
+      "wordsTone": "muted",
+      "stale": false,
+      "balance": "extra usage 0.00 USD of 0.00 USD",
       "windows": [],
       "state": {
         "words": "as of 5 minutes ago",

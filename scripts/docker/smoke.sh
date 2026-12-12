@@ -80,6 +80,20 @@ if [ -z "$helm_version" ] ||
   exit 1
 fi
 echo "the runner image's helm $helm_version is $helm_min or later"
+# Antigravity turns run the shell commands a model chooses, with every permission, so the image
+# needs agy 1.5.27 or later, which stops shell commands from reaching the account sign-in, plan
+# selection, and user-data deletion of agy's local server, which its changelog calls a local
+# security improvement, with no CVE named. Its `agy --version` is printed before it is checked.
+agy_min=1.5.27
+agy=$(docker run --rm "$runner_image" agy --version) || agy=""
+echo "the runner image's agy version: ${agy:-<none>}"
+agy_version=$(printf '%s\n' "$agy" | sed -n 's#^\([0-9][0-9]*\.[0-9][0-9.]*\)$#\1#p')
+if [ -z "$agy_version" ] ||
+  [ "$(printf '%s\n' "$agy_min" "$agy_version" | sort -V | head -n 1)" != "$agy_min" ]; then
+  echo "the runner image's agy is not $agy_min or later: ${agy:-no agy}"
+  exit 1
+fi
+echo "the runner image's agy $agy_version is $agy_min or later"
 # The runner's Claude turns run the Agent SDK's own Claude Code, not the claude on the PATH: the
 # binary in the SDK's per-platform package, found here as the SDK finds it. Brotli 1.2.1, the fix
 # for CVE-2026-111497, added this error code, so a binary without it embeds an older decoder.

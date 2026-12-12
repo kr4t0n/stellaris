@@ -694,9 +694,12 @@ export class AntigravityAcpSession implements ResidentSession {
         },
       ],
       // agy keeps no append with the session, so every open and resume sends the current one.
+      // Since 1.5.26 agy hides a client's MCP tools behind its own `call_mcp_tool` unless the
+      // server is named eager, and a board verb called that way shows as `Bash`, not as the verb.
       _meta: {
         antigravity: {
           systemPrompt: { append: systemAppend(this.start.instructions, this.start.statusSchema) },
+          eagerMcpServers: [BOARD_SERVER],
         },
       },
     };
@@ -752,9 +755,9 @@ export class AntigravityAcpSession implements ResidentSession {
   }
 
   /**
-   * Why agy could not resume the session. 1.5.14 and 1.5.15 answer every failure with -32603,
-   * "Failed to read session <id>; retry, or load it with session/load", for an id they have no
-   * conversation for too, so a session `session/list` doesn't list is lost, and one it lists, or
+   * Why agy could not resume the session. 1.5.14, 1.5.15, and 1.5.29 answer every failure with
+   * -32603, "Failed to read session <id>; retry, or load it with session/load", for an id they have
+   * no conversation for too, so a session `session/list` doesn't list is lost, and one it lists, or
    * a list that fails, is tried again. A resume that never answers, or a process that ends during
    * it, is tried again.
    */

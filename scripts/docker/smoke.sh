@@ -82,8 +82,8 @@ fi
 echo "the runner image's helm $helm_version is $helm_min or later"
 # Antigravity turns run the shell commands a model chooses, with every permission, so the image
 # needs agy 1.5.27 or later, which stops shell commands from reaching the account sign-in, plan
-# selection, and user-data deletion of agy's local server, a fix its changelog files under security
-# with no CVE named. Its `agy --version` is printed before it is checked.
+# selection, and user-data deletion of agy's local server, which its changelog calls a local
+# security improvement, with no CVE named. Its `agy --version` is printed before it is checked.
 agy_min=1.5.27
 agy=$(docker run --rm "$runner_image" agy --version) || agy=""
 echo "the runner image's agy version: ${agy:-<none>}"

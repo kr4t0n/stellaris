@@ -112,7 +112,7 @@ describe("the board token a Claude turn starts with", () => {
     expect(started.args.join(" ")).not.toContain("127.0.0.1:4700");
     const initialize = InitializeSchema.parse(JSON.parse(started.input));
     expect(initialize.request.mcpServers?.board.url).toBe("http://127.0.0.1:4700/mcp");
-    // Claude Code fills the variable in as it connects (checked against 2.1.332).
+    // Claude Code fills the variable in as it connects (checked against 2.1.346).
     expect(initialize.request.mcpServers?.board.headers.Authorization).toBe(
       "Bearer ${STELLARIS_AGENT_TOKEN}",
     );

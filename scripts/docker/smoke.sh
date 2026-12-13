@@ -105,6 +105,10 @@ sdk_claude=$(docker run --rm "$runner_image" node -e '
 docker run --rm "$runner_image" grep -aq _ERROR_FORMAT_BLOCK_SWITCH "$sdk_claude" ||
   { echo "the Agent SDK's Claude Code at $sdk_claude has a Brotli older than 1.2.1"; exit 1; }
 echo "the Agent SDK's Claude Code at $sdk_claude has Brotli 1.2.1 or later"
+# The version that binary reports, so the run's log says which Claude Code the turns run.
+sdk_claude_version=$(docker run --rm "$runner_image" "$sdk_claude" --version) ||
+  { echo "the Agent SDK's Claude Code at $sdk_claude did not print its version"; exit 1; }
+echo "the Agent SDK's Claude Code version: $sdk_claude_version"
 
 docker network create "$run" > /dev/null
 docker volume create "$run-data" > /dev/null

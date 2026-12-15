@@ -149,6 +149,34 @@ export function removeDraftImage(
   };
 }
 
+/**
+ * The box once what went from it, `sent` (as sent, trimmed), was answered, and where its caret goes:
+ * what follows `sent` in it, from its first character that isn't blank, after `initial`, what the
+ * box starts with, unless it starts with that already, or `initial` alone when nothing follows; null
+ * when the box no longer begins with `sent`, as when a word of it was changed on its way, so the box
+ * stays as it was left.
+ */
+export function afterSent(
+  text: string,
+  caret: number,
+  sent: string,
+  initial: string,
+): { text: string; caret: number } | null {
+  const lead = text.length - text.trimStart().length;
+  if (!text.startsWith(sent, lead)) {
+    return null;
+  }
+  const rest = text.slice(lead + sent.length).trimStart();
+  if (rest === "") {
+    return { text: initial, caret: initial.length };
+  }
+  const before = rest.startsWith(initial.trim()) ? "" : initial;
+  return {
+    text: before + rest,
+    caret: before.length + Math.max(caret - (text.length - rest.length), 0),
+  };
+}
+
 const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 export function listed(names: readonly string[]): string {

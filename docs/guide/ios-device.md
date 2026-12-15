@@ -218,6 +218,7 @@ The app's tests run in CI on the iPhone Duo simulator, which boots closed, doesn
 - Tapping the composer shows a round Send in the side bar's column, where Safari shows its ×, while the keyboard covers the bar. Send is dim while the draft is empty or an image uploads, and a tap on it posts. Return adds a line. A scroll puts the keyboard away and hides Send, and the draft stays.
 - With a hardware keyboard (a Bluetooth one, or the Simulator's I/O > Keyboard > Connect Hardware Keyboard), tapping the composer shows Send at the capsule's trailing end, clear of the side bar's tabs, and the capsule rises 12 points above the safe area while the field has the focus. CI types with the software keyboard only.
 - While the post goes, Send shows a spinner, and VoiceOver reads it as "Sending". No picture in CI catches that moment.
+- Send, then keep typing before the post shows: once it shows, the draft holds only what was typed after it, with the caret where it was. Try it mid-word with a keyboard that composes, such as Japanese kana, and with a word underlined for autocorrection. CI types with neither, so whether the field keeps the composition or the correction when the post leaves the draft is unchecked.
 - The outer display in landscape: whether the capsule's bottom meets the side bar's foot, and where Send stands with the keyboard up. No test or picture covers that pose.
 - The capsule's glass and Send's over what scrolls behind them. At the largest text size, a picture from CI shows the last message's line faintly through the capsule's top edge, which is Liquid Glass's refraction.
 - The side bar's icons are outlines, as Safari's are, with one bubble for Chat.
@@ -255,6 +256,11 @@ The app's tests run in CI on the iPhone Duo simulator, which boots closed, doesn
 - A real task's plan, scrolled to its end: Files lists what its branch changed as a tree, each file with what happened to it and who touched it last, a deleted one struck through. A folder opens and closes in place. CI lists only the fake board's six changes.
 - A file's change on a real branch: removed lines red, added ones green, long lines wrapping, and a tap on a line's number opening the whole file at that line. Whole file opens it at its top. A long patch scrolls smoothly, and one the board cut says so at its foot.
 - On the inner display in portrait, the plan's column beside the thread: a file's change opens in the column, with Back to the plan in the column's own bar, and the thread's bar keeps Advance. Fold or turn the phone with a change open: it stays open, moving between the column and the sheet. CI resizes a window in place of the fold, and draws the column only in that window.
+
+**The runners**
+
+- Board > Runners against the real board, beside the web's runners view at the same moment: the same states, marks, and numbers, and each quota row's age counting up while the screen stays open. A read with **Read again** on the web shows in the app within seconds. CI shows only the fake board's four runners.
+- VoiceOver reads a runner's row as one element, with what its marks mean, and a window as its name, percent, reset, and the reset's own time.
 
 **Text**
 

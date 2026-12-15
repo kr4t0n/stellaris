@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  CliGap,
   CliKind,
   CliQuota,
   ModelOption,
@@ -176,6 +177,21 @@ export interface AgentBackend {
    * call, so it spends none of the quota it reports.
    */
   readQuota?(): Promise<CliQuota>;
+  /**
+   * What the CLI lacks on this machine to run a turn, its program or a sign-in, asked without a
+   * turn or a model call, so it spends no quota; null when it lacks neither. It bounds its own
+   * time, and throws when it cannot tell.
+   */
+  checkSetup?(): Promise<CliSetupGap | null>;
+}
+
+/** What a CLI lacks on this machine to run a turn, and in the CLI's own terms what gives it that. */
+export interface CliSetupGap {
+  readonly gap: CliGap;
+  /** What is missing, as a clause for the runner's log, as "agy has no sign-in". */
+  readonly detail: string;
+  /** What gives it that, as a clause for the runner's log, starting with a verb. */
+  readonly fix: string;
 }
 
 export const ZERO_USAGE: Usage = Object.freeze({

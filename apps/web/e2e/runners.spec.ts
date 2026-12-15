@@ -846,6 +846,35 @@ test("every row's windows share columns, so bars start together whatever the CLI
   }
 });
 
+for (const [gap, label, detail] of [
+  ["signed_out", "agy signed out", "It offers antigravity but its agy has no sign-in"],
+  ["missing", "no agy", "It offers antigravity but has no agy on its PATH"],
+] as const) {
+  test(`a runner whose agy is ${gap.replace("_", " ")} is marked under its name`, async ({
+    page,
+  }) => {
+    await fakeBoard(page, { pooled: true, agyGap: gap });
+    await page.goto("/runners");
+    await expect(
+      page.getByText(
+        "3 connected · 1 away · 1 held by a limit · server v0.3.11 · 1 on another version · 1 without a git identity · 1 with a CLI missing or signed out",
+      ),
+    ).toBeVisible();
+    const rows = page.getByRole("list", { name: "Registered" }).getByRole("listitem");
+    const name = cellsOf(rows.filter({ hasText: "rig" })).nth(1);
+    await expect(name).toHaveText(`rig${label}`);
+    const mark = name.getByText(label, { exact: true });
+    await expect(mark).toHaveClass(/text-amber-300/);
+    await expect(mark).toHaveAttribute(
+      "title",
+      `${detail}, so every antigravity turn on it fails.`,
+    );
+    // studio said it lacks nothing, and laptop, from before runners checked, said nothing.
+    await expect(cellsOf(rows.filter({ hasText: "studio" })).nth(1)).toHaveText("studio");
+    await expect(cellsOf(rows.filter({ hasText: "laptop" })).nth(1)).toHaveText("laptop");
+  });
+}
+
 test("the runners view names each Antigravity window by its length and its group", async ({
   page,
 }) => {

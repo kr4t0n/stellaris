@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  CliSetupCheck,
   GitIdentityCheck,
   RunnerHttpError,
   RunnerLayout,
@@ -52,10 +53,13 @@ const backends = (() => {
 
 const layout = new RunnerLayout(config.dataDir);
 
-// Checked at startup, before any enrollment, so a gap shows beside the code to approve, and again
-// before every hello, which warns again only when the gap changed.
+// Checked at startup, before any enrollment, so a gap shows beside the code to approve, each warning
+// again only when its gap changed: the account's git identity, again before every hello, and each
+// offered CLI's program and sign-in, whose answer the first hello sends, checked again only once a
+// connection has dropped.
 const identity = new GitIdentityCheck(log);
-await identity.check();
+const cliSetup = new CliSetupCheck(log, backends);
+await Promise.all([identity.check(), cliSetup.check()]);
 
 function fail(message: string): never {
   log.error(message);
@@ -109,6 +113,7 @@ async function connect(token: string): Promise<RunnerDaemon> {
     capabilities: config.capabilities,
     log,
     gitIdentity: identity,
+    cliSetup,
   });
   await daemon.start();
   return daemon;

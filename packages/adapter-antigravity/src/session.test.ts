@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import { delimiter, join } from "node:path";
 import { PassThrough } from "node:stream";
 import {
   ResumeError,
@@ -359,6 +362,24 @@ describe("AntigravityBackend", () => {
       }
     });
 
+    it("fails a resume agy refuses for want of a sign-in in agy's words, as no resume failure", async () => {
+      // agy 1.5.15 with no sign-in answers the resume and the list alike.
+      const refused: Answer = { error: { code: -32000, message: "Authentication required" } };
+      const fake = fakeAgy({
+        initialize: () => INITIALIZED,
+        "session/resume": () => refused,
+        "session/list": () => refused,
+      });
+      const failure = await new AntigravityBackend({ spawn: fake.spawn })
+        .runTurn(request({ session: SESSION, newSession: false }))
+        .catch((error: unknown) => error);
+      expect(failure).not.toBeInstanceOf(ResumeError);
+      expect(failure).not.toBeInstanceOf(TransientError);
+      expect(failure).toMatchObject({ message: "Authentication required" });
+      // A sign-in brings the session back, so nothing asks whether agy still has it.
+      expect(methodsOf(fake.sent)).toEqual(["initialize", "session/resume"]);
+    });
+
     it("fails as retry when agy ends during the resume", async () => {
       const fake = fakeAgy({
         initialize: () => INITIALIZED,
@@ -451,6 +472,20 @@ describe("AntigravityBackend", () => {
     // The model's own text, a warning sign within it included, is no warning of agy's.
     expect(warningOf("⚠ check the build\n")).toBeUndefined();
     expect(warningOf("Done.\n⚠ one note\n")).toBeUndefined();
+  });
+
+  it("fails a new session agy refuses for want of a sign-in in agy's words, never as transient", async () => {
+    const fake = fakeAgy({
+      initialize: () => INITIALIZED,
+      "session/new": () => ({ error: { code: -32000, message: "Authentication required" } }),
+    });
+    const failure = await new AntigravityBackend({ spawn: fake.spawn })
+      .runTurn(request())
+      .catch((error: unknown) => error);
+    expect(failure).not.toBeInstanceOf(ResumeError);
+    expect(failure).not.toBeInstanceOf(TransientError);
+    expect(failure).toMatchObject({ message: "Authentication required" });
+    expect(prompts(fake.sent)).toHaveLength(0);
   });
 
   it("fails a prompt agy refuses, as a sign-in it lacks, never as transient", async () => {
@@ -1052,5 +1087,90 @@ describe("AntigravityBackend", () => {
       });
       expect(methodsOf(fake.sent)).toEqual(["initialize", "session/new"]);
     });
+  });
+});
+
+/** A folder for a test's PATH, removed when the test ends, with an `agy` in it when asked. */
+async function pathFolder(withAgy: boolean): Promise<string> {
+  const folder = await mkdtemp(join(os.tmpdir(), "stellaris-agy-path-"));
+  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  if (withAgy) {
+    await writeFile(join(folder, "agy"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  }
+  return folder;
+}
+
+describe("checkSetup", () => {
+  it("finds agy missing from the PATH without starting it", async () => {
+    const fake = fakeAgy(completing());
+    const empty = await pathFolder(false);
+    expect(
+      await new AntigravityBackend({ spawn: fake.spawn, env: { PATH: empty } }).checkSetup(),
+    ).toEqual({
+      gap: "missing",
+      detail: "agy is not on its PATH",
+      fix: "install agy there, or leave antigravity out of STELLARIS_CLIS",
+    });
+    // A file that isn't executable, or a folder of the name, is no agy for the spawn either.
+    await writeFile(join(empty, "agy"), "", { mode: 0o644 });
+    const folders = await pathFolder(false);
+    await mkdir(join(folders, "agy"));
+    expect(
+      await new AntigravityBackend({
+        spawn: fake.spawn,
+        env: { PATH: `${empty}${delimiter}${folders}` },
+      }).checkSetup(),
+    ).toMatchObject({ gap: "missing" });
+    expect(
+      await new AntigravityBackend({
+        spawn: fake.spawn,
+        agyPath: join(empty, "nowhere", "agy"),
+      }).checkSetup(),
+    ).toMatchObject({ gap: "missing", detail: expect.stringMatching(/ is no executable file$/) });
+    expect(fake.spawns).toBe(0);
+  });
+
+  it("finds agy signed out from a session it opens only to ask, and never prompts", async () => {
+    const fake = fakeAgy({
+      initialize: () => INITIALIZED,
+      "session/new": () => ({ error: { code: -32000, message: "Authentication required" } }),
+    });
+    const folder = await pathFolder(true);
+    expect(
+      await new AntigravityBackend({
+        spawn: fake.spawn,
+        env: { PATH: `${await pathFolder(false)}${delimiter}${folder}` },
+      }).checkSetup(),
+    ).toEqual({
+      gap: "signed_out",
+      detail: "agy has no sign-in",
+      fix: "sign it in as the account the runner runs as, with agy acp --login --disable-telemetry",
+    });
+    expect(methodsOf(fake.sent)).toEqual(["initialize", "session/new"]);
+    // The session is opened with no MCP server, so nothing reaches the board.
+    expect(fake.entries).toEqual([]);
+  });
+
+  it("finds nothing lacking once agy opens the session, and closes it", async () => {
+    const fake = fakeAgy({ ...completing(), "session/close": () => ({ result: {} }) });
+    const folder = await pathFolder(true);
+    expect(
+      await new AntigravityBackend({ spawn: fake.spawn, env: { PATH: folder } }).checkSetup(),
+    ).toBeNull();
+    expect(methodsOf(fake.sent)).toEqual(["initialize", "session/new", "session/close"]);
+  });
+
+  it("throws for any other answer, as a check that could not tell", async () => {
+    const folder = await pathFolder(true);
+    for (const answer of [
+      // Another -32000, and the sign-in words under another code.
+      { error: { code: -32000, message: "Eligibility check failed" } },
+      { error: { code: -32603, message: "Authentication required" } },
+    ]) {
+      const fake = fakeAgy({ initialize: () => INITIALIZED, "session/new": () => answer });
+      await expect(
+        new AntigravityBackend({ spawn: fake.spawn, env: { PATH: folder } }).checkSetup(),
+      ).rejects.toThrow(answer.error.message);
+    }
   });
 });

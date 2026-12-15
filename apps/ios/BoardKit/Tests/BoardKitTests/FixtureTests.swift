@@ -213,6 +213,30 @@ import Testing
     case "error-file-missing":
       let error = try refusal(fixture, BoardAPI.projectFile("demo", path: "README.md").endpoint)
       #expect(error.status == 404 && error.code == "NOT_FOUND")
+    case "runners":
+      let runners = try check(fixture, BoardAPI.runners())
+      #expect(runners.map(\.name) == ["laptop", "rig", "runner-1"])
+      let laptop = try #require(runners.first { $0.name == "laptop" })
+      #expect(laptop.status == .known(.disconnected) && laptop.version == nil)
+      #expect(laptop.paused != nil && laptop.pausedClis?["codex"] != nil)
+      #expect(laptop.gitIdentityMissing == [.known(.email)])
+      #expect(laptop.quotas?["claude"]?.extraUsage?.usedCredits == 1234)
+      #expect(laptop.quotas?["claude"]?.windows.map(\.label) == [nil, "Fable"])
+      let rig = try #require(runners.first { $0.name == "rig" })
+      #expect(rig.cliGaps == ["antigravity": .known(.signedOut)])
+      #expect(rig.sync?.error == "the server answered 503" && rig.sync?.nextTryAt != nil)
+      #expect(rig.sync?.totalBytes == nil)
+      let pools = rig.quotas?["antigravity"]?.pools ?? []
+      #expect(pools.map(\.key) == ["gemini", "3p"] && pools.map(\.limited) == [false, true])
+      // A window the CLI reported no percent or reset for takes the schema's defaults.
+      let fiveHour = rig.quotas?["antigravity"]?.windows.last
+      #expect(fiveHour?.usedPercent == nil && fiveHour?.resetsAt == nil)
+      let own = try #require(runners.first { $0.name == "runner-1" })
+      #expect(own.clis == [.known(.codex)] && own.status == .known(.connected))
+      #expect(own.sync?.phase == .known(.done))
+      #expect(own.quotas?["codex"]?.credits?.balance == "120.5")
+    case "version":
+      #expect(try check(fixture, BoardAPI.version()).version == "test")
     case "error-runner-away":
       let error = try refusal(fixture, BoardAPI.projectFile("demo", path: "").endpoint)
       #expect(error.status == 503 && error.code == "RUNNER_AWAY")
@@ -335,7 +359,8 @@ import Testing
     "error-unauthorized", "error-not-found", "error-refused", "event-stream", "members",
     "messages", "scheduler", "task-file", "turn-stream", "task-files", "task-folder",
     "task-text-file", "project-files", "error-file-missing", "error-runner-away", "task-changes",
-    "task-diff", "task-diff-binary", "error-changes-missing", "error-changes-away",
+    "task-diff", "task-diff-binary", "error-changes-missing", "error-changes-away", "runners",
+    "version",
   ]
 
   @discardableResult

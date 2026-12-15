@@ -1,0 +1,10 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/version"
+  },
+  "status": 200,
+  "body": {
+    "version": "test"
+  }
+}

@@ -12,6 +12,7 @@ import {
   type QuotaWindow,
   type Runner,
 } from "@stellaris/shared";
+import { ago } from "../lib/format.js";
 
 /** Numbers older than this are read again when the runners view opens. */
 export const QUOTA_STALE_MS = 15 * 60_000;
@@ -125,6 +126,81 @@ export function quotaWords(
     level,
     words: level === "none" ? "no plan limits reported" : "",
     tone: "text-fg-muted",
+  };
+}
+
+/**
+ * What colours a window's bar: `limit` for a window used up, or the one a limit names while it
+ * holds; `high` for one near full (`windowReading`'s `high`); null for the CLI's own colour.
+ */
+export function meterTone(
+  quota: CliQuota,
+  window: QuotaWindow,
+  now: number,
+): "limit" | "high" | null {
+  const binding = quotaWords(quota, now).level === "limited" ? quota.limitedBy : null;
+  const reading = windowReading(window, now);
+  return window.key === binding || (reading.percent ?? 0) >= 100
+    ? "limit"
+    : reading.high
+      ? "high"
+      : null;
+}
+
+/** Codex's credits, or Claude's extra usage in its currency's minor units, when the plan has them. */
+export function quotaBalance(quota: CliQuota): string | null {
+  if (quota.credits !== null) {
+    if (quota.credits.unlimited) {
+      return "unlimited credits";
+    }
+    const amount = Number(quota.credits.balance);
+    return quota.credits.balance === null || Number.isNaN(amount)
+      ? null
+      : `credits ${amount.toLocaleString("en")}`;
+  }
+  const extra = quota.extraUsage;
+  if (extra === null || !extra.enabled || extra.usedCredits === null) {
+    return null;
+  }
+  const money = (minor: number): string =>
+    `${(minor / 100).toFixed(2)}${extra.currency === null ? "" : ` ${extra.currency}`}`;
+  return `extra usage ${money(extra.usedCredits)}${extra.monthlyLimit === null ? "" : ` of ${money(extra.monthlyLimit)}`}`;
+}
+
+/** Why a row says what it says on the right: a read under way or failed, a limit, or its age. */
+export function quotaRowState(
+  row: QuotaRow,
+  now: number,
+  reading: boolean,
+  failure: string | undefined,
+): { words: string; detail: string; tone: string } {
+  if (reading) {
+    return { words: "reading…", detail: "asking the CLI on the runner", tone: "text-fg-muted" };
+  }
+  const quota = row.quota;
+  if (failure !== undefined && quota === undefined) {
+    return {
+      words: failure.includes("upgrade it") ? "runner too old to read" : "read failed",
+      detail: failure,
+      tone: "text-amber-300",
+    };
+  }
+  if (quota === undefined) {
+    return row.connected
+      ? { words: "unknown", detail: "nothing reported yet", tone: "text-fg-muted" }
+      : {
+          words: "unknown",
+          detail: "nothing reported yet, and the runner is away",
+          tone: "text-fg-muted",
+        };
+  }
+  const { words, tone } = quotaWords(quota, now);
+  const age = `as of ${ago(quota.observedAt, now)}`;
+  const from = quota.source === "read" ? "read on request" : "reported by a turn";
+  return {
+    words: words === "" ? age : `${words} · ${age}`,
+    detail: `${from} at ${quota.observedAt}${failure === undefined ? "" : `; the last read failed: ${failure}`}`,
+    tone: quotaStale(quota, now) && words === "" ? "text-fg-muted" : tone,
   };
 }
 

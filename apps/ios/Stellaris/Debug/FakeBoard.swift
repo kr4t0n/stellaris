@@ -13,9 +13,10 @@
   /// web at `images.example.com`, on a runner alone, and gone, and a link to a file on the task's
   /// branch. It answers that branch and the demo project's default branch, a folder of each depth
   /// and a file of each kind, which the token `runner-away` finds away and `empty-branch` empty.
-  /// It takes posts and new threads,
+  /// It takes posts, which it answers six seconds late for the token `slow-posts`, and new threads,
   /// images the user posts, which it answers six seconds late for the token `slow-uploads`, the
-  /// user's advance of a task's stage, the user's approval or rejection of a proposal, and a new
+  /// user's advance of a task's stage, the user's approval or rejection of a proposal, which with
+  /// new threads it answers six seconds late for the token `slow-sheets`, and a new
   /// dashboard for the demo project, which its reads then show to the token that wrote them alone,
   /// so tests signed in with tokens of
   /// their own see only their own writes. Any token signs in, except
@@ -27,6 +28,8 @@
   /// as the board's do. A token starting `replay-` gets its first turn stream's stamps again on every
   /// later connection, as the board replays its buffer. A token `slow-<ms>-…` gets each channel's
   /// and thread's messages that many milliseconds late, as a board across a network answers them.
+  /// Its runners are `RunnerSample`'s, timed from the moment they are asked for, and the token
+  /// `crowded` finds eight more projects living on runner-1, the demo project's runner.
   final class FakeBoard: URLProtocol {
     static let address = URL(string: "https://board.example.com")!
     /// The thread of samples, which general's newest message links to.
@@ -119,9 +122,7 @@
         client?.urlProtocolDidFinishLoading(self)
         return
       }
-      if request.httpMethod == "POST", url.path(percentEncoded: true) == "/api/images",
-        request.value(forHTTPHeaderField: "Authorization") == "Bearer slow-uploads"
-      {
+      if FakeBoard.answersLate(request) {
         let late = Late(request: self, loop: CFRunLoopGetCurrent())
         DispatchQueue.global().asyncAfter(deadline: .now() + 6) {
           CFRunLoopPerformBlock(late.loop, CFRunLoopMode.defaultMode.rawValue) {
@@ -142,6 +143,27 @@
         return
       }
       finish()
+    }
+
+    /// Whether the request is a write answered six seconds late: an image the token `slow-uploads`
+    /// posts, a message `slow-posts` does, or what a sheet sends for `slow-sheets`: an advance, a
+    /// decision, or a new thread.
+    private static func answersLate(_ request: URLRequest) -> Bool {
+      guard request.httpMethod == "POST" else {
+        return false
+      }
+      return switch (
+        request.url?.path(percentEncoded: true),
+        request.value(forHTTPHeaderField: "Authorization")
+      ) {
+      case ("/api/images", "Bearer slow-uploads"), ("/api/verbs/post_message", "Bearer slow-posts"):
+        true
+      case ("/api/verbs/advance_task", "Bearer slow-sheets"),
+        ("/api/verbs/approve", "Bearer slow-sheets"), ("/api/verbs/reject", "Bearer slow-sheets"),
+        ("/api/verbs/open_thread", "Bearer slow-sheets"):
+        true
+      default: false
+      }
     }
 
     /// How many seconds late a conversation's read is answered for a token `slow-<ms>-…`, as a
@@ -278,6 +300,10 @@
       case ("GET", "/api/requests"): return fixture("requests")
       case ("GET", "/api/proposals"): return (200, json(proposals(for: token)))
       case ("GET", "/api/projects/demo/tasks"): return (200, json(tasks(for: token)))
+      case ("GET", "/api/runners"): return (200, json(RunnerSample.runners()))
+      case ("GET", "/api/version"): return fixture("version")
+      case ("GET", _) where path.hasPrefix("/api/projects/") && path.hasSuffix("/tasks"):
+        return (200, json([Any]()))
       case ("GET", "/api/projects/demo/dashboard"):
         guard let written = written.withLock({ $0[token]?.dashboard }) else {
           return fixture("dashboard")
@@ -373,7 +399,7 @@
     /// The projects as captured, the demo project on the default branch `token` configured.
     private static func projects(for token: String) -> [Any] {
       let captured = body("projects") as? [[String: Any]] ?? []
-      return captured.map { project in
+      let projects = captured.map { project in
         guard project["slug"] as? String == "demo" else {
           return project
         }
@@ -381,6 +407,19 @@
         changed["defaultBranch"] = defaultBranch(for: token)
         return changed
       }
+      guard token == "crowded",
+        let demo = projects.first(where: { $0["slug"] as? String == "demo" })
+      else {
+        return projects
+      }
+      let more = ["atlas", "beacon", "comet", "delta", "ember", "fjord", "grove", "harbor"]
+      return projects
+        + more.map { slug in
+          var project = demo
+          project["slug"] = slug
+          project["name"] = slug.prefix(1).uppercased() + slug.dropFirst()
+          return project
+        }
     }
 
     /// The demo project with a new default branch, as the web's Edit sets it and the board logs

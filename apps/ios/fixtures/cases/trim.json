@@ -1,0 +1,47 @@
+[
+  {
+    "name": "every blank trim takes, at both ends",
+    "text": "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeffDocs first.\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff",
+    "result": "Docs first."
+  },
+  {
+    "name": "a byte order mark at the start goes",
+    "text": "\ufeffDocs first.",
+    "result": "Docs first."
+  },
+  {
+    "name": "U+0085 at either end stays, as trim leaves it",
+    "text": "\u0085Docs first.\u0085",
+    "result": "\u0085Docs first.\u0085"
+  },
+  {
+    "name": "the separators trim leaves stay: U+180E and U+200B",
+    "text": "\u180e\u200bDocs first.\u200b\u180e",
+    "result": "\u180e\u200bDocs first.\u200b\u180e"
+  },
+  {
+    "name": "blanks inside stay",
+    "text": " Docs \u00a0\n first. ",
+    "result": "Docs \u00a0\n first."
+  },
+  {
+    "name": "line breaks around a draft go",
+    "text": "\n\nDocs first.\r\n",
+    "result": "Docs first."
+  },
+  {
+    "name": "a character of two code units at either end stays",
+    "text": " \ud83d\ude00 Docs \ud83d\ude00 ",
+    "result": "\ud83d\ude00 Docs \ud83d\ude00"
+  },
+  {
+    "name": "only blanks leave nothing",
+    "text": "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff",
+    "result": ""
+  },
+  {
+    "name": "nothing stays nothing",
+    "text": "",
+    "result": ""
+  }
+]

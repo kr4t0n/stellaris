@@ -641,3 +641,149 @@ public struct BoardEvent: Sendable, Hashable, Codable, Identifiable {
   public let actor: String
   public let payload: [String: JSONValue]
 }
+
+/// The release the server runs, as `/api/version` answers.
+public struct ServerVersion: Sendable, Hashable, Codable {
+  public let version: String
+}
+
+/// When the user paused a runner, or one CLI on it, and who that was.
+public struct RunnerPause: Sendable, Hashable, Codable {
+  public let at: String
+  public let by: String
+}
+
+/// What a runner's account lacked of the git identity citizens' own commits carry.
+public enum GitIdentityPart: String, Sendable, Hashable {
+  case name, email
+}
+
+/// What a CLI a runner offers lacked there when it last registered: its program, or a sign-in.
+public enum CliGap: String, Sendable, Hashable {
+  case missing
+  case signedOut = "signed_out"
+}
+
+/// A runner's board sync since it last connected: how far it has come, and after a failed try, why
+/// and when the next is.
+public struct RunnerSync: Sendable, Hashable, Codable {
+  public enum Phase: String, Sendable, Hashable {
+    case starting, copying, listing, fetching, done
+  }
+
+  public let phase: OrUnknown<Phase>
+  public let files: Int
+  public let totalFiles: Int?
+  public let bytes: Int
+  public let totalBytes: Int?
+  public let attempt: Int
+  public let error: String?
+  public let startedAt: String
+  public let updatedAt: String
+  public let nextTryAt: String?
+  public let finishedAt: String?
+}
+
+/// One rate-limit window of a CLI's plan, as its login on a runner last reported it.
+public struct QuotaWindow: Sendable, Hashable, Codable {
+  /// The CLI's own name for the window, as Claude's `five_hour` or agy's `3p-weekly`.
+  public let key: String
+  /// What a scoped window counts, as a model's name.
+  public let label: String?
+  public let minutes: Int?
+  public let usedPercent: Double?
+  public let resetsAt: String?
+  public let observedAt: String
+}
+
+/// What a CLI says of its plan as a whole.
+public enum QuotaStatus: String, Sendable, Hashable {
+  case allowed, warning, limited, none
+}
+
+/// Whether a report came from a turn's stream or from asking the CLI.
+public enum QuotaSource: String, Sendable, Hashable {
+  case turn, read
+}
+
+/// Codex's credits.
+public struct QuotaCredits: Sendable, Hashable, Codable {
+  public let hasCredits: Bool
+  public let unlimited: Bool
+  public let balance: String?
+}
+
+/// Claude's extra usage for the billing period, in minor units of `currency`.
+public struct QuotaExtraUsage: Sendable, Hashable, Codable {
+  public let enabled: Bool
+  public let monthlyLimit: Double?
+  public let usedCredits: Double?
+  public let currency: String?
+}
+
+/// A pool of a CLI's models that share their windows apart from its other models, as
+/// Antigravity's Gemini models and its third-party ones.
+public struct QuotaPool: Sendable, Hashable, Codable {
+  public let key: String
+  public let label: String?
+  public let limited: Bool
+  public let limitedUntil: String?
+  public let limitedBy: String?
+  public let observedAt: String
+}
+
+/// A CLI's plan quota as its login on one runner last reported it.
+public struct CliQuota: Sendable, Hashable, Codable {
+  public let observedAt: String
+  public let source: OrUnknown<QuotaSource>
+  public let status: OrUnknown<QuotaStatus>
+  public let limitedUntil: String?
+  public let limitedBy: String?
+  public let plan: String?
+  public let windows: [QuotaWindow]
+  public let credits: QuotaCredits?
+  public let extraUsage: QuotaExtraUsage?
+  /// Each pool the CLI reported, for a CLI whose models draw from pools apart.
+  public let pools: [QuotaPool]?
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    observedAt = try container.decode(String.self, forKey: .observedAt)
+    source = try container.decode(OrUnknown<QuotaSource>.self, forKey: .source)
+    status = try container.decode(OrUnknown<QuotaStatus>.self, forKey: .status)
+    limitedUntil = try container.decodeIfPresent(String.self, forKey: .limitedUntil)
+    limitedBy = try container.decodeIfPresent(String.self, forKey: .limitedBy)
+    plan = try container.decodeIfPresent(String.self, forKey: .plan)
+    windows = try container.decodeIfPresent([QuotaWindow].self, forKey: .windows) ?? []
+    credits = try container.decodeIfPresent(QuotaCredits.self, forKey: .credits)
+    extraUsage = try container.decodeIfPresent(QuotaExtraUsage.self, forKey: .extraUsage)
+    pools = try container.decodeIfPresent([QuotaPool].self, forKey: .pools)
+  }
+}
+
+/// A machine that runs citizens' turns, as the board last recorded it. The maps the schema keys by
+/// CLI are keyed by the CLI's name, so a CLI a newer board names still reads.
+public struct Runner: Sendable, Hashable, Codable {
+  public enum Status: String, Sendable, Hashable {
+    case connected, disconnected
+  }
+
+  public let name: String
+  public let os: String
+  public let clis: [OrUnknown<CliKind>]
+  public let capabilities: [String]
+  /// The release the runner reported when it last registered; nil until it has.
+  public let version: String?
+  /// What its account lacked of a git identity; nil while the runner has not said.
+  public let gitIdentityMissing: [OrUnknown<GitIdentityPart>]?
+  /// What the CLIs it offers lacked there; nil while the runner has not said.
+  public let cliGaps: [String: OrUnknown<CliGap>]?
+  public let status: OrUnknown<Status>
+  public let lastSeen: String?
+  public let quotas: [String: CliQuota]?
+  /// The user's pause of the whole runner.
+  public let paused: RunnerPause?
+  /// The user's pauses of single CLIs on it.
+  public let pausedClis: [String: RunnerPause]?
+  public let sync: RunnerSync?
+}

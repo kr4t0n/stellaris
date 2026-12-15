@@ -1,6 +1,7 @@
 export type {
   AgentBackend,
   AgentSpec,
+  CliSetupGap,
   ResidentSession,
   ResidentStart,
   SessionId,
@@ -16,6 +17,7 @@ export type { ClaudeMcpConfig } from "./config-home.js";
 export { parseTurnStatus } from "./status.js";
 export { CLI_ENV, ExecaGit, taskBranch } from "./git.js";
 export { GitIdentityCheck } from "./git-identity.js";
+export { CliSetupCheck, cliSetupWarning } from "./cli-setup.js";
 export type { GitAuthor, GitOps, GuardOutcome } from "./git.js";
 export { RunnerLayout } from "./layout.js";
 export { readTreeStream, TreeCopy } from "./sync.js";

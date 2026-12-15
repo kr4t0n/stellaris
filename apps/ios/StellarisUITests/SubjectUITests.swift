@@ -2,8 +2,8 @@ import XCTest
 
 /// Tasks and proposals: the strip above a task's or a proposal's thread, Advance at a stage that
 /// waits on the user and none at one another citizen holds, Decide turned to Approve or to Reject
-/// with a reason kept through a swipe away, the plan and the charter from the strip, and a
-/// project's dashboard and tasks.
+/// with a reason kept through a swipe away, each sheet's text waiting while its action goes, the
+/// plan and the charter from the strip, and a project's dashboard and tasks.
 final class SubjectUITests: ShellTestCase {
   /// A task at a gate that waits on the user, "Approve the design".
   private let exportView = "00000000000000000000000010"
@@ -15,11 +15,11 @@ final class SubjectUITests: ShellTestCase {
   private let reallocation = "00000000000000000000000008"
 
   /// A stage that waits on the user opens from Needs you with Advance in the bar, whose sheet has
-  /// the chat's ground behind the keyboard; the note sent with it shows in the task's thread, and
-  /// the task moves on to its next stage.
+  /// the chat's ground behind the keyboard; the note waits while the advance goes, then shows in
+  /// the task's thread, and the task moves on to its next stage.
   @MainActor func testAdvancesAStageThatWaitsOnYou() {
     let app = launch()
-    signIn(app)
+    signIn(app, token: "slow-sheets")
     expectGeneral(app)
     tab(app, "Needs you")
     pick(app, "stage-\(exportView)")
@@ -38,6 +38,7 @@ final class SubjectUITests: ShellTestCase {
     // Advance keeps the confirming place's blue, which shows the check sees blue where it is.
     expectTinted(app, app.buttons["advance-confirm"].firstMatch, true)
     pick(app, "advance-confirm")
+    expectWaiting([note], while: app.buttons["advance-confirm"].firstMatch, says: "Advancing…")
     let posted = app.scrollViews["messages"].staticTexts
       .matching(NSPredicate(format: "label == %@", "The design is approved.")).firstMatch
     XCTAssertTrue(posted.waitForExistence(timeout: 20), "the note doesn't show in the thread")
@@ -118,23 +119,27 @@ final class SubjectUITests: ShellTestCase {
   }
 
   /// Decide, pinned in the bar, opens on Approve, which needs no reason, sent with a button drawn
-  /// plain as Cancel is.
+  /// plain as Cancel is; the way and the reason wait while the approval goes.
   @MainActor func testApprovesAProposal() {
     let app = launch()
-    signIn(app)
+    signIn(app, token: "slow-sheets")
     expectGeneral(app)
     tab(app, "Needs you")
     pick(app, "proposal-\(channelProposal)")
     let strip = app.buttons["proposal-strip"].firstMatch
     XCTAssertTrue(strip.waitForExistence(timeout: 20), "the proposal's thread shows no strip")
     pick(app, "decide")
-    XCTAssertTrue(
-      app.textFields["decision-reason"].waitForExistence(timeout: 20), "Decide opens no sheet")
+    let reason = app.textFields["decision-reason"].firstMatch
+    XCTAssertTrue(reason.waitForExistence(timeout: 20), "Decide opens no sheet")
     let confirm = app.buttons["decision-confirm"].firstMatch
     XCTAssertEqual(confirm.label, "Approve", "Decide doesn't open on Approve")
     expectInTheSideColumn(app, confirm)
     expectTinted(app, confirm, false)
+    reason.tap()
+    reason.typeText("Worth a try.")
     pick(app, "decision-confirm")
+    expectWaiting(
+      [reason, app.segmentedControls.firstMatch], while: confirm, says: "Deciding…")
     let decided = expectation(
       for: NSPredicate(format: "label CONTAINS %@", "Approved by"), evaluatedWith: strip)
     wait(for: [decided], timeout: 20)

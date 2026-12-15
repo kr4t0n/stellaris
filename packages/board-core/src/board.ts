@@ -88,6 +88,7 @@ import {
   type BoardEvent,
   type ChannelRef,
   type CompletionEffect,
+  type CliGaps,
   type CliKind,
   type CliQuota,
   type Cron,
@@ -325,6 +326,11 @@ export interface RunnerPatch {
    * said nothing, as an older runner's does, which drops what an earlier one reported.
    */
   readonly gitIdentityMissing?: readonly GitIdentityPart[] | null | undefined;
+  /**
+   * What the CLIs it offers lack there, as its hello reported; null when the hello said nothing, as
+   * an older runner's does, which drops what an earlier one reported.
+   */
+  readonly cliGaps?: CliGaps | null | undefined;
   /** The sync of the runner's board copy its hello started; null drops it, as an older runner's does. */
   readonly sync?: RunnerSync | null | undefined;
 }
@@ -1804,9 +1810,15 @@ export class Board {
         throw new BoardError("NOT_FOUND", `runner ${name} not found`);
       }
       const doc = await readMarkdown(file, RunnerSchema);
-      const { gitIdentityMissing: reported, sync: syncing, ...rest } = doc.data;
+      const {
+        gitIdentityMissing: reported,
+        cliGaps: gapsReported,
+        sync: syncing,
+        ...rest
+      } = doc.data;
       const gitIdentityMissing =
         patch.gitIdentityMissing === undefined ? reported : (patch.gitIdentityMissing ?? undefined);
+      const cliGaps = patch.cliGaps === undefined ? gapsReported : (patch.cliGaps ?? undefined);
       const sync = patch.sync === undefined ? syncing : (patch.sync ?? undefined);
       const next: Runner = RunnerSchema.parse({
         ...rest,
@@ -1814,6 +1826,7 @@ export class Board {
         ...(gitIdentityMissing === undefined
           ? {}
           : { gitIdentityMissing: [...gitIdentityMissing] }),
+        ...(cliGaps === undefined ? {} : { cliGaps: { ...cliGaps } }),
         ...(patch.status === undefined ? {} : { status: patch.status }),
         ...(patch.os === undefined ? {} : { os: patch.os }),
         ...(patch.clis === undefined ? {} : { clis: [...patch.clis] }),

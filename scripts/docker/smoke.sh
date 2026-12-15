@@ -66,6 +66,34 @@ fi
 [ -n "$(docker run --rm "$runner_image" git config --system --get filter.lfs.process)" ] ||
   { echo "the runner image's system gitconfig registers no filter.lfs.process"; exit 1; }
 echo "the runner image's git-lfs $git_lfs_version is $git_lfs_min or later, with the system LFS filters"
+# Turns run helm on the charts, repositories, and registries they name, so the image needs Helm
+# 3.22.2 or later, which fixes GHSA-qjw6-785x-f32h, GHSA-pc4m-vgvp-h97q, GHSA-93vf-7wpc-3qjq,
+# GHSA-57p9-mwjh-ccg7, GHSA-h9jf-x595-f46h and GHSA-2hw7-vh8c-mm54. Its `helm version` is printed
+# before it is checked.
+helm_min=3.22.2
+helm=$(docker run --rm "$runner_image" helm version) || helm=""
+echo "the runner image's helm version: ${helm:-<none>}"
+helm_version=$(printf '%s\n' "$helm" | sed -n 's#^version\.BuildInfo{Version:"v\([0-9][0-9.]*\)".*#\1#p')
+if [ -z "$helm_version" ] ||
+  [ "$(printf '%s\n' "$helm_min" "$helm_version" | sort -V | head -n 1)" != "$helm_min" ]; then
+  echo "the runner image's helm is not $helm_min or later: ${helm:-no helm}"
+  exit 1
+fi
+echo "the runner image's helm $helm_version is $helm_min or later"
+# Antigravity turns run the shell commands a model chooses, with every permission, so the image
+# needs agy 1.5.27 or later, which stops shell commands from reaching the account sign-in, plan
+# selection, and user-data deletion of agy's local server, which its changelog calls a local
+# security improvement, with no CVE named. Its `agy --version` is printed before it is checked.
+agy_min=1.5.27
+agy=$(docker run --rm "$runner_image" agy --version) || agy=""
+echo "the runner image's agy version: ${agy:-<none>}"
+agy_version=$(printf '%s\n' "$agy" | sed -n 's#^\([0-9][0-9]*\.[0-9][0-9.]*\)$#\1#p')
+if [ -z "$agy_version" ] ||
+  [ "$(printf '%s\n' "$agy_min" "$agy_version" | sort -V | head -n 1)" != "$agy_min" ]; then
+  echo "the runner image's agy is not $agy_min or later: ${agy:-no agy}"
+  exit 1
+fi
+echo "the runner image's agy $agy_version is $agy_min or later"
 # The runner's Claude turns run the Agent SDK's own Claude Code, not the claude on the PATH: the
 # binary in the SDK's per-platform package, found here as the SDK finds it. Brotli 1.2.1, the fix
 # for CVE-2026-111497, added this error code, so a binary without it embeds an older decoder.
@@ -77,6 +105,10 @@ sdk_claude=$(docker run --rm "$runner_image" node -e '
 docker run --rm "$runner_image" grep -aq _ERROR_FORMAT_BLOCK_SWITCH "$sdk_claude" ||
   { echo "the Agent SDK's Claude Code at $sdk_claude has a Brotli older than 1.2.1"; exit 1; }
 echo "the Agent SDK's Claude Code at $sdk_claude has Brotli 1.2.1 or later"
+# The version that binary reports, so the run's log says which Claude Code the turns run.
+sdk_claude_version=$(docker run --rm "$runner_image" "$sdk_claude" --version) ||
+  { echo "the Agent SDK's Claude Code at $sdk_claude did not print its version"; exit 1; }
+echo "the Agent SDK's Claude Code version: $sdk_claude_version"
 
 docker network create "$run" > /dev/null
 docker volume create "$run-data" > /dev/null

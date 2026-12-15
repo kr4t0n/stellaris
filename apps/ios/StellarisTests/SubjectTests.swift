@@ -153,6 +153,76 @@ import Testing
     }
   }
 
+  /// An advance's note goes without the blanks JavaScript's `trim` takes, as the web's box sends
+  /// it, and one of blanks alone goes as none. Trimmed with Foundation's set, which takes U+0085
+  /// and leaves U+FEFF, a U+FEFF before the note went with it, and one alone went as a note.
+  @Test(arguments: [
+    ("\u{FEFF}The design is approved.", "The design is approved."),
+    ("\u{0085}The design is approved.", "\u{0085}The design is approved."),
+    ("The design is approved.\u{0085}", "The design is approved.\u{0085}"),
+    ("\u{FEFF}", nil),
+  ])
+  func advancesWithTheBlanksTheWebsBoxReads(_ typed: String, _ sent: String?) async throws {
+    let model = try await signedIn()
+    let before = try await model.send(BoardAPI.thread(exportView)).messages
+    model.advanceNotes[exportView] = typed
+    // By UTF-16 code units, as the web compares text. What the model sends, and what the board
+    // keeps: Linux's JSONSerialization, which the fake board reads a request with, drops a U+FEFF
+    // that starts a string.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(model.sentNote(exportView)) == units(sent ?? ""))
+    try await model.advance(exportView)
+    #expect(model.store.task(exportView)?.stage == "s3")
+    // As the board has the thread: the app's own read of it again may still be on its way.
+    let after = try await model.send(BoardAPI.thread(exportView)).messages
+    #expect(after.prefix(before.count).map(\.id) == before.map(\.id))
+    let notes = after.dropFirst(before.count).map { units($0.body) }
+    #expect(notes == (sent.map { [units($0)] } ?? []), "the notes the thread gained")
+  }
+
+  /// A rejection's reason goes without the blanks JavaScript's `trim` takes, as the web's box sends
+  /// it. Trimmed with Foundation's set, a U+FEFF before the reason went with it, and a reason of
+  /// U+0085 alone, which the web sends, was asked for.
+  @Test(arguments: [
+    ("\u{FEFF}One reviewer keeps up for now.", "One reviewer keeps up for now."),
+    ("\u{0085}One reviewer keeps up for now.", "\u{0085}One reviewer keeps up for now."),
+    ("One reviewer keeps up for now.\u{0085}", "One reviewer keeps up for now.\u{0085}"),
+    ("\u{0085}", "\u{0085}"),
+  ])
+  func rejectsWithTheBlanksTheWebsBoxReads(_ typed: String, _ sent: String) async throws {
+    let model = try await signedIn()
+    let verdict = Verdict(proposal: reallocation, choice: .reject)
+    model.deciding = verdict
+    model.reasons[verdict] = typed
+    #expect(!model.lacksReason(verdict), "Reject waits on \(typed.debugDescription)")
+    // By UTF-16 code units, as the web compares text: what the model sends, and what the board
+    // keeps.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(model.sentReason(verdict)) == units(sent))
+    try await model.decide(verdict)
+    #expect(
+      try await eventually { model.store.proposal(reallocation)?.status == .known(.rejected) })
+    #expect(units(model.store.proposal(reallocation)?.reason) == units(sent))
+  }
+
+  /// A rejection waits for a reason while its reason is blanks alone, as the web's Reject does:
+  /// Foundation's set leaves U+FEFF, so a reason of it alone went.
+  @Test func asksForAReasonOfBlanksAlone() async throws {
+    let model = try await signedIn()
+    let verdict = Verdict(proposal: reallocation, choice: .reject)
+    model.deciding = verdict
+    for blank in ["", " \n", "\u{FEFF}", "\u{00A0}\u{3000}"] {
+      model.reasons[verdict] = blank
+      #expect(model.lacksReason(verdict), "Reject goes with \(blank.debugDescription)")
+      await #expect(throws: SubjectRefusal.noReason) { try await model.decide(verdict) }
+    }
+    #expect(model.store.proposal(reallocation)?.status == .known(.proposed))
+    let read = try await model.send(BoardAPI.proposals())
+    #expect(read.first { $0.id == reallocation }?.status == .known(.proposed))
+    // Approving needs none.
+    #expect(!model.lacksReason(Verdict(proposal: reallocation, choice: .approve)))
+  }
+
   @Test func keepsWhatTheSheetsSayUntilItIsSentOrCancelled() async throws {
     let model = try await signedIn()
     model.advancing = exportView

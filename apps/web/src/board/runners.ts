@@ -4,6 +4,7 @@ import {
   runnerPause,
   runnerSyncing,
   syncedFiles,
+  type CliGaps,
   type CliKind,
   type GitIdentityPart,
   type Runner,
@@ -44,6 +45,44 @@ export function identityGap(runner: {
     label: missing.length === 1 ? `no git ${keys.join("")}` : "no git identity",
     detail: `Its account has no git ${keys.join(" or ")}, so ${effect}.`,
   };
+}
+
+/** Each CLI's program, as a runner's PATH names it and its sign-in is spoken of. */
+const PROGRAMS: Readonly<Record<CliKind, string>> = {
+  claude: "claude",
+  codex: "codex",
+  antigravity: "agy",
+};
+
+/**
+ * What each CLI a runner offers lacked there when it last registered, one mark per CLI in the order
+ * the runner lists them, as the git identity's mark words it. A runner that has not said, one from
+ * before runners checked, is not marked.
+ */
+export function cliGapMarks(runner: {
+  clis: readonly CliKind[];
+  cliGaps?: CliGaps | undefined;
+}): { cli: CliKind; label: string; detail: string }[] {
+  return runner.clis.flatMap((cli) => {
+    const gap = runner.cliGaps?.[cli];
+    if (gap === undefined) {
+      return [];
+    }
+    const program = PROGRAMS[cli];
+    return [
+      gap === "missing"
+        ? {
+            cli,
+            label: `no ${program}`,
+            detail: `It offers ${cli} but has no ${program} on its PATH, so every ${cli} turn on it fails.`,
+          }
+        : {
+            cli,
+            label: `${program} signed out`,
+            detail: `It offers ${cli} but its ${program} has no sign-in, so every ${cli} turn on it fails.`,
+          },
+    ];
+  });
 }
 
 /** A code as the user may type it: case and separators do not matter, as on the board. */

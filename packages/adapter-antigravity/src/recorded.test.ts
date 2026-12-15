@@ -171,7 +171,7 @@ describe("recorded agy acp turns", () => {
     expect(result.transient).toBeUndefined();
   });
 
-  it("puts the session's relay to the board in its MCP servers and the instructions in the append", async () => {
+  it("puts the session's relay to the board in its MCP servers, named eager, and the instructions in the append", async () => {
     const { spawn, sent } = await replay("acp-start-recorded.jsonl");
     await new AntigravityBackend({ spawn }).runTurn(request({}));
     const opened = sent.find((message) => message["method"] === "session/new");
@@ -193,6 +193,7 @@ describe("recorded agy acp turns", () => {
               /^You are a probe for an adapter test\.\n\n## The status object/,
             ),
           },
+          eagerMcpServers: ["board"],
         },
       },
     });
@@ -209,6 +210,20 @@ describe("recorded agy acp turns", () => {
     ]);
   });
 
+  it("replays a board tool's call agy 1.5.29 made with the board named eager, with its output", async () => {
+    // Recorded on 2026-12-12 as the board scenario above. Without the board named eager, 1.5.29
+    // offers the model `call_mcp_tool` in place of the board's tools.
+    const { spawn, sent } = await replay("acp-board-eager-recorded.jsonl");
+    const result = await new AntigravityBackend({ spawn }).runTurn(request({}));
+    expect(result.exitReason).toBe("completed");
+    expect(methodsOf(sent)).toEqual(["initialize", "session/new", "session/prompt"]);
+    // Unlike 1.5.15, 1.5.29 reports an MCP tool's output.
+    expect(stepsOf(result.events)).toEqual([
+      ["call", "mcp__board__echo_a", { msg: "hi" }],
+      ["result", "mcp__board__echo_a", true, "echoed:hi by echo_a"],
+    ]);
+  });
+
   it("replays a resumed session's turn", async () => {
     const { spawn, sent } = await replay("acp-resume-recorded.jsonl");
     const result = await new AntigravityBackend({ spawn }).runTurn(
@@ -218,7 +233,9 @@ describe("recorded agy acp turns", () => {
     const resumed = sent.find((message) => message["method"] === "session/resume");
     expect(resumed?.["params"]).toMatchObject({
       sessionId: "6b98cecf-cf82-4a72-a2bc-28d4b3331028",
-      _meta: { antigravity: { systemPrompt: { append: expect.any(String) } } },
+      _meta: {
+        antigravity: { systemPrompt: { append: expect.any(String) }, eagerMcpServers: ["board"] },
+      },
     });
     expect(result.exitReason).toBe("completed");
     expect(result.session).toBe("6b98cecf-cf82-4a72-a2bc-28d4b3331028");
@@ -424,7 +441,7 @@ describe("recorded agy acp turns", () => {
   });
 
   it("refuses a resume agy has no session for as lost, by the session list", async () => {
-    // agy 1.5.14 and 1.5.15 both answer -32603, "Failed to read session …", for an unknown id.
+    // agy 1.5.14, 1.5.15, and 1.5.29 all answer -32603, "Failed to read session …", for an unknown id.
     const lines = [
       ...(await fixtureLines("acp-start-recorded.jsonl")).slice(0, 1),
       '{"jsonrpc":"2.0","error":{"code":-32603,"message":"Failed to read session 0f8fad5b-d9cb-469f-a165-70867728950e; retry, or load it with session/load"},"id":2}',

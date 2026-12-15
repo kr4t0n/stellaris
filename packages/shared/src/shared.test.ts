@@ -384,6 +384,33 @@ describe("runner hello", () => {
       RunnerHelloSchema.safeParse({ ...older, gitIdentityMissing: ["signingkey"] }).success,
     ).toBe(false);
   });
+
+  it("carries what the offered CLIs lack, a known gap of a known CLI each, unknown when an older runner does not say", () => {
+    expect(RunnerHelloSchema.parse(older)).not.toHaveProperty("cliGaps");
+    expect(RunnerHelloSchema.parse({ ...older, cliGaps: {} }).cliGaps).toEqual({});
+    expect(
+      RunnerHelloSchema.parse({
+        ...older,
+        cliGaps: { antigravity: "signed_out", codex: "missing" },
+      }).cliGaps,
+    ).toEqual({ antigravity: "signed_out", codex: "missing" });
+    expect(
+      RunnerHelloSchema.safeParse({ ...older, cliGaps: { antigravity: "expired" } }).success,
+    ).toBe(false);
+    expect(RunnerHelloSchema.safeParse({ ...older, cliGaps: { gemini: "missing" } }).success).toBe(
+      false,
+    );
+    expect(
+      RunnerSchema.parse({
+        name: "pod",
+        os: "linux",
+        clis: ["antigravity"],
+        capabilities: [],
+        status: "connected",
+        cliGaps: { antigravity: "missing" },
+      }).cliGaps,
+    ).toEqual({ antigravity: "missing" });
+  });
 });
 
 describe("tool output", () => {

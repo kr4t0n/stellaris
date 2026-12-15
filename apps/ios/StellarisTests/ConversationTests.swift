@@ -70,6 +70,72 @@ import Testing
     #expect(general.messages.count == before + 1)
   }
 
+  /// Once the board answers a post from the draft, what went leaves the draft and what was typed
+  /// while it went stays, from its first character that isn't blank, the caret among the same
+  /// characters, as on the web; nothing typed leaves the draft empty, and a draft whose sent text
+  /// was changed on its way stays as it was left. The post's key is spent either way.
+  @Test(.timeLimit(.minutes(1))) func keepsWhatWasTypedWhileAPostWent() async throws {
+    let gate = HeldBoard.Gate(paths: ["/api/verbs/post_message"])
+    let (model, _) = fakeApp(holding: gate)
+    await model.start()
+    try await model.signIn(board: FakeBoard.address, token: gate.token)
+    try await waitUntilLoaded(model)
+    let general = model.feed(for: .general)
+    await general.load(using: model)
+    let rounds: [(sent: String, typed: String, caret: Int, left: DraftEdit?, draft: String)] = [
+      (
+        "First thought.", "First thought. And @e", 21, DraftEdit(text: "And @e", caret: 6),
+        "And @e"
+      ),
+      ("Second thought.", "Second thought.", 15, DraftEdit(text: "", caret: 0), ""),
+      ("Ship teh fix", "Ship the fix", 12, nil, "Ship the fix"),
+    ]
+    for (index, round) in rounds.enumerated() {
+      model.memory?.setDraft(round.sent, for: .general)
+      let key = try #require(model.memory?.postKey(for: round.sent, in: .general))
+      let post = Task { try await model.postDraft(round.sent, in: .general) { round.caret } }
+      await gate.arrivals(index + 1)
+      // Typed while the post was on its way.
+      model.memory?.setDraft(round.typed, for: .general)
+      gate.answer()
+      let left = try await post.value
+      #expect(left == round.left, "\(round.sent)")
+      #expect(model.memory?.draft(.general) == round.draft, "\(round.sent)")
+      #expect(general.messages.last?.body == round.sent)
+      #expect(model.memory?.postKey(for: round.sent, in: .general) != key, "the key isn't spent")
+    }
+    // An image added while the post went stays, as the line its upload holds.
+    model.memory?.setDraft("See this:", for: .general)
+    let post = Task { try await model.postDraft("See this:", in: .general) }
+    await gate.arrivals(rounds.count + 1)
+    let held = model.holdImages(1, in: .general, start: 9, end: 9)
+    gate.answer()
+    _ = try await post.value
+    #expect(model.memory?.draft(.general) == held.placeholders.first)
+  }
+
+  /// Send trims a draft of the blanks `afterSent` reads, JavaScript's `trim`'s, as the web's box
+  /// sends it, so the answer takes what went out of the draft. Trimmed with Foundation's, which
+  /// takes U+0085 and leaves U+FEFF, a draft that began with either kept the post, and one that
+  /// ended with U+0085 kept that.
+  @Test(arguments: [
+    ("\u{FEFF}Docs first.", "Docs first."),
+    ("\u{0085}Docs first.", "\u{0085}Docs first."),
+    ("Docs first.\u{0085}", "Docs first.\u{0085}"),
+  ])
+  func trimsADraftWithTheBlanksItsRuleReads(_ draft: String, _ sent: String) async throws {
+    let model = try await signedIn()
+    let general = model.feed(for: .general)
+    await general.load(using: model)
+    model.memory?.setDraft(draft, for: .general)
+    let left = try await model.postDraft(draft, in: .general)
+    // By UTF-16 code units, as the web compares text.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(model.memory?.draft(.general)) == [], "the draft kept \(draft.debugDescription)")
+    #expect(left == DraftEdit(text: "", caret: 0))
+    #expect(units(general.messages.last?.body) == units(sent))
+  }
+
   /// A read under way when the user posts was asked before the board may have had the post: its
   /// answer leaves the post in place, after what it brings, and a read begun later settles it.
   @Test(.timeLimit(.minutes(1))) func keepsAPostThroughAReadBegunBeforeIt() async throws {
@@ -124,6 +190,46 @@ import Testing
     let stream = channelStream(
       "general", messages: model.feed(for: .general).messages, threads: model.store.threads)
     #expect(stream.last?.id == id)
+  }
+
+  /// A new thread's title and first message go without the blanks JavaScript's `trim` takes, as the
+  /// web's form sends them, and Open waits for a title only while nothing else is left of it.
+  /// Trimmed with Foundation's set, which takes U+0085 and leaves U+FEFF, a U+FEFF before either
+  /// went with it, and a title of U+0085 alone, which the web opens, kept Open waiting.
+  @Test(arguments: [
+    ("\u{FEFF}Release checklist", "Release checklist"),
+    ("\u{0085}Release checklist", "\u{0085}Release checklist"),
+    ("Release checklist\u{0085}", "Release checklist\u{0085}"),
+    ("\u{0085}", "\u{0085}"),
+  ])
+  func opensANewThreadWithTheBlanksTheWebsFormReads(_ typed: String, _ sent: String)
+    async throws
+  {
+    let model = try await signedIn()
+    let draft = NewThreadDraft(title: typed, body: typed)
+    // By UTF-16 code units, as the web compares text: what the model sends, which Open reads, and
+    // what the board keeps.
+    let units = { (text: String?) in text.map { Array($0.utf16) } }
+    #expect(units(draft.sentTitle) == units(sent), "Open reads \(draft.sentTitle.debugDescription)")
+    #expect(units(draft.sentFirst) == units(sent))
+    model.newThreads["general"] = draft
+    try await model.openThread(in: "general")
+    guard case .thread(let id) = model.history.current else {
+      Issue.record("Chat shows \(model.history.current), not the thread")
+      return
+    }
+    let opened = model.store.threads.first { $0.id == id }
+    #expect(units(opened?.thread.title) == units(sent))
+    let feed = model.feed(for: .thread(id))
+    await feed.load(using: model)
+    #expect(feed.messages.map { units($0.body) } == [units(sent)])
+  }
+
+  /// Open waits on a title of blanks alone, JavaScript's and Foundation's both, as the web's does.
+  @Test func waitsForATitleOfBlanksAlone() {
+    for blank in ["", " \n", "\u{FEFF}", "\u{00A0}\u{3000}"] {
+      #expect(NewThreadDraft(title: blank).sentTitle.isEmpty, "\(blank.debugDescription)")
+    }
   }
 
   /// A new thread whose open's, or first message's, answer was lost goes again with the same keys,
@@ -191,6 +297,28 @@ import Testing
     #expect(model.newThreadKeys["general"] != nil)
     await model.signOut()
     #expect(model.newThreadKeys.isEmpty)
+  }
+
+  /// A new thread on its way is the model's, so a sheet built again while it goes still waits for
+  /// it, and Open pressed again meanwhile sends nothing.
+  @Test(.timeLimit(.minutes(1))) func keepsANewThreadOpeningUntilItsAnswer() async throws {
+    let gate = HeldBoard.Gate(paths: ["/api/verbs/open_thread"])
+    let (model, _) = fakeApp(holding: gate)
+    await model.start()
+    try await model.signIn(board: FakeBoard.address, token: gate.token)
+    try await waitUntilLoaded(model)
+    model.startingThread = "general"
+    model.newThreads["general"] = NewThreadDraft(title: "Rollout order", body: "")
+    let first = Task { try await model.openThread(in: "general") }
+    await gate.arrivals(1)
+    #expect(model.openingThreads == ["general"])
+    try await model.openThread(in: "general")
+    gate.answerAsArrived()
+    try await first.value
+    #expect(model.openingThreads.isEmpty)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(gate.arrived == 1, "a second open went")
+    #expect(model.store.threads.filter { $0.thread.title == "Rollout order" }.count == 1)
   }
 
   @Test func keepsANewThreadsTextUntilItOpensOrIsCancelled() async throws {

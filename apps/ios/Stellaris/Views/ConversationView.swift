@@ -498,8 +498,9 @@ struct DraftField: View {
     return text.utf16.distance(from: text.startIndex, to: range.lowerBound)
   }
 
-  /// Moves the caret to where an image's markdown left it, among the same words: the field would
-  /// otherwise keep its offset, which the markdown, longer than its line, moved into other words.
+  /// Moves the caret to where an image's markdown or a post's answer left it, among the same words:
+  /// the field would otherwise keep its offset, which the markdown, longer than its line, or the
+  /// post, gone from the front, moved into other words.
   private func follow(_ settled: DraftEdit?) {
     guard let settled, selection != nil else {
       return
@@ -540,31 +541,25 @@ struct DraftField: View {
     return mentionAt(text, caret: caret).map { ($0, caret) }
   }
 
+  /// Whether Send posts `text`: nothing on its way, and something left once it is trimmed as
+  /// `AppModel.postDraft` trims it.
   private func sendable(_ text: String) -> Bool {
-    !sending && model.uploading[conversation.key] == nil
-      && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    !sending && model.uploading[conversation.key] == nil && !trimmedAsJavaScript(text).isEmpty
   }
 
-  /// Posts the draft, then empties it unless it was changed while the post went. A draft sent
-  /// again after a failure goes with the key it went with, so a post the board stored but whose
-  /// answer was lost is stored once.
+  /// Posts the draft; once the board answers, what went leaves it and only what was typed after it
+  /// stays, the caret among the same characters (`AppModel.postDraft`). A draft sent again after a
+  /// failure goes with the key it went with, so a post the board stored but whose answer was lost
+  /// is stored once.
   private func send(_ text: String) {
-    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard sendable(body) else {
+    guard sendable(text) else {
       return
     }
     sending = true
     failure = nil
-    let key = model.memory?.postKey(for: body, in: conversation) ?? UUID().uuidString
     Task {
       do {
-        _ = try await model.post(body, to: conversation, key: key)
-        model.memory?.posted(in: conversation)
-        let now = model.memory?.draft(conversation) ?? ""
-        if now.trimmingCharacters(in: .whitespacesAndNewlines) == body {
-          model.memory?.setDraft("", for: conversation)
-          selection = nil
-        }
+        follow(try await model.postDraft(text, in: conversation) { caret() })
       } catch let refusal as BoardError where refusal.status != 0 {
         failure = refusal.message
       } catch {

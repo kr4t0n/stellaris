@@ -1,4 +1,5 @@
-import { appendFile, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, appendFile, mkdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -7,6 +8,7 @@ import {
   ResumeError,
   ZERO_USAGE,
   type AgentSpec,
+  type CliSetupGap,
   type ResidentSession,
   type ResidentStart,
   type SessionId,
@@ -130,16 +132,24 @@ function acpArgs(options: AcpSessionOptions): string[] {
   ];
 }
 
-async function initialize(client: AcpClient, options: AcpSessionOptions): Promise<Dict> {
-  const answer = await client.request("initialize", {
-    protocolVersion: PROTOCOL_VERSION,
-    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    clientInfo: {
-      name: "stellaris",
-      title: "Stellaris runner",
-      version: options.clientVersion ?? "0.0.0",
+async function initialize(
+  client: AcpClient,
+  options: AcpSessionOptions,
+  timeoutMs?: number,
+): Promise<Dict> {
+  const answer = await client.request(
+    "initialize",
+    {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+      clientInfo: {
+        name: "stellaris",
+        title: "Stellaris runner",
+        version: options.clientVersion ?? "0.0.0",
+      },
     },
-  });
+    timeoutMs,
+  );
   const result = isDict(answer) ? answer : {};
   if (result["protocolVersion"] !== PROTOCOL_VERSION) {
     throw new Error(`agy acp speaks ACP version ${String(result["protocolVersion"])}, not 1`);
@@ -242,10 +252,11 @@ export function modelsOf(response: unknown): ModelOption[] {
 }
 
 /**
- * The models agy offers, from a session opened only to ask in a folder of the temp directory and
- * closed at once: it takes no prompt, so it makes no model call, and `session/list` never lists it.
+ * What `session/new` answers for a session opened only to ask, in a folder of the temp directory,
+ * and closed at once: it takes no prompt, so it makes no model call, and `session/list` never
+ * lists it. Each request waits `timeoutMs`, or the client's default.
  */
-export async function listAcpModels(options: AcpSessionOptions): Promise<ModelOption[]> {
+async function askNewSession(options: AcpSessionOptions, timeoutMs?: number): Promise<unknown> {
   const spawn = options.spawn ?? defaultSpawnAgy(options.agyPath ?? "agy");
   const child = spawn(acpArgs(options), { cwd: os.tmpdir(), env: agyEnv(options) });
   const client = new AcpClient(child, {
@@ -255,15 +266,103 @@ export async function listAcpModels(options: AcpSessionOptions): Promise<ModelOp
     exit: () => undefined,
   });
   try {
-    await initialize(client, options);
-    const opened = await client.request("session/new", { cwd: os.tmpdir(), mcpServers: [] });
+    await initialize(client, options, timeoutMs);
+    const opened = await client.request(
+      "session/new",
+      { cwd: os.tmpdir(), mcpServers: [] },
+      timeoutMs,
+    );
     const session = isDict(opened) ? str(opened["sessionId"]) : undefined;
     if (session !== undefined) {
-      await client.request("session/close", { sessionId: session }).catch(() => undefined);
+      await client
+        .request("session/close", { sessionId: session }, timeoutMs)
+        .catch(() => undefined);
     }
-    return modelsOf(opened);
+    return opened;
   } finally {
     client.close();
+  }
+}
+
+/** The models agy offers, from a session opened only to ask. */
+export async function listAcpModels(options: AcpSessionOptions): Promise<ModelOption[]> {
+  return modelsOf(await askNewSession(options));
+}
+
+/**
+ * Whether agy refused a request for want of a sign-in: 1.5.15 answers `session/new`,
+ * `session/resume`, and `session/list` so when it has no sign-in to use, a token file of junk
+ * counting as none, within a second and with its network closed.
+ */
+export function signInRefused(error: unknown): boolean {
+  return (
+    error instanceof AcpError &&
+    error.code === -32000 &&
+    error.message === "Authentication required"
+  );
+}
+
+/** How long each request of the setup check may go unanswered; a signed-out agy answered in 1 s. */
+const SETUP_REQUEST_MS = 15_000;
+
+/**
+ * Where a spawn finds `program`, as Node looks it up for a child given `env`: a path as it is, a
+ * bare name in each folder of `env`'s `PATH`, or of `/usr/bin:/bin` with none; undefined where no
+ * executable file is.
+ */
+export async function whichProgram(
+  program: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<string | undefined> {
+  const candidates = program.includes("/")
+    ? [program]
+    : (env["PATH"] ?? "/usr/bin:/bin")
+        .split(path.delimiter)
+        .filter((folder) => folder.length > 0)
+        .map((folder) => path.join(folder, program));
+  for (const candidate of candidates) {
+    try {
+      await access(candidate, constants.X_OK);
+      if ((await stat(candidate)).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // Not there, or not executable: the spawn would pass it by too.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * What agy lacks here to run a turn: the program, found as the spawn would find it, or a sign-in,
+ * read from a session opened only to ask, as the model list opens one, which makes no model call
+ * and spends no quota. It tells only whether agy has a sign-in to use, not whether Google still
+ * takes it: a revoked one passes, and its turns fail in agy's words. Anything else agy answers, or
+ * no answer within the limit, is a check that could not tell.
+ */
+export async function checkAcpSetup(options: AcpSessionOptions): Promise<CliSetupGap | null> {
+  const program = options.agyPath ?? "agy";
+  if ((await whichProgram(program, agyEnv(options))) === undefined) {
+    return {
+      gap: "missing",
+      detail: program.includes("/")
+        ? `${program} is no executable file`
+        : `${program} is not on its PATH`,
+      fix: "install agy there, or leave antigravity out of STELLARIS_CLIS",
+    };
+  }
+  try {
+    await askNewSession(options, SETUP_REQUEST_MS);
+    return null;
+  } catch (error) {
+    if (signInRefused(error)) {
+      return {
+        gap: "signed_out",
+        detail: `${program} has no sign-in`,
+        fix: `sign it in as the account the runner runs as, with ${program} acp --login --disable-telemetry`,
+      };
+    }
+    throw error;
   }
 }
 
@@ -595,9 +694,12 @@ export class AntigravityAcpSession implements ResidentSession {
         },
       ],
       // agy keeps no append with the session, so every open and resume sends the current one.
+      // Since 1.5.26 agy hides a client's MCP tools behind its own `call_mcp_tool` unless the
+      // server is named eager, and a board verb called that way shows as `Bash`, not as the verb.
       _meta: {
         antigravity: {
           systemPrompt: { append: systemAppend(this.start.instructions, this.start.statusSchema) },
+          eagerMcpServers: [BOARD_SERVER],
         },
       },
     };
@@ -624,6 +726,11 @@ export class AntigravityAcpSession implements ResidentSession {
           ...this.sessionParams(),
         });
       } catch (error) {
+        // A resume agy refused for want of a sign-in says nothing of the session, which a sign-in
+        // brings back: the turn fails in agy's words and the session stays.
+        if (signInRefused(error)) {
+          throw error;
+        }
         const said = error instanceof Error ? error.message : String(error);
         throw new ResumeError(await this.resumeFailureOf(error), said);
       }
@@ -648,9 +755,9 @@ export class AntigravityAcpSession implements ResidentSession {
   }
 
   /**
-   * Why agy could not resume the session. 1.5.14 and 1.5.15 answer every failure with -32603,
-   * "Failed to read session <id>; retry, or load it with session/load", for an id they have no
-   * conversation for too, so a session `session/list` doesn't list is lost, and one it lists, or
+   * Why agy could not resume the session. 1.5.14, 1.5.15, and 1.5.29 answer every failure with
+   * -32603, "Failed to read session <id>; retry, or load it with session/load", for an id they have
+   * no conversation for too, so a session `session/list` doesn't list is lost, and one it lists, or
    * a list that fails, is tried again. A resume that never answers, or a process that ends during
    * it, is tried again.
    */

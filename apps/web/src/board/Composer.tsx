@@ -15,6 +15,7 @@ import { newIdempotencyKey, withMessage } from "../lib/messages.js";
 import { useMembers, useSession, useUploadedImage } from "../lib/session.js";
 import { askTitle } from "./asks.js";
 import {
+  afterSent,
   completeMention,
   type DraftImage,
   draftImages,
@@ -94,7 +95,10 @@ export function Composer({
 }: {
   target: Target;
   placeholder: string;
-  /** What the box starts with, and returns to after a send, such as a mention. */
+  /**
+   * What the box starts with, such as a mention, and returns to after a send, before what was
+   * typed after it.
+   */
   initialText?: string;
   className?: string;
   /** For a composer the user just opened, such as the ask box. */
@@ -123,8 +127,8 @@ export function Composer({
   /** Each upload's file as an object URL, by its line, its thumbnail until the board keeps it. */
   const previewUrls = useRef(new Map<string, string>());
   const [previews, setPreviews] = useState<ReadonlyMap<string, string>>(new Map());
-  // Where the caret goes once a completed mention has rendered; set in the same frame, before
-  // the next keystroke can land.
+  // Where the caret goes once new text has rendered (a completed mention, a settled upload, a
+  // post's answer); set in the same frame, before the next keystroke can land.
   const pendingCaret = useRef<number | null>(null);
 
   /**
@@ -139,6 +143,22 @@ export function Composer({
     openKey?: string;
     threadId?: string;
   } | null>(null);
+
+  /**
+   * Takes `body`, what went, out of the box once its answer came, keeping what was typed after it
+   * with the caret among the same characters; a box whose sent text was changed on its way stays.
+   */
+  const leave = (body: string): void => {
+    setText((now) => {
+      const left = afterSent(now, caret, body, initialText);
+      if (left === null || left.text === now) {
+        return now;
+      }
+      // Setting the box's text moves its caret to the end, so it goes back among the same words.
+      pendingCaret.current = left.caret;
+      return left.text;
+    });
+  };
 
   const send = useMutation({
     mutationFn: async (body: string) => {
@@ -166,8 +186,8 @@ export function Composer({
     onMutate: () => act.reset(),
     onSuccess: (message, body) => {
       pending.current = null;
-      // What was typed while the post was on its way stays in the box.
-      setText((now) => (now.trim() === body ? initialText : now));
+      // What went leaves the box, and only what was typed after it while it went stays.
+      leave(body);
       setUploadFailure(null);
       // The answer carries the message, so it shows now; the board's event for it reads the thread
       // or channel again, once, which a read here would only repeat.
@@ -195,8 +215,8 @@ export function Composer({
     mutationFn: ({ index, body }: { index: number; body: string }) =>
       actions[index]?.run(body) ?? Promise.resolve(),
     onSuccess: (_, { body }) => {
-      // What was typed while the action went stays in the box, as after a send.
-      setText((now) => (now.trim() === body ? initialText : now));
+      // The note leaves the box, and only what was typed after it stays, as after a send.
+      leave(body);
       setUploadFailure(null);
       if ("threadId" in target) {
         void client.invalidateQueries({ queryKey: ["thread", target.threadId] });
@@ -229,11 +249,20 @@ export function Composer({
     }
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
-    if (pendingCaret.current !== null) {
-      element.setSelectionRange(pendingCaret.current, pendingCaret.current);
-      pendingCaret.current = null;
-    }
   });
+
+  // A caret set with new text goes into the box once it holds the text, and into `caret`, where
+  // the mention being typed is read: a post's answer or a settled upload moves it with no key or
+  // select to tell `caret`.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null) {
+      return;
+    }
+    const at = Math.min(pendingCaret.current, text.length);
+    pendingCaret.current = null;
+    box.current?.setSelectionRange(at, at);
+    setCaret(at);
+  }, [text, pendingCaret]);
 
   const fragment = dismissed ? null : mentionAt(text, caret);
   const citizens = (members.data ?? []).filter(
@@ -384,7 +413,14 @@ export function Composer({
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    // A Return that ends an input method's composition may come after the composition has ended,
+    // so `isComposing` reads false while its `keyCode` is still 229; it only ends the composition.
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.nativeEvent.keyCode !== 229
+    ) {
       event.preventDefault();
       submit();
       return;

@@ -1403,6 +1403,8 @@ export async function fakeBoard(
     inFlight?: boolean;
     quotas?: "reads" | "limited";
     pooled?: boolean;
+    /** What rig, with `pooled`, reported its agy lacked when it last registered. */
+    agyGap?: "missing" | "signed_out";
     uploads?: boolean;
     /** Links no pull request to the study whose sign-off names the user. */
     unlinked?: boolean;
@@ -1504,6 +1506,7 @@ export async function fakeBoard(
       capabilities: [],
       version: "0.3.11",
       gitIdentityMissing: [],
+      cliGaps: {},
       status: "connected",
       quotas: studioQuotas,
       ...pausesOf(named("studio")),
@@ -1528,6 +1531,7 @@ export async function fakeBoard(
             capabilities: [],
             version: "0.3.11",
             gitIdentityMissing: [],
+            cliGaps: options.agyGap === undefined ? {} : { antigravity: options.agyGap },
             status: "connected",
             quotas: { antigravity: rigQuota },
             ...pausesOf(named("rig")),

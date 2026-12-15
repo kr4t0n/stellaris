@@ -1,0 +1,194 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/runners"
+  },
+  "status": 200,
+  "body": [
+    {
+      "name": "laptop",
+      "os": "darwin",
+      "clis": [
+        "claude",
+        "codex"
+      ],
+      "capabilities": [],
+      "gitIdentityMissing": [
+        "email"
+      ],
+      "cliGaps": {},
+      "status": "disconnected",
+      "lastSeen": "2026-01-01T00:00:00.000Z",
+      "quotas": {
+        "claude": {
+          "observedAt": "2026-01-01T00:00:00.000Z",
+          "source": "turn",
+          "status": "limited",
+          "limitedUntil": "2026-01-01T00:00:00.000Z",
+          "limitedBy": "five_hour",
+          "plan": "max",
+          "windows": [
+            {
+              "key": "five_hour",
+              "minutes": 300,
+              "usedPercent": 100,
+              "resetsAt": "2026-01-01T00:00:00.000Z",
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "key": "model:Fable",
+              "label": "Fable",
+              "minutes": 10080,
+              "usedPercent": 12.5,
+              "resetsAt": "2026-01-01T00:00:00.000Z",
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "credits": null,
+          "extraUsage": {
+            "enabled": true,
+            "monthlyLimit": 5000,
+            "usedCredits": 1234,
+            "currency": "USD"
+          }
+        }
+      },
+      "paused": {
+        "at": "2026-01-01T00:00:00.000Z",
+        "by": "user"
+      },
+      "pausedClis": {
+        "codex": {
+          "at": "2026-01-01T00:00:00.000Z",
+          "by": "user"
+        }
+      }
+    },
+    {
+      "name": "rig",
+      "os": "linux",
+      "clis": [
+        "antigravity"
+      ],
+      "capabilities": [
+        "gpu"
+      ],
+      "version": "0.4.3",
+      "gitIdentityMissing": [],
+      "cliGaps": {
+        "antigravity": "signed_out"
+      },
+      "status": "connected",
+      "lastSeen": "2026-01-01T00:00:00.000Z",
+      "quotas": {
+        "antigravity": {
+          "observedAt": "2026-01-01T00:00:00.000Z",
+          "source": "read",
+          "status": "warning",
+          "limitedUntil": null,
+          "limitedBy": null,
+          "plan": null,
+          "windows": [
+            {
+              "key": "3p-weekly",
+              "label": "Claude and GPT models",
+              "minutes": 10080,
+              "usedPercent": 100,
+              "resetsAt": "2026-01-01T00:00:00.000Z",
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "key": "gemini-5h",
+              "label": "Gemini Models",
+              "minutes": 300,
+              "usedPercent": null,
+              "resetsAt": null,
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "credits": null,
+          "extraUsage": null,
+          "pools": [
+            {
+              "key": "gemini",
+              "label": "Gemini Models",
+              "limited": false,
+              "limitedUntil": null,
+              "limitedBy": null,
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "key": "3p",
+              "label": "Claude and GPT models",
+              "limited": true,
+              "limitedUntil": "2026-01-01T00:00:00.000Z",
+              "limitedBy": "3p-weekly",
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ]
+        }
+      },
+      "sync": {
+        "phase": "fetching",
+        "files": 6200,
+        "totalFiles": 15152,
+        "bytes": 1000000,
+        "totalBytes": null,
+        "attempt": 2,
+        "error": "the server answered 503",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "nextTryAt": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "runner-1",
+      "os": "linux",
+      "clis": [
+        "codex"
+      ],
+      "capabilities": [],
+      "version": "test",
+      "gitIdentityMissing": [],
+      "cliGaps": {},
+      "status": "connected",
+      "lastSeen": "2026-01-01T00:00:00.000Z",
+      "quotas": {
+        "codex": {
+          "observedAt": "2026-01-01T00:00:00.000Z",
+          "source": "turn",
+          "status": "allowed",
+          "limitedUntil": null,
+          "limitedBy": null,
+          "plan": "pro",
+          "windows": [
+            {
+              "key": "primary",
+              "minutes": 300,
+              "usedPercent": 46,
+              "resetsAt": "2026-01-01T00:00:00.000Z",
+              "observedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "credits": {
+            "hasCredits": true,
+            "unlimited": false,
+            "balance": "120.5"
+          },
+          "extraUsage": null
+        }
+      },
+      "sync": {
+        "phase": "done",
+        "files": 13,
+        "totalFiles": 13,
+        "bytes": 12294,
+        "totalBytes": 12294,
+        "attempt": 1,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "finishedAt": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  ]
+}

@@ -62,10 +62,12 @@ const WORDS: readonly (readonly [FailureReason, RegExp])[] = [
   // Claude Code's plan limits and 429s, Codex's 429 once its own retries ran out.
   ["limit", /usage limit reached|You've hit your \w+ limit|rate limit|Too Many Requests/],
   // Claude Code's sign-in and its account's refusals (one held for verification, a subscription
-  // past due), git's, cloning a workspace with no credential, and Codex's sign-in it could not refresh.
+  // past due), git's, cloning a workspace with no credential, Codex's sign-in it could not refresh,
+  // and agy's `-32000` for a session it opens, resumes, or prompts with no sign-in, which is the
+  // whole error, so the words match only as all of it.
   [
     "auth",
-    /Failed to authenticate|Not logged in|Your account can't receive replies|can't use your Claude subscription|could not read Username|Your access token could not be refreshed/,
+    /Failed to authenticate|Not logged in|Your account can't receive replies|can't use your Claude subscription|could not read Username|Your access token could not be refreshed|^Authentication required$/,
   ],
   ["model", /unrecognized_model/],
   // The model service turning a request away or cutting it off: Claude Code's 5xx, 529, or 499,

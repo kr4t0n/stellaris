@@ -22,6 +22,7 @@ import { TurnControl } from "./control.js";
 import { runnerOs } from "./enroll.js";
 import { describeError } from "./errors.js";
 import { TurnExecutor, type RunnerLog } from "./executor.js";
+import { CliSetupCheck } from "./cli-setup.js";
 import { GitIdentityCheck } from "./git-identity.js";
 import { HomeSync } from "./home.js";
 import type { GitOps } from "./git.js";
@@ -46,6 +47,11 @@ export interface RunnerDaemonOptions {
   readonly postForMs?: number | undefined;
   /** The watch on the account's git identity, checked before every hello; a new one unless set. */
   readonly gitIdentity?: GitIdentityCheck | undefined;
+  /**
+   * The watch on the offered CLIs' programs and sign-ins, checked for the first hello unless it has
+   * an answer, and again only once a connection has dropped; none unless set.
+   */
+  readonly cliSetup?: CliSetupCheck | undefined;
 }
 
 const SILENT: RunnerLog = { info() {}, warn() {}, error() {} };
@@ -167,6 +173,7 @@ export class RunnerDaemon {
   private readonly retryMs: number;
   private readonly postForMs: number;
   private readonly identity: GitIdentityCheck;
+  private readonly cliSetup: CliSetupCheck | undefined;
   private readonly running = new Map<string, Promise<void>>();
   /** The jobs running, whose workspaces a sweep leaves to the end of their turn. */
   private readonly jobs = new Map<string, TurnJob>();
@@ -206,6 +213,7 @@ export class RunnerDaemon {
     this.retryMs = options.retryMs ?? 1_000;
     this.postForMs = options.postForMs ?? POST_FOR_MS;
     this.identity = options.gitIdentity ?? new GitIdentityCheck(this.log);
+    this.cliSetup = options.cliSetup;
     this.board = new TreeCopy(options.layout.board, options.layout.syncState("board"));
     this.homes = new HomeSync(options.layout, options.client.homeRemote(), this.log);
   }
@@ -288,10 +296,24 @@ export class RunnerDaemon {
   ): Promise<void> {
     let delay = this.retryMs;
     let everOpened = false;
+    // Whether a stream has opened and ended since the CLIs were last checked. A CLI's check starts
+    // its program (agy's opens a session, which leaves a conversation file behind), so a hello sends
+    // the last answer, from startup or an earlier hello, until a connection has dropped: a retry of a
+    // hello that never got through asks nothing again.
+    let recheck = false;
     while (!this.stopped) {
+      let streamOpened = false;
       try {
         const { all, resident, steerable, stoppable } = this.executor.clis;
-        const gitIdentityMissing = await this.identity.check();
+        const [gitIdentityMissing, cliGaps] = await Promise.all([
+          this.identity.check(),
+          this.cliSetup === undefined
+            ? undefined
+            : this.cliSetup.last !== undefined && !recheck
+              ? this.cliSetup.last
+              : this.cliSetup.check(),
+        ]);
+        recheck = false;
         const hello: RunnerHelloInput = {
           protocol: RUNNER_PROTOCOL,
           version: this.version,
@@ -309,6 +331,7 @@ export class RunnerDaemon {
           boardSync: true,
           capabilities: [...this.capabilities],
           ...(gitIdentityMissing === null ? {} : { gitIdentityMissing }),
+          ...(cliGaps === undefined ? {} : { cliGaps }),
           slots: this.slots,
           turns: this.turns,
         };
@@ -326,6 +349,7 @@ export class RunnerDaemon {
           onOpen: () => {
             delay = this.retryMs;
             everOpened = true;
+            streamOpened = true;
             opened();
             void this.reportHeld();
             // The server holds the runner's turns from its hello until it reports the copy synced.
@@ -348,6 +372,9 @@ export class RunnerDaemon {
         if (!this.stopped) {
           this.log.warn({ error: describeError(error) }, "runner connection failed");
         }
+      }
+      if (streamOpened) {
+        recheck = true;
       }
       if (this.stopped) {
         break;
@@ -637,6 +664,8 @@ export interface CreateRunnerOptions {
   readonly fetchIntervalMs?: number | undefined;
   /** The watch on the account's git identity, as checked at startup; a new one unless set. */
   readonly gitIdentity?: GitIdentityCheck | undefined;
+  /** The watch on the CLIs' programs and sign-ins, as checked at startup; a new one unless set. */
+  readonly cliSetup?: CliSetupCheck | undefined;
 }
 
 /** A runner with its client, layout, and executor wired together; call `start` to connect it. */
@@ -671,6 +700,7 @@ export function createRunner(options: CreateRunnerOptions): RunnerDaemon {
     retryMs: options.retryMs,
     postForMs: options.postForMs,
     gitIdentity: options.gitIdentity,
+    cliSetup: options.cliSetup ?? new CliSetupCheck(options.log ?? SILENT, options.backends),
   });
   return daemon;
 }

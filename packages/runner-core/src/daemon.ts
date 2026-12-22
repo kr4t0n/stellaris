@@ -50,7 +50,8 @@ export interface RunnerDaemonOptions {
   readonly gitIdentity?: GitIdentityCheck | undefined;
   /**
    * The watch on the offered CLIs' programs and sign-ins, checked for the first hello unless it has
-   * an answer, and again only once a connection has dropped; none unless set.
+   * an answer, for a hello again only once a connection has dropped, and before a quota read of a
+   * CLI it last found signed out; none unless set.
    */
   readonly cliSetup?: CliSetupCheck | undefined;
 }

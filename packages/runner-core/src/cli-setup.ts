@@ -53,9 +53,10 @@ export class CliSetupCheck {
   /**
    * What keeps `cli` signed out now, asked of its check again only when the last check found it so,
    * since agy's quota read waits a minute for a sign-in code nobody can type. A sign-in made since
-   * that check is found here, so the read goes ahead and the answer a later hello sends has the gap
-   * closed. Null when the last check found it signed in, missing, or unchecked, or this one finds
-   * it signed in or cannot tell.
+   * that check is found here, so the read goes ahead and the gap closes in `last`, which spares the
+   * next read a check; a read comes over an open stream, so the next hello, after a dropped
+   * connection, checks every CLI again. Null when the last check found it signed in, missing, or
+   * unchecked, or this one finds it signed in or cannot tell.
    */
   async signedOut(cli: CliKind): Promise<CliSetupGap | null> {
     if (this.answer?.[cli] !== "signed_out") {

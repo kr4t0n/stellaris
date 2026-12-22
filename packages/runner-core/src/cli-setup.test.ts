@@ -94,13 +94,13 @@ describe("CliSetupCheck", () => {
     expect(checks).toBe(0);
 
     expect(await check.check()).toEqual({ antigravity: "signed_out" });
-    // Still signed out: the gap, and the answer a hello sends is unchanged, with no second warning.
+    // Still signed out: the gap, with `last` unchanged and no second warning.
     expect(await check.signedOut("antigravity")).toEqual(SIGNED_OUT);
     expect(checks).toBe(2);
     expect(check.last).toEqual({ antigravity: "signed_out" });
     expect(said).toEqual([`warn: ${cliSetupWarning("antigravity", SIGNED_OUT)}`]);
 
-    // Signed in since: nothing in the way, and the gap is closed for the next hello and read.
+    // Signed in since: nothing in the way, and the gap is closed, so the next read checks nothing.
     answer = null;
     expect(await check.signedOut("antigravity")).toBeNull();
     expect(checks).toBe(3);

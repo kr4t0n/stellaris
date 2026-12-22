@@ -191,6 +191,11 @@ export class RunnerHub implements TurnRunner {
    */
   private readonly attaching = new Set<Promise<unknown>>();
   private readonly runnerListeners = new Set<(runner: Name) => void>();
+  /**
+   * The latest hello to arrive from each runner, by name, as the controller of the signal
+   * `register` takes: the next one's arrival aborts it.
+   */
+  private readonly hellos = new Map<Name, AbortController>();
   /** The project being moved, by slug: none of its turns is placed and nothing lands there until it ends. */
   private readonly moving = new Map<Name, Move>();
   /** Turns of each project placed on a runner and not yet opened, which the board cannot see yet. */
@@ -265,16 +270,58 @@ export class RunnerHub implements TurnRunner {
   }
 
   /**
+   * A runner's hello has arrived, before its body is read: answers the signal `register` takes for
+   * it, which aborts once a later hello from the runner arrives, and aborts the one before.
+   */
+  helloArrived(name: Name): AbortSignal {
+    this.hellos.get(name)?.abort();
+    const latest = new AbortController();
+    this.hellos.set(name, latest);
+    return latest.signal;
+  }
+
+  /**
+   * The signal of the latest hello to arrive from a runner, which a report it sends takes as it
+   * arrives: once the runner's next hello has arrived, as the next process's after a restart, the
+   * report writes nothing. Undefined before any hello since the hub started.
+   */
+  latestHello(name: Name): AbortSignal | undefined {
+    return this.hellos.get(name)?.signal;
+  }
+
+  /**
    * A runner registers, first or again. A turn in flight it still runs, or whose job it never
    * acknowledged, carries on, the latter sent again once its stream opens, since a job written
    * into a stream that had stopped delivering never arrived; one it took and no longer runs,
    * because it restarted, ends as failed.
+   *
+   * A hello the runner's next one arrived after (`arrived`, from `helloArrived`, or taken here) is
+   * skipped, since an old process's last hello may land after the new process's, its sync, and its
+   * first turns: replaced before the hub takes it, it changes no seat and ends no turn, replaced
+   * while it ends turns, it ends no more, and once replaced it writes no record, which the board
+   * checks under its lock. It is answered all the same, though nobody reads the answer: the
+   * process that sent it gave it up, or was replaced, before the next was sent.
    */
-  async register(name: Name, hello: RunnerHello): Promise<RunnerWelcome> {
+  async register(
+    name: Name,
+    hello: RunnerHello,
+    arrived: AbortSignal = this.helloArrived(name),
+  ): Promise<RunnerWelcome> {
     if (hello.protocol !== RUNNER_PROTOCOL) {
       throw new RunnerProtocolError(
         `runner protocol ${hello.protocol} is not ${RUNNER_PROTOCOL}; upgrade the runner or the server`,
       );
+    }
+    const welcome: RunnerWelcome = { name, version: this.version, boardSync: true };
+    const skipped = (): RunnerWelcome => {
+      this.log.info(
+        { runner: name, version: hello.version },
+        "skipped a hello a later one from the runner replaced",
+      );
+      return welcome;
+    };
+    if (arrived.aborted) {
+      return skipped();
     }
     let seat = this.seats.get(name);
     if (seat === undefined) {
@@ -298,6 +345,11 @@ export class RunnerHub implements TurnRunner {
     }
     const still = new Set(hello.turns);
     for (const turnId of this.host.turnsOn(name)) {
+      // Replaced during the pass, it ends no more turns: the newer hello has made its own, and a
+      // turn that one kept as unacknowledged may have been acknowledged since by its process.
+      if (arrived.aborted) {
+        return skipped();
+      }
       if (still.has(turnId)) {
         this.settle(seat, turnId);
       } else if (!seat.unacked.has(turnId)) {
@@ -313,27 +365,42 @@ export class RunnerHub implements TurnRunner {
           .then((runner) => (runner.sync?.phase === "done" ? undefined : runner.sync))
           .catch(() => undefined)
       : undefined;
-    const marked = await this.board.markRunner(name, {
-      os: hello.os,
-      clis: hello.clis,
-      capabilities: hello.capabilities,
-      version: hello.version,
-      gitIdentityMissing: hello.gitIdentityMissing ?? null,
-      cliGaps: hello.cliGaps ?? null,
-      // Each connection brings the runner's board copy up to date before its first turn there.
-      sync: hello.boardSync
-        ? (unfinished ?? {
-            phase: "starting",
-            files: 0,
-            totalFiles: null,
-            bytes: 0,
-            totalBytes: null,
-            attempt: 1,
-            startedAt: now,
-            updatedAt: now,
-          })
-        : null,
-    });
+    const marked = await this.board
+      .markRunner(
+        name,
+        {
+          os: hello.os,
+          clis: hello.clis,
+          capabilities: hello.capabilities,
+          version: hello.version,
+          gitIdentityMissing: hello.gitIdentityMissing ?? null,
+          cliGaps: hello.cliGaps ?? null,
+          // Each connection brings the runner's board copy up to date before its first turn there.
+          sync: hello.boardSync
+            ? (unfinished ?? {
+                phase: "starting",
+                files: 0,
+                totalFiles: null,
+                bytes: 0,
+                totalBytes: null,
+                attempt: 1,
+                startedAt: now,
+                updatedAt: now,
+              })
+            : null,
+        },
+        // Checked under the board's lock, so a later hello that arrived meanwhile writes last.
+        { signal: arrived },
+      )
+      .catch((error: unknown) => {
+        if (arrived.aborted) {
+          return null;
+        }
+        throw error;
+      });
+    if (marked === null) {
+      return skipped();
+    }
     // As the record says once written, which a report of the sync that ended just before this
     // hello may have been written ahead of: the runner syncs again after each hello it sends.
     seat.syncing = marked.sync !== undefined && marked.sync.phase !== "done";
@@ -342,15 +409,35 @@ export class RunnerHub implements TurnRunner {
       { runner: name, version: hello.version, clis: hello.clis, slots: hello.slots },
       "runner registered",
     );
-    return { name, version: this.version, boardSync: true };
+    return welcome;
   }
 
   /**
    * How far a runner's sync of its board copy has come, which its record keeps; once it is done,
    * turns go to the runner again, the queued ones at the scheduler's next pass.
    */
-  async boardSync(runner: Name, report: RunnerSyncReport): Promise<void> {
-    const recorded = await this.board.recordRunnerSync(runner, report);
+  async boardSync(
+    runner: Name,
+    report: RunnerSyncReport,
+    sentUnder: AbortSignal | undefined = this.latestHello(runner),
+  ): Promise<void> {
+    // A report from before the runner's latest hello, as an old process's still on its way when
+    // the new one connected, writes nothing, which the board checks under its lock.
+    const recorded = await this.board
+      .recordRunnerSync(runner, report, { signal: sentUnder })
+      .catch((error: unknown) => {
+        if (sentUnder?.aborted === true) {
+          return null;
+        }
+        throw error;
+      });
+    if (recorded === null) {
+      this.log.info(
+        { runner, phase: report.phase },
+        "skipped a board sync report from before the runner's latest hello",
+      );
+      return;
+    }
     // Set from the record once written, so the seat and the record agree whatever order this and
     // a hello came in: writes take turns, and each sets the flag as it lands.
     const seat = this.seats.get(runner);

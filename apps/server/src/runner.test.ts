@@ -4126,6 +4126,94 @@ describe("turns on a runner over the runner protocol", () => {
     expect(reads).toEqual(["claude"]);
   });
 
+  it("refuses a CLI's quota read at once while its check still finds it signed out, and reads it once signed in", async () => {
+    const { board, userToken } = await Board.init(dir, { name: "signed-out-quota" });
+    let found: CliSetupGap | null = {
+      gap: "signed_out",
+      detail: "agy has no sign-in",
+      fix: "sign it in as the account the runner runs as, with agy acp --login --disable-telemetry",
+    };
+    let checks = 0;
+    const reads: string[] = [];
+    const quota = (cli: string) => {
+      reads.push(cli);
+      return CliQuotaSchema.parse({
+        observedAt: quotaTime(5),
+        source: "read",
+        status: "allowed",
+        windows: [fiveHour(10, 5)],
+      });
+    };
+    const agy: AgentBackend = {
+      kind: "antigravity",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+      checkSetup: () => {
+        checks += 1;
+        return Promise.resolve(found);
+      },
+      // Signed out, agy's own read waits a minute for a sign-in code and then fails.
+      readQuota: () => {
+        const read = quota("antigravity");
+        return found === null
+          ? Promise.resolve(read)
+          : Promise.reject(new Error("authentication failed or timed out"));
+      },
+    };
+    const claude: AgentBackend = {
+      kind: "claude",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+      readQuota: () => Promise.resolve(quota("claude")),
+    };
+    society = await startTestSociety({
+      board,
+      runnerName: "pod",
+      backends: () => ({ claude, antigravity: agy }),
+    });
+    const { app, hub } = society;
+    const refresh = (cli: string) =>
+      app.request(`/api/runners/pod/quota/${cli}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${userToken}` },
+      });
+    // The runner checked as it said hello.
+    expect((await board.readRunner("pod")).cliGaps).toEqual({ antigravity: "signed_out" });
+    expect(checks).toBe(1);
+
+    // Still signed out when checked again, the read is refused in the check's words, as a runner
+    // words every failure it answers, and agy's own read never starts.
+    const refused = await refresh("antigravity");
+    expect(refused.status).toBe(500);
+    expect(await refused.json()).toEqual({
+      error: "INTERNAL",
+      message:
+        "Error: agy has no sign-in on this runner, so it has no quota to read: sign it in as the account the runner runs as, with agy acp --login --disable-telemetry",
+    });
+    expect(checks).toBe(2);
+    expect(reads).toEqual([]);
+    // The hub's own read, as while a limit with no reset holds a turn, meets the same refusal.
+    await expect(hub.quota("pod", "antigravity")).rejects.toThrow(
+      "agy has no sign-in on this runner",
+    );
+    expect(checks).toBe(3);
+    // A CLI with no check reads as before.
+    expect((await refresh("claude")).status).toBe(200);
+    expect(reads).toEqual(["claude"]);
+
+    // Signed in since, the check before the read finds it, and the read goes ahead.
+    found = null;
+    const read = await refresh("antigravity");
+    expect(read.status).toBe(200);
+    expect(CliQuotaSchema.parse(await read.json())).toMatchObject({ source: "read" });
+    expect(checks).toBe(4);
+    expect(reads).toEqual(["claude", "antigravity"]);
+    // Found signed in, it is not checked again before a read.
+    await hub.quota("pod", "antigravity");
+    expect(checks).toBe(4);
+    expect(reads).toEqual(["claude", "antigravity", "antigravity"]);
+  });
+
   it("pins a citizen's work outside projects to one runner, moves it when told, and keeps the pin while its runner is gone", async () => {
     const { board } = await Board.init(dir, { name: "pins" });
     await board.addAgent(USER, { name: "stew", role: "steward", cli: "claude" });

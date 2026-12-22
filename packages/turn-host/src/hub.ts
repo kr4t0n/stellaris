@@ -281,6 +281,15 @@ export class RunnerHub implements TurnRunner {
   }
 
   /**
+   * The signal of the latest hello to arrive from a runner, which a report it sends takes as it
+   * arrives: once the runner's next hello has arrived, as the next process's after a restart, the
+   * report writes nothing. Undefined before any hello since the hub started.
+   */
+  latestHello(name: Name): AbortSignal | undefined {
+    return this.hellos.get(name)?.signal;
+  }
+
+  /**
    * A runner registers, first or again. A turn in flight it still runs, or whose job it never
    * acknowledged, carries on, the latter sent again once its stream opens, since a job written
    * into a stream that had stopped delivering never arrived; one it took and no longer runs,
@@ -402,8 +411,28 @@ export class RunnerHub implements TurnRunner {
    * How far a runner's sync of its board copy has come, which its record keeps; once it is done,
    * turns go to the runner again, the queued ones at the scheduler's next pass.
    */
-  async boardSync(runner: Name, report: RunnerSyncReport): Promise<void> {
-    const recorded = await this.board.recordRunnerSync(runner, report);
+  async boardSync(
+    runner: Name,
+    report: RunnerSyncReport,
+    sentUnder: AbortSignal | undefined = this.latestHello(runner),
+  ): Promise<void> {
+    // A report from before the runner's latest hello, as an old process's still on its way when
+    // the new one connected, writes nothing, which the board checks under its lock.
+    const recorded = await this.board
+      .recordRunnerSync(runner, report, { signal: sentUnder })
+      .catch((error: unknown) => {
+        if (sentUnder?.aborted === true) {
+          return null;
+        }
+        throw error;
+      });
+    if (recorded === null) {
+      this.log.info(
+        { runner, phase: report.phase },
+        "skipped a board sync report from before the runner's latest hello",
+      );
+      return;
+    }
     // Set from the record once written, so the seat and the record agree whatever order this and
     // a hello came in: writes take turns, and each sets the flag as it lands.
     const seat = this.seats.get(runner);

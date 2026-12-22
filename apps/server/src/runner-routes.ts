@@ -185,7 +185,11 @@ export function runnerRoutes(
   });
 
   routes.post("/sync", body, async (c) => {
-    await hub.boardSync(c.get("runner"), RunnerSyncReportSchema.parse(await c.req.json()));
+    const runner = c.get("runner");
+    // Taken as it arrives, as a hello's place is: a report sent before the runner's next hello
+    // arrived writes nothing once it has.
+    const sentUnder = hub.latestHello(runner);
+    await hub.boardSync(runner, RunnerSyncReportSchema.parse(await c.req.json()), sentUnder);
     return c.json({ ok: true });
   });
 

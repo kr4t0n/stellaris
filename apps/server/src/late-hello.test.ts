@@ -53,16 +53,29 @@ function urlOf(input: Parameters<typeof fetch>[0]): URL {
   return new URL(input instanceof Request ? input.url : String(input));
 }
 
-/** A runner's way to the server whose event stream the test can cut, so the runner says hello again. */
-function cuttable(): { fetch: typeof fetch; cut: () => void } {
+/**
+ * A runner's way to the server that the test can cut: `cut` ends the event stream, so the runner
+ * says hello again, and `kill` every request on its way and every one after, as the end of the
+ * runner's process does.
+ * With `failCopy`, every request for the board's whole copy fails, so the runner's sync reports a
+ * failure and tries again.
+ */
+function cuttable(options: { failCopy?: boolean } = {}): {
+  fetch: typeof fetch;
+  cut: () => void;
+  kill: () => void;
+} {
   const streams = new Set<AbortController>();
+  const requests = new Set<AbortController>();
+  let killed = false;
   return {
     fetch: (input, init) => {
-      if (urlOf(input).pathname !== "/runner/stream") {
-        return fetch(input, init);
+      const route = urlOf(input).pathname;
+      if (killed || (options.failCopy === true && route === "/runner/board/stream")) {
+        return Promise.reject(new TypeError("fetch failed"));
       }
       const cut = new AbortController();
-      streams.add(cut);
+      (route === "/runner/stream" ? streams : requests).add(cut);
       const signal = init?.signal ?? null;
       return fetch(input, {
         ...init,
@@ -74,6 +87,14 @@ function cuttable(): { fetch: typeof fetch; cut: () => void } {
         stream.abort();
       }
       streams.clear();
+    },
+    kill: () => {
+      killed = true;
+      for (const each of [...streams, ...requests]) {
+        each.abort();
+      }
+      streams.clear();
+      requests.clear();
     },
   };
 }
@@ -100,51 +121,60 @@ describe("a runner's hello that lands after its next process's", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  /**
+   * A society whose project `lab` lives on runner `laptop`, which the test starts as one
+   * process after another, with turns that end once `gate` resolves.
+   */
+  async function restartable() {
+    const { board } = await Board.init(path.join(dir, "data"), { name: "restart" });
+    await addWorkRoles(board);
+    await board.addProject(USER, { slug: "lab" });
+    await board.addAgent(USER, {
+      name: "eng-1",
+      role: "engineer",
+      cli: "claude",
+      memberships: ["lab"],
+    });
+    const gate = Promise.withResolvers<void>();
+    const started = { count: 0 };
+    const running = await startTestSociety({
+      board,
+      runnerName: "pod",
+      backends: () => ({ claude: held(gate.promise, started) }),
+    });
+    society = running;
+    const { hub, host } = running;
+    const { token } = await board.addRunner(USER, "laptop");
+    await board.placeProject("lab", "laptop");
+    // One machine's runner, restarted: the same token and data directory, a newer version.
+    const launch = (version: string, fetcher?: typeof fetch) =>
+      createRunner({
+        serverUrl: running.url,
+        token,
+        dataDir: path.join(dir, "laptop"),
+        backends: { claude: held(gate.promise, started) },
+        version,
+        slots: null,
+        retryMs: 50,
+        fetchIntervalMs: 0,
+        ...(fetcher === undefined ? {} : { fetch: fetcher }),
+      });
+    const synced = (version: string) =>
+      vi.waitFor(async () => {
+        const record = await board.readRunner("laptop");
+        expect(record).toMatchObject({ version, status: "connected", sync: { phase: "done" } });
+        expect(hub.syncing).toEqual([]);
+      }, RECONNECT_WAIT);
+    return { board, running, hub, host, gate, started, launch, synced };
+  }
+
   it.each([
     ["before the hub takes it", "register"],
     ["at its write to the runner's record", "write"],
   ] as const)(
     "writes nothing when the old process's hello is held %s until the new one has synced and runs a turn",
     async (_where, at) => {
-      const { board } = await Board.init(path.join(dir, "data"), { name: "restart" });
-      await addWorkRoles(board);
-      await board.addProject(USER, { slug: "lab" });
-      await board.addAgent(USER, {
-        name: "eng-1",
-        role: "engineer",
-        cli: "claude",
-        memberships: ["lab"],
-      });
-      const gate = Promise.withResolvers<void>();
-      const started = { count: 0 };
-      society = await startTestSociety({
-        board,
-        runnerName: "pod",
-        backends: () => ({ claude: held(gate.promise, started) }),
-      });
-      const { hub, host } = society;
-      const { token } = await board.addRunner(USER, "laptop");
-      await board.placeProject("lab", "laptop");
-      // One machine's runner, restarted: the same token and data directory, a newer version.
-      const launch = (version: string, fetcher?: typeof fetch) =>
-        createRunner({
-          serverUrl: society?.url ?? "",
-          token,
-          dataDir: path.join(dir, "laptop"),
-          backends: { claude: held(gate.promise, started) },
-          version,
-          slots: null,
-          retryMs: 50,
-          fetchIntervalMs: 0,
-          ...(fetcher === undefined ? {} : { fetch: fetcher }),
-        });
-      const synced = (version: string) =>
-        vi.waitFor(async () => {
-          const record = await board.readRunner("laptop");
-          expect(record).toMatchObject({ version, status: "connected", sync: { phase: "done" } });
-          expect(hub.syncing).toEqual([]);
-        }, RECONNECT_WAIT);
-
+      const { board, running, hub, host, gate, started, launch, synced } = await restartable();
       // The old process's hello, once armed, is held where the test says, until it lets it go.
       let armed = false;
       const caught = Promise.withResolvers<void>();
@@ -197,7 +227,7 @@ describe("a runner's hello that lands after its next process's", () => {
       await fresh.start();
       await synced(NEW);
       // The new process takes a turn, and has acknowledged it, before the old hello lands.
-      const first = society.run(dispatch("eng-1", "lab"));
+      const first = running.run(dispatch("eng-1", "lab"));
       await vi.waitFor(() => expect(started.count).toBe(1), TURN_START_WAIT);
       expect(hub.unacknowledged("laptop")).toEqual([]);
 
@@ -214,10 +244,72 @@ describe("a runner's hello that lands after its next process's", () => {
 
       gate.resolve();
       expect(await first).toMatchObject({ exitReason: "completed" });
-      expect(await society.run(dispatch("eng-1", "lab"))).toMatchObject({
+      expect(await running.run(dispatch("eng-1", "lab"))).toMatchObject({
         runner: "laptop",
         exitReason: "completed",
       });
     },
   );
+
+  it("writes nothing from the old process's sync report that lands after the new one has synced", async () => {
+    const { board, running, hub, gate, launch, synced } = await restartable();
+    // The old process's first copy fails, and the server holds the failure's report at its write
+    // until the test lets it go.
+    let armed = true;
+    const caught = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const landed = Promise.withResolvers<void>();
+    const recordRunnerSync = board.recordRunnerSync.bind(board);
+    vi.spyOn(board, "recordRunnerSync").mockImplementation(async (...args) => {
+      const [, report] = args;
+      if (armed && report.error !== undefined) {
+        armed = false;
+        caught.resolve();
+        await release.promise;
+      }
+      return recordRunnerSync(...args);
+    });
+    let tracked = false;
+    const boardSync = hub.boardSync.bind(hub);
+    vi.spyOn(hub, "boardSync").mockImplementation((...args) => {
+      const call = boardSync(...args);
+      const [, report] = args;
+      if (!tracked && report.error !== undefined) {
+        tracked = true;
+        call.then(landed.resolve, landed.resolve);
+      }
+      return call;
+    });
+
+    const network = cuttable({ failCopy: true });
+    const old = launch(OLD, network.fetch);
+    await old.start();
+    await caught.promise;
+    // The old process ends while the server holds its report, which the server can still write: a
+    // kill, or a connection cut on its way, leaves the request with the server.
+    network.kill();
+    await old.stop();
+    const fresh = launch(NEW);
+    cleanups.push(async () => {
+      gate.resolve();
+      release.resolve();
+      await fresh.stop();
+    });
+    await fresh.start();
+    await synced(NEW);
+
+    release.resolve();
+    await landed.promise;
+    const record = await board.readRunner("laptop");
+    expect({ version: record.version, sync: record.sync?.phase, syncing: hub.syncing }).toEqual({
+      version: NEW,
+      sync: "done",
+      syncing: [],
+    });
+    gate.resolve();
+    expect(await running.run(dispatch("eng-1", "lab"))).toMatchObject({
+      runner: "laptop",
+      exitReason: "completed",
+    });
+  });
 });

@@ -1102,6 +1102,20 @@ describe("CodexBackend cold turns", () => {
     const stopped = await new CodexBackend({ spawn: limited.spawn }).runTurn(request());
     expect(stopped.error).toMatch(/^usage limit reached/);
     expect(stopped.transient).toBeUndefined();
+    expect(stopped.quota?.status).toBe("limited");
+    // A gateway's spend limit, as 0.179.0 gives a 429 `usage_limit_reached` with the code
+    // `spend_limit_reached`, the service's own words passed on, which 0.177.3 gave as the plan's.
+    const spent = fakeAppServer({
+      turn: (turn) =>
+        turn.refuse({
+          message: "Spend limit reached for this workspace.",
+          codexErrorInfo: "gatewaySpendLimitExceeded",
+        }),
+    });
+    const held = await new CodexBackend({ spawn: spent.spawn }).runTurn(request());
+    expect(held.error).toBe("usage limit reached: Spend limit reached for this workspace.");
+    expect(held.transient).toBeUndefined();
+    expect(held.quota?.status).toBe("limited");
     const full = fakeAppServer({
       turn: (turn) =>
         turn.refuse({ message: "Codex ran out of room.", codexErrorInfo: "contextWindowExceeded" }),
@@ -1685,6 +1699,7 @@ describe("isTransient", () => {
     ["a 500 after its stream retries", "internalServerError", true],
     ["a 429 rate limit", { responseTooManyFailedAttempts: { httpStatusCode: 429 } }, true],
     ["the plan's usage limit", "usageLimitExceeded", false],
+    ["a gateway's spend limit, from 0.178.0", "gatewaySpendLimitExceeded", false],
     ["a rate limit Codex gave up on", "rateLimitExceeded", true],
     [
       "a 503 or a failed stream saying policy-restricted capacity is unavailable",

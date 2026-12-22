@@ -3,9 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { Board } from "@stellaris/board-core";
 import { createRunner, ZERO_USAGE, type AgentBackend } from "@stellaris/runner-core";
-import { TurnDispatchSchema, type TurnDispatch } from "@stellaris/shared";
+import {
+  RUNNER_PROTOCOL,
+  TurnDispatchSchema,
+  type RunnerHello,
+  type RunnerMessage,
+  type TurnDispatch,
+} from "@stellaris/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  JOB_ARRIVAL_WAIT,
   RECONNECT_WAIT,
   startTestSociety,
   TURN_START_WAIT,
@@ -47,6 +54,11 @@ function held(gate: Promise<void>, started: { count: number }): AgentBackend {
       };
     },
   };
+}
+
+/** The turn a message to a runner sends, or nothing. */
+function turnOf(message: RunnerMessage | undefined): string {
+  return message?.type === "turn" ? message.job.turnId : "";
 }
 
 function urlOf(input: Parameters<typeof fetch>[0]): URL {
@@ -311,5 +323,99 @@ describe("a runner's hello that lands after its next process's", () => {
       runner: "laptop",
       exitReason: "completed",
     });
+  });
+
+  it("ends no more turns from a hello replaced while it ends them, so one acknowledged since carries on", async () => {
+    const { board } = await Board.init(path.join(dir, "data"), { name: "restart" });
+    await addWorkRoles(board);
+    await board.addProject(USER, { slug: "lab" });
+    for (const name of ["eng-1", "eng-2"]) {
+      await board.addAgent(USER, { name, role: "engineer", cli: "claude", memberships: ["lab"] });
+    }
+    const running = await startTestSociety({
+      board,
+      runnerName: "pod",
+      backends: () => ({ claude: held(Promise.resolve(), { count: 0 }) }),
+    });
+    society = running;
+    const { hub, host } = running;
+    // A stand-in for runner laptop, whose processes the test plays. The old one took turn A and
+    // acknowledged it; turn B's job never reached it.
+    const hello: RunnerHello = {
+      protocol: RUNNER_PROTOCOL,
+      version: OLD,
+      os: "linux",
+      clis: ["claude"],
+      residentClis: [],
+      steerableClis: [],
+      stoppableClis: [],
+      branchReads: true,
+      branchChanges: true,
+      quotaReads: true,
+      imageReads: false,
+      imageWrites: false,
+      projectMoves: false,
+      boardSync: false,
+      capabilities: [],
+      slots: null,
+      turns: [],
+    };
+    await board.addRunner(USER, "laptop");
+    await hub.register("laptop", hello);
+    const sent: RunnerMessage[] = [];
+    await hub.attach("laptop", (message) => sent.push(message) > 0);
+    await board.placeProject("lab", "laptop");
+    const first = running.run(dispatch("eng-1", "lab"));
+    await vi.waitFor(() => expect(sent).toHaveLength(1), JOB_ARRIVAL_WAIT);
+    const a = turnOf(sent[0]);
+    hub.received("laptop", a);
+    const second = running.run(dispatch("eng-2", "lab"));
+    await vi.waitFor(() => expect(sent).toHaveLength(2), JOB_ARRIVAL_WAIT);
+    const b = turnOf(sent[1]);
+    expect(hub.unacknowledged("laptop")).toEqual([b]);
+
+    // The new process's hello lists neither, so it ends A, and is held there, partway through.
+    let armed = true;
+    const caught = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    cleanups.push(() => Promise.resolve(release.resolve()));
+    const abortTurn = host.abortTurn.bind(host);
+    vi.spyOn(host, "abortTurn").mockImplementation(async (...args) => {
+      if (armed) {
+        armed = false;
+        caught.resolve();
+        await release.promise;
+      }
+      return abortTurn(...args);
+    });
+    const replaced = hub.register("laptop", { ...hello, version: NEW }, hub.helloArrived("laptop"));
+    await caught.promise;
+    // Its request is cut on the way, so the process says hello again, which keeps B, sent again
+    // down its stream and acknowledged, all before the first hello's pass goes on.
+    await hub.register("laptop", { ...hello, version: NEW }, hub.helloArrived("laptop"));
+    const resent: RunnerMessage[] = [];
+    await hub.attach("laptop", (message) => resent.push(message) > 0);
+    expect(resent.map(turnOf)).toEqual([b]);
+    hub.received("laptop", b);
+
+    release.resolve();
+    await replaced;
+    expect(await first).toMatchObject({
+      exitReason: "error",
+      error: "runner laptop restarted during the turn",
+    });
+    expect(host.turnsOn("laptop")).toEqual([b]);
+    await hub.turnOutcome("laptop", b, {
+      exitReason: "completed",
+      status: null,
+      error: null,
+      usage: ZERO_USAGE,
+      costUsd: 0,
+      session: "s",
+      model: null,
+      work: null,
+      leftovers: false,
+    });
+    expect(await second).toMatchObject({ exitReason: "completed" });
   });
 });

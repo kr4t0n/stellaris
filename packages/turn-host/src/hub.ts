@@ -297,10 +297,10 @@ export class RunnerHub implements TurnRunner {
    *
    * A hello the runner's next one arrived after (`arrived`, from `helloArrived`, or taken here) is
    * skipped, since an old process's last hello may land after the new process's, its sync, and its
-   * first turns: replaced before the hub takes it, it changes no seat and ends no turn, and once
-   * replaced it writes no record, which the board checks under its lock. It is answered all the
-   * same, though nobody reads the answer: the process that sent it gave it up, or was replaced,
-   * before the next was sent.
+   * first turns: replaced before the hub takes it, it changes no seat and ends no turn, replaced
+   * while it ends turns, it ends no more, and once replaced it writes no record, which the board
+   * checks under its lock. It is answered all the same, though nobody reads the answer: the
+   * process that sent it gave it up, or was replaced, before the next was sent.
    */
   async register(
     name: Name,
@@ -345,6 +345,11 @@ export class RunnerHub implements TurnRunner {
     }
     const still = new Set(hello.turns);
     for (const turnId of this.host.turnsOn(name)) {
+      // Replaced during the pass, it ends no more turns: the newer hello has made its own, and a
+      // turn that one kept as unacknowledged may have been acknowledged since by its process.
+      if (arrived.aborted) {
+        return skipped();
+      }
       if (still.has(turnId)) {
         this.settle(seat, turnId);
       } else if (!seat.unacked.has(turnId)) {

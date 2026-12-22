@@ -127,8 +127,9 @@ function resumeFailureOf(error: string): ResumeFailure {
  * The `codexErrorInfo` codes 0.162.1 and 0.170.0 give a failure on the model service's side, after
  * their own retries ran out. `serverOverloaded` is the one behind "Selected model is at capacity",
  * `policyCapacityUnavailable`, new in 0.170.0, the one behind "Policy-restricted capacity is
- * unavailable", which Codex retries as it retries an overload, and `usageLimitExceeded`, the
- * plan's limit, is not among them.
+ * unavailable", which Codex retries as it retries an overload. `usageLimitExceeded`, the plan's
+ * limit, and `gatewaySpendLimitExceeded`, a gateway's spend limit from 0.178.0, are not among
+ * them: `isUsageLimit` holds the login for those.
  */
 const TRANSIENT_ERRORS = new Set([
   "serverOverloaded",
@@ -718,7 +719,7 @@ interface TurnCollector {
   /** Steers the app server accepted and has not yet delivered as a user message. */
   readonly outstanding: Set<string>;
   stopped: boolean;
-  /** Whether Codex ended the turn for the plan's usage limit. */
+  /** Whether Codex ended the turn for the plan's usage limit or a gateway's spend limit. */
   limited: boolean;
   /** Whether Codex ended the turn on a failure the model service may not repeat in a minute. */
   transient: boolean;

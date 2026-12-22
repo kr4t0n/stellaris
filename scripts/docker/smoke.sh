@@ -105,10 +105,23 @@ sdk_claude=$(docker run --rm "$runner_image" node -e '
 docker run --rm "$runner_image" grep -aq _ERROR_FORMAT_BLOCK_SWITCH "$sdk_claude" ||
   { echo "the Agent SDK's Claude Code at $sdk_claude has a Brotli older than 1.2.1"; exit 1; }
 echo "the Agent SDK's Claude Code at $sdk_claude has Brotli 1.2.1 or later"
-# The version that binary reports, so the run's log says which Claude Code the turns run.
+# The version that binary reports, so the run's log says which Claude Code the turns run. It must
+# be 2.1.354 or later, which "Added Claude Opus 5.6 (`claude-opus-5-6`), now the default Opus
+# model on most plans and providers" and Claude Sonnet 5.6 (`claude-sonnet-5-6`), "now the default
+# Sonnet model on most plans and providers": a citizen on `opus` or `sonnet` runs the model the
+# SDK's Claude Code resolves that name to.
+sdk_claude_min=2.1.354
 sdk_claude_version=$(docker run --rm "$runner_image" "$sdk_claude" --version) ||
   { echo "the Agent SDK's Claude Code at $sdk_claude did not print its version"; exit 1; }
 echo "the Agent SDK's Claude Code version: $sdk_claude_version"
+sdk_claude_number=$(printf '%s\n' "$sdk_claude_version" |
+  sed -n 's#^\([0-9][0-9]*\.[0-9][0-9.]*\) (Claude Code)$#\1#p')
+if [ -z "$sdk_claude_number" ] ||
+  [ "$(printf '%s\n' "$sdk_claude_min" "$sdk_claude_number" | sort -V | head -n 1)" != "$sdk_claude_min" ]; then
+  echo "the Agent SDK's Claude Code is not $sdk_claude_min or later: $sdk_claude_version"
+  exit 1
+fi
+echo "the Agent SDK's Claude Code $sdk_claude_number is $sdk_claude_min or later"
 
 docker network create "$run" > /dev/null
 docker volume create "$run-data" > /dev/null

@@ -11,12 +11,18 @@ export function cliSetupWarning(cli: CliKind, found: CliSetupGap): string {
   return `this runner offers ${cli}, but ${found.detail}, so every ${cli} turn on it fails: ${found.fix}. The board marks this runner until it connects with that fixed, as after a restart`;
 }
 
+/** Why a runner refuses to read the quota of a CLI it found signed out, in the CLI's own terms. */
+export function signedOutQuota(found: CliSetupGap): string {
+  return `${found.detail} on this runner, so it has no quota to read: ${found.fix}`;
+}
+
 /**
  * The runner's watch on the CLIs it offers, as each one's backend checks itself: its program and its
  * sign-in. It checks when asked, at startup and when the runner connects again once a connection
- * has dropped, and warns when a CLI's gap appears or changes, notes when it closes, and warns once
- * while a check fails, so a runner that reconnects often warns once. It is only a warning: the
- * runner offers the CLI all the same, and its turns fail in the CLI's own words.
+ * has dropped, and checks one CLI again before a quota read of a CLI it last found signed out. It
+ * warns when a CLI's gap appears or changes, notes when it closes, and warns once while a check
+ * fails, so a runner that reconnects often warns once. It is only a warning: the runner offers the
+ * CLI all the same, and its turns fail in the CLI's own words.
  */
 export class CliSetupCheck {
   private readonly logged = new Map<CliKind, Logged>();
@@ -35,38 +41,62 @@ export class CliSetupCheck {
   /** Each offered CLI's gap, for those that have one; a CLI with no check, or whose check failed, is left out. */
   async check(): Promise<CliGaps> {
     const found = await Promise.all(
-      CliKindSchema.options.map(async (cli): Promise<readonly [CliKind, CliGap] | null> => {
-        const backend = this.backends[cli];
-        if (backend?.checkSetup === undefined) {
-          return null;
-        }
-        let gap: CliSetupGap | null;
-        try {
-          gap = await backend.checkSetup();
-        } catch (error) {
-          if (this.logged.get(cli) !== "unknown") {
-            this.log.warn(
-              { cli, error: describeError(error) },
-              `could not check whether ${cli} can run turns on this runner`,
-            );
-            this.logged.set(cli, "unknown");
-          }
-          return null;
-        }
-        const now: Logged = gap === null ? "ready" : gap.gap;
-        const before = this.logged.get(cli);
-        if (now !== before) {
-          if (gap !== null) {
-            this.log.warn({ cli, gap: gap.gap }, cliSetupWarning(cli, gap));
-          } else if (before !== undefined) {
-            this.log.info({ cli }, `${cli} can run turns on this runner now`);
-          }
-          this.logged.set(cli, now);
-        }
-        return gap === null ? null : [cli, gap.gap];
+      CliKindSchema.options.map(async (cli) => {
+        const gap = await this.checkOne(cli);
+        return gap === null ? null : ([cli, gap.gap] as const);
       }),
     );
     this.answer = Object.fromEntries(found.filter((entry) => entry !== null));
     return this.answer;
+  }
+
+  /**
+   * What keeps `cli` signed out now, asked of its check again only when the last check found it so,
+   * since agy's quota read waits a minute for a sign-in code nobody can type. A sign-in made since
+   * that check is found here, so the read goes ahead and the answer a later hello sends has the gap
+   * closed. Null when the last check found it signed in, missing, or unchecked, or this one finds
+   * it signed in or cannot tell.
+   */
+  async signedOut(cli: CliKind): Promise<CliSetupGap | null> {
+    if (this.answer?.[cli] !== "signed_out") {
+      return null;
+    }
+    const gap = await this.checkOne(cli);
+    // The answer as it is now, since a whole check may have replaced it meanwhile.
+    const others = Object.entries(this.answer ?? {}).filter(([kind]) => kind !== cli);
+    this.answer = Object.fromEntries(gap === null ? others : [...others, [cli, gap.gap]]);
+    return gap?.gap === "signed_out" ? gap : null;
+  }
+
+  /** `cli`'s gap as its check finds it, logged as it changes; null for none, no check, or a failed one. */
+  private async checkOne(cli: CliKind): Promise<CliSetupGap | null> {
+    const backend = this.backends[cli];
+    if (backend?.checkSetup === undefined) {
+      return null;
+    }
+    let gap: CliSetupGap | null;
+    try {
+      gap = await backend.checkSetup();
+    } catch (error) {
+      if (this.logged.get(cli) !== "unknown") {
+        this.log.warn(
+          { cli, error: describeError(error) },
+          `could not check whether ${cli} can run turns on this runner`,
+        );
+        this.logged.set(cli, "unknown");
+      }
+      return null;
+    }
+    const now: Logged = gap === null ? "ready" : gap.gap;
+    const before = this.logged.get(cli);
+    if (now !== before) {
+      if (gap !== null) {
+        this.log.warn({ cli, gap: gap.gap }, cliSetupWarning(cli, gap));
+      } else if (before !== undefined) {
+        this.log.info({ cli }, `${cli} can run turns on this runner now`);
+      }
+      this.logged.set(cli, now);
+    }
+    return gap;
   }
 }

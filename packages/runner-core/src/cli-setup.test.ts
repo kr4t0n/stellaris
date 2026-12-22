@@ -73,6 +73,56 @@ describe("CliSetupCheck", () => {
     ]);
   });
 
+  it("checks a CLI it last found signed out again before its quota is read, and no other", async () => {
+    let answer: CliSetupGap | null | Error = SIGNED_OUT;
+    let checks = 0;
+    const said: string[] = [];
+    const check = new CliSetupCheck(log(said), {
+      claude: {
+        kind: "claude",
+        newSession: () => Promise.resolve("s"),
+        runTurn: () => Promise.reject(new Error("no")),
+      },
+      antigravity: backend("antigravity", () => {
+        checks += 1;
+        return answer;
+      }),
+    });
+    // Before the first check, and for a CLI with no check, there is nothing to go by.
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(await check.signedOut("claude")).toBeNull();
+    expect(checks).toBe(0);
+
+    expect(await check.check()).toEqual({ antigravity: "signed_out" });
+    // Still signed out: the gap, and the answer a hello sends is unchanged, with no second warning.
+    expect(await check.signedOut("antigravity")).toEqual(SIGNED_OUT);
+    expect(checks).toBe(2);
+    expect(check.last).toEqual({ antigravity: "signed_out" });
+    expect(said).toEqual([`warn: ${cliSetupWarning("antigravity", SIGNED_OUT)}`]);
+
+    // Signed in since: nothing in the way, and the gap is closed for the next hello and read.
+    answer = null;
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(checks).toBe(3);
+    expect(check.last).toEqual({});
+    expect(said.slice(1)).toEqual(["info: antigravity can run turns on this runner now"]);
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(checks).toBe(3);
+
+    // A CLI found missing is not checked again: its read fails at once on its own.
+    answer = MISSING;
+    expect(await check.check()).toEqual({ antigravity: "missing" });
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(checks).toBe(4);
+
+    // A check that cannot tell leaves the read to go ahead, and the CLI out of the answer.
+    answer = SIGNED_OUT;
+    await check.check();
+    answer = new Error("agy acp did not answer session/new within 15000 ms");
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(check.last).toEqual({});
+  });
+
   it("checks every CLI at once and words the warning with the CLI's own detail and fix", async () => {
     const said: string[] = [];
     const check = new CliSetupCheck(log(said), {

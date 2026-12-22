@@ -1,0 +1,223 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Board } from "@stellaris/board-core";
+import { createRunner, ZERO_USAGE, type AgentBackend } from "@stellaris/runner-core";
+import { TurnDispatchSchema, type TurnDispatch } from "@stellaris/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  RECONNECT_WAIT,
+  startTestSociety,
+  TURN_START_WAIT,
+  type TestSociety,
+} from "./testing/harness.js";
+import { addWorkRoles, USER } from "./testing/scripted-backend.js";
+
+/** A turn the user asks of `agent` in `project`. */
+function dispatch(agent: string, project: string): TurnDispatch {
+  return TurnDispatchSchema.parse({
+    agent,
+    project,
+    trigger: { kind: "manual", fromUser: false, reason: "work" },
+    priority: 1,
+  });
+}
+
+/** A backend whose turns end once `gate` resolves, counting those that reached it. */
+function held(gate: Promise<void>, started: { count: number }): AgentBackend {
+  return {
+    kind: "claude",
+    newSession: () => Promise.resolve("session-1"),
+    runTurn: async () => {
+      started.count += 1;
+      await gate;
+      return {
+        events: [],
+        finalText: "done",
+        usage: ZERO_USAGE,
+        costUsd: 0,
+        status: {
+          summary: "done",
+          claimsHeld: [],
+          blockedOn: [],
+          needsUserDecision: false,
+          memoryUpdated: false,
+        },
+        exitReason: "completed",
+      };
+    },
+  };
+}
+
+function urlOf(input: Parameters<typeof fetch>[0]): URL {
+  return new URL(input instanceof Request ? input.url : String(input));
+}
+
+/** A runner's way to the server whose event stream the test can cut, so the runner says hello again. */
+function cuttable(): { fetch: typeof fetch; cut: () => void } {
+  const streams = new Set<AbortController>();
+  return {
+    fetch: (input, init) => {
+      if (urlOf(input).pathname !== "/runner/stream") {
+        return fetch(input, init);
+      }
+      const cut = new AbortController();
+      streams.add(cut);
+      const signal = init?.signal ?? null;
+      return fetch(input, {
+        ...init,
+        signal: signal === null ? cut.signal : AbortSignal.any([signal, cut.signal]),
+      });
+    },
+    cut: () => {
+      for (const stream of streams) {
+        stream.abort();
+      }
+      streams.clear();
+    },
+  };
+}
+
+const OLD = "0.5.3";
+const NEW = "0.5.4";
+
+describe("a runner's hello that lands after its next process's", () => {
+  let dir: string;
+  let society: TestSociety | null = null;
+  const cleanups: Array<() => Promise<void>> = [];
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-late-hello-"));
+  });
+
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).toReversed()) {
+      await cleanup();
+    }
+    vi.restoreAllMocks();
+    await society?.stop();
+    society = null;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["before the hub takes it", "register"],
+    ["at its write to the runner's record", "write"],
+  ] as const)(
+    "writes nothing when the old process's hello is held %s until the new one has synced and runs a turn",
+    async (_where, at) => {
+      const { board } = await Board.init(path.join(dir, "data"), { name: "restart" });
+      await addWorkRoles(board);
+      await board.addProject(USER, { slug: "lab" });
+      await board.addAgent(USER, {
+        name: "eng-1",
+        role: "engineer",
+        cli: "claude",
+        memberships: ["lab"],
+      });
+      const gate = Promise.withResolvers<void>();
+      const started = { count: 0 };
+      society = await startTestSociety({
+        board,
+        runnerName: "pod",
+        backends: () => ({ claude: held(gate.promise, started) }),
+      });
+      const { hub, host } = society;
+      const { token } = await board.addRunner(USER, "laptop");
+      await board.placeProject("lab", "laptop");
+      // One machine's runner, restarted: the same token and data directory, a newer version.
+      const launch = (version: string, fetcher?: typeof fetch) =>
+        createRunner({
+          serverUrl: society?.url ?? "",
+          token,
+          dataDir: path.join(dir, "laptop"),
+          backends: { claude: held(gate.promise, started) },
+          version,
+          slots: null,
+          retryMs: 50,
+          fetchIntervalMs: 0,
+          ...(fetcher === undefined ? {} : { fetch: fetcher }),
+        });
+      const synced = (version: string) =>
+        vi.waitFor(async () => {
+          const record = await board.readRunner("laptop");
+          expect(record).toMatchObject({ version, status: "connected", sync: { phase: "done" } });
+          expect(hub.syncing).toEqual([]);
+        }, RECONNECT_WAIT);
+
+      // The old process's hello, once armed, is held where the test says, until it lets it go.
+      let armed = false;
+      const caught = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const landed = Promise.withResolvers<unknown>();
+      const register = hub.register.bind(hub);
+      vi.spyOn(hub, "register").mockImplementation((...args) => {
+        const [, hello] = args;
+        if (!armed || hello.version !== OLD) {
+          return register(...args);
+        }
+        const call = (async () => {
+          if (at === "register") {
+            armed = false;
+            caught.resolve();
+            await release.promise;
+          }
+          return register(...args);
+        })();
+        call.then(landed.resolve, landed.reject);
+        return call;
+      });
+      const markRunner = board.markRunner.bind(board);
+      vi.spyOn(board, "markRunner").mockImplementation(async (...args) => {
+        const [, patch] = args;
+        if (at === "write" && armed && patch.version === OLD) {
+          armed = false;
+          caught.resolve();
+          await release.promise;
+        }
+        return markRunner(...args);
+      });
+
+      const network = cuttable();
+      const old = launch(OLD, network.fetch);
+      await old.start();
+      await synced(OLD);
+      // Its stream drops, so it says hello again, and the server holds that hello. Then the old
+      // process stops, giving the hello up on its side, and the new one starts in its place.
+      armed = true;
+      network.cut();
+      await caught.promise;
+      await old.stop();
+      const fresh = launch(NEW);
+      cleanups.push(async () => {
+        gate.resolve();
+        release.resolve();
+        await fresh.stop();
+      });
+      await fresh.start();
+      await synced(NEW);
+      // The new process takes a turn, and has acknowledged it, before the old hello lands.
+      const first = society.run(dispatch("eng-1", "lab"));
+      await vi.waitFor(() => expect(started.count).toBe(1), TURN_START_WAIT);
+      expect(hub.unacknowledged("laptop")).toEqual([]);
+
+      release.resolve();
+      await landed.promise;
+      const record = await board.readRunner("laptop");
+      expect({
+        version: record.version,
+        status: record.status,
+        sync: record.sync?.phase,
+        syncing: hub.syncing,
+        inFlight: host.turnsOn("laptop").length,
+      }).toEqual({ version: NEW, status: "connected", sync: "done", syncing: [], inFlight: 1 });
+
+      gate.resolve();
+      expect(await first).toMatchObject({ exitReason: "completed" });
+      expect(await society.run(dispatch("eng-1", "lab"))).toMatchObject({
+        runner: "laptop",
+        exitReason: "completed",
+      });
+    },
+  );
+});

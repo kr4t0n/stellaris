@@ -1802,9 +1802,19 @@ export class Board {
     });
   }
 
-  /** Records a runner's connection state and what it offers. A change of state is an operations signal. */
-  async markRunner(name: Name, patch: RunnerPatch): Promise<Runner> {
+  /**
+   * Records a runner's connection state and what it offers. A change of state is an operations
+   * signal. With a `signal`, nothing is written once it has aborted, checked under the lock, so a
+   * write already under way when it aborts lands before any write queued after it: the hub's way
+   * to drop a hello a later one from the runner has replaced.
+   */
+  async markRunner(
+    name: Name,
+    patch: RunnerPatch,
+    options: { readonly signal?: AbortSignal | undefined } = {},
+  ): Promise<Runner> {
     return this.mutex.run(async () => {
+      options.signal?.throwIfAborted();
       const file = this.paths.runner(name);
       if (!(await exists(file))) {
         throw new BoardError("NOT_FOUND", `runner ${name} not found`);

@@ -171,7 +171,7 @@ export function quotaFromRead(raw: unknown, at: Date): CliQuota {
   return quota;
 }
 
-/** A turn Codex ended for the plan's usage limit: limited from then on, until a window resets. */
+/** A turn Codex ended for a usage limit (`isUsageLimit`): limited from then on, until a window resets. */
 export function limitedQuota(known: CliQuota | undefined, at: Date): CliQuota {
   if (known?.status === "limited") {
     return known;
@@ -182,11 +182,19 @@ export function limitedQuota(known: CliQuota | undefined, at: Date): CliQuota {
   );
 }
 
-/** Whether an app-server error says the plan's usage limit ended the turn. */
+/**
+ * The `codexErrorInfo` codes of a limit that holds every turn of the login until it lifts: the
+ * plan's usage limit, and a gateway's spend limit (a 429 `usage_limit_reached` with the code
+ * `spend_limit_reached`), which 0.177.3 gave as `usageLimitExceeded` and 0.178.0 and later give as
+ * `gatewaySpendLimitExceeded`.
+ */
+const USAGE_LIMITS = new Set(["usageLimitExceeded", "gatewaySpendLimitExceeded"]);
+
+/** Whether an app-server error says the plan's usage limit, or a gateway's spend limit, ended the turn. */
 export function isUsageLimit(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    Reflect.get(error, "codexErrorInfo") === "usageLimitExceeded"
-  );
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const code = Reflect.get(error, "codexErrorInfo");
+  return typeof code === "string" && USAGE_LIMITS.has(code);
 }

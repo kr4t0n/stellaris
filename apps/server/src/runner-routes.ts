@@ -85,9 +85,14 @@ export function runnerRoutes(
   // Every post below reads its body whole; the home's git route, which carries packs, is not one.
   const body = limitBody(RUNNER_BODY_LIMIT_BYTES);
 
-  routes.post("/hello", body, async (c) =>
-    c.json(await hub.register(c.get("runner"), RunnerHelloSchema.parse(await c.req.json()))),
-  );
+  routes.post("/hello", body, async (c) => {
+    const runner = c.get("runner");
+    // Its place among the runner's hellos is taken as it arrives, before its body is read, so one
+    // that arrived before it, as an old process's after a restart, writes nothing once this has.
+    const arrived = hub.helloArrived(runner);
+    const hello = RunnerHelloSchema.parse(await c.req.json());
+    return c.json(await hub.register(runner, hello, arrived));
+  });
 
   routes.get("/stream", (c) => {
     const runner = c.get("runner");
@@ -180,7 +185,11 @@ export function runnerRoutes(
   });
 
   routes.post("/sync", body, async (c) => {
-    await hub.boardSync(c.get("runner"), RunnerSyncReportSchema.parse(await c.req.json()));
+    const runner = c.get("runner");
+    // Taken as it arrives, as a hello's place is: a report sent before the runner's next hello
+    // arrived writes nothing once it has.
+    const sentUnder = hub.latestHello(runner);
+    await hub.boardSync(runner, RunnerSyncReportSchema.parse(await c.req.json()), sentUnder);
     return c.json({ ok: true });
   });
 

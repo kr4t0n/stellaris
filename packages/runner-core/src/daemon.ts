@@ -7,6 +7,7 @@ import {
   workspaceConversationOf,
   type AgentEvent,
   type CliKind,
+  type CliQuota,
   type HeldWorkspace,
   type Name,
   type RunnerHelloInput,
@@ -22,7 +23,7 @@ import { TurnControl } from "./control.js";
 import { runnerOs } from "./enroll.js";
 import { describeError } from "./errors.js";
 import { TurnExecutor, type RunnerLog } from "./executor.js";
-import { CliSetupCheck } from "./cli-setup.js";
+import { CliSetupCheck, signedOutQuota } from "./cli-setup.js";
 import { GitIdentityCheck } from "./git-identity.js";
 import { HomeSync } from "./home.js";
 import type { GitOps } from "./git.js";
@@ -49,7 +50,8 @@ export interface RunnerDaemonOptions {
   readonly gitIdentity?: GitIdentityCheck | undefined;
   /**
    * The watch on the offered CLIs' programs and sign-ins, checked for the first hello unless it has
-   * an answer, and again only once a connection has dropped; none unless set.
+   * an answer, for a hello again only once a connection has dropped, and before a quota read of a
+   * CLI it last found signed out; none unless set.
    */
   readonly cliSetup?: CliSetupCheck | undefined;
 }
@@ -452,7 +454,7 @@ export class RunnerDaemon {
         answer(this.executor.models(message.cli));
         return;
       case "quota":
-        answer(this.executor.quota(message.cli));
+        answer(this.quota(message.cli));
         return;
       case "file":
         answer(this.executor.readBranch(message.read));
@@ -493,6 +495,20 @@ export class RunnerDaemon {
         answer(this.executor.sweep(message.conversation, (held) => this.inUse(held)));
         return;
     }
+  }
+
+  /**
+   * A CLI's plan quota, read without a turn, refused at once while the CLI is signed out: agy's read
+   * would wait a minute for a sign-in code nobody can type, as long as the server waits for an
+   * answer. A CLI the last check found signed out is checked again first, so one signed in since
+   * is read as before.
+   */
+  private async quota(cli: CliKind): Promise<CliQuota | null> {
+    const signedOut = (await this.cliSetup?.signedOut(cli)) ?? null;
+    if (signedOut !== null) {
+      throw new Error(signedOutQuota(signedOut));
+    }
+    return this.executor.quota(cli);
   }
 
   /**

@@ -55,8 +55,8 @@ const layout = new RunnerLayout(config.dataDir);
 
 // Checked at startup, before any enrollment, so a gap shows beside the code to approve, each warning
 // again only when its gap changed: the account's git identity, again before every hello, and each
-// offered CLI's program and sign-in, whose answer the first hello sends, checked again only once a
-// connection has dropped.
+// offered CLI's program and sign-in, whose answer the first hello sends, checked again for a hello
+// only once a connection has dropped, and before a quota read while a CLI was signed out.
 const identity = new GitIdentityCheck(log);
 const cliSetup = new CliSetupCheck(log, backends);
 await Promise.all([identity.check(), cliSetup.check()]);

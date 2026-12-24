@@ -82,6 +82,31 @@ class ShellTestCase: XCTestCase {
     }
   }
 
+  /// Expects the refusal a sheet shows as `identifier` to stand whole above the keyboard and its row
+  /// of suggestions, which starts 44 points above the frame XCUITest gives the keyboard, within
+  /// five seconds of both showing, and to stand there still two seconds later. Keeps a picture of
+  /// it as `name`.
+  @MainActor func expectAboveTheKeyboard(
+    _ app: XCUIApplication, _ identifier: String, _ name: String
+  ) {
+    let refusal = app.staticTexts[identifier].firstMatch
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(refusal.waitForExistence(timeout: 20), "\(name) shows no refusal")
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 20), "\(name) has no keyboard")
+    func covered() -> CGFloat {
+      refusal.exists && keyboard.exists
+        ? refusal.frame.maxY - (keyboard.frame.minY - 44) : .infinity
+    }
+    let deadline = Date.now.addingTimeInterval(5)
+    while covered() > 0, Date.now < deadline {
+      RunLoop.current.run(until: .now.addingTimeInterval(0.25))
+    }
+    RunLoop.current.run(until: .now.addingTimeInterval(2))
+    keepScreen(name)
+    XCTAssertLessThanOrEqual(
+      covered(), 0, "the keyboard covers \(name)'s refusal by \(covered()) points")
+  }
+
   /// Opens the plan, or the charter, from the strip above a task's or a proposal's thread, with a
   /// tap two thirds across, clear of what takes touches over it on the outer display: the strip
   /// runs the window's width, 466 points, so from 394 points in it lies under the side column,

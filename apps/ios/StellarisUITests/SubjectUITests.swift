@@ -147,6 +147,58 @@ final class SubjectUITests: ShellTestCase {
     keepScreen("approved")
   }
 
+  /// What the board says as it refuses a decision or an advance shows above the keyboard, with
+  /// the sheet's text kept: an approval's at once, while the keyboard stays up, a rejection's six
+  /// seconds late, before the reason takes the keyboard back, the same one once the sheet has been
+  /// swiped away and opened again, and an advance's, which runs to several lines.
+  @MainActor func testShowsARefusalAboveTheKeyboard() {
+    let app = launch()
+    signIn(app, token: "refused-sheets")
+    expectGeneral(app)
+    // Each sheet's own answer, whatever the one before it gave.
+    continueAfterFailure = true
+    tab(app, "Needs you")
+    pick(app, "proposal-\(reallocation)")
+    pick(app, "decide")
+    let reason = app.textFields["decision-reason"].firstMatch
+    XCTAssertTrue(reason.waitForExistence(timeout: 20), "Decide opens no sheet")
+    reason.tap()
+    reason.typeText("Worth a try.")
+    pick(app, "decision-confirm")
+    expectAboveTheKeyboard(app, "decision-failed", "refused-approval")
+    XCTAssertEqual(reason.value as? String, "Worth a try.", "the refusal took the reason")
+    pick(app, "decision-cancel")
+    XCTAssertTrue(reason.waitForNonExistence(timeout: 20), "Cancel leaves the sheet open")
+
+    pick(app, "decide")
+    XCTAssertTrue(reason.waitForExistence(timeout: 20), "Decide opens no sheet again")
+    app.segmentedControls.firstMatch.buttons["Reject"].tap()
+    reason.tap()
+    reason.typeText("One reviewer keeps up for now.")
+    pick(app, "decision-confirm")
+    expectWaiting([reason], while: app.buttons["decision-confirm"].firstMatch, says: "Deciding…")
+    expectAboveTheKeyboard(app, "decision-failed", "refused-rejection")
+    XCTAssertEqual(
+      reason.value as? String, "One reviewer keeps up for now.", "the refusal took the reason")
+    dragAway(app, app.navigationBars["Decide"].firstMatch)
+    XCTAssertTrue(reason.waitForNonExistence(timeout: 20), "the sheet doesn't go")
+    pick(app, "decide")
+    expectAboveTheKeyboard(app, "decision-failed", "refused-rejection-again")
+    pick(app, "decision-cancel")
+
+    tab(app, "Needs you")
+    pick(app, "stage-\(exportView)")
+    pick(app, "advance")
+    let note = app.textFields["advance-note"].firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 20), "Advance opens no sheet")
+    note.tap()
+    note.typeText("The design is approved.")
+    pick(app, "advance-confirm")
+    expectAboveTheKeyboard(app, "advance-failed", "refused-advance")
+    XCTAssertEqual(
+      note.value as? String, "The design is approved.", "the refusal took the note")
+  }
+
   /// The strip opens a task's stages, and a proposal's charter, in a sheet with no button, each
   /// closed again by a drag down.
   @MainActor func testOpensThePlanAndTheCharter() {

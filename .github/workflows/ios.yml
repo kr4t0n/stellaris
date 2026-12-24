@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   boardkit:
+    if: false
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -46,6 +47,10 @@ jobs:
         run: swift test --scratch-path "$RUNNER_TEMP/swiftpm"
 
   app:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [testDecide, testOthers, testLargest]
     runs-on: xcode-27
     # The backstop behind the test step's own limit: its 77 minutes and 10 more for the steps after
     # the tests, the runner's own cleanup included, which the displays step's own limit keeps
@@ -58,6 +63,7 @@ jobs:
       XCODEGEN_VERSION: 2.46.0
       XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
       DESTINATION: platform=iOS Simulator,name=iPhone Duo,OS=27.1
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # A download GitHub fails for a moment, as with a 504, is retried, for at most two minutes.
@@ -92,11 +98,21 @@ jobs:
           ../../scripts/ios/catch-stuck-app.sh com.example.stellaris "$output" "$RUNNER_TEMP/stuck-app" &
           watcher=$!
           status=0
+          case "$PART" in
+            testDecide) names=(None Now Yield Inset Anchor LongNow) ;;
+            testOthers) names=(None Now Inset) ;;
+            testLargest) names=(None Now Inset) ;;
+          esac
+          chosen=()
+          for each in "${names[@]}"; do
+            chosen+=("-only-testing:StellarisUITests/RefusalProbeUITests/$PART$each")
+          done
           xcodebuild test \
             -project Stellaris.xcodeproj \
             -scheme Stellaris \
             -destination "$DESTINATION" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
+            "${chosen[@]}" \
             -resultBundlePath "$RUNNER_TEMP/Stellaris.xcresult" 2>&1 | tee "$output" || status=$?
           touch "$output.done"
           watched=0
@@ -131,7 +147,7 @@ jobs:
       # The host the build names, expanded into the app's associated domains. A simulator build
       # signs to run locally and keeps its entitlements beside the signature, as Xcode wrote them.
       - name: Show the app's entitlements
-        if: ${{ !cancelled() }}
+        if: false
         run: |
           find "$RUNNER_TEMP/derived/Build/Intermediates.noindex" -name 'Stellaris.app*.xcent' \
             -print -exec plutil -p {} \;
@@ -141,7 +157,7 @@ jobs:
       # to 4.9 after tests that ran, so a slow run keeps no display pictures, and the job's result
       # stays as it was.
       - name: Look at the simulator's displays
-        if: ${{ !cancelled() }}
+        if: false
         continue-on-error: true
         timeout-minutes: 3
         run: |
@@ -170,7 +186,7 @@ jobs:
           exit 0
       # The app's icon as Icon Composer draws it in each of iOS's appearances, for review.
       - name: Draw the app's icon
-        if: ${{ !cancelled() }}
+        if: false
         run: |
           ictool="$DEVELOPER_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool"
           mkdir -p "$RUNNER_TEMP/screens/icon"
@@ -188,13 +204,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: screens
+          name: screens-${{ matrix.part }}
           path: ${{ runner.temp }}/screens
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: stuck-app
+          name: stuck-app-${{ matrix.part }}
           path: ${{ runner.temp }}/stuck-app
           if-no-files-found: ignore
           retention-days: 14

@@ -90,6 +90,15 @@ A Claude turn that used subagents produced three extra `system/init` messages wi
 
 `supportedModels()` begins with `default`, the CLI's own choice, resolving to a real model; `modelOptions` drops it and marks the first model it resolves to as the default, since the interface offers "CLI default" as clearing the setting rather than pinning `default`.
 
+### Claude's unset effort is asked of the CLI, model by model
+
+`supportedModels()` lists each model's effort levels but not the one it runs when a turn sets none, and no fixed level stands in for it: against a stub on Agent SDK 0.3.355, a turn with none set sent `medium` on Opus 5.6, Sonnet 5.6, Fable 5.2, and Haiku 5.5, `high` on Opus 5, and `xhigh` on Opus 4.7, where the adapter had named `high` for all. So `listModels` sets each listed model in turn on the query it lists with (`applyFlagSettings({ model })`) and takes `applied.effort` from `getSettings()`, the effort the CLI's next message would send, as its `defaultEffort`.
+
+- `getSettings()` is on the SDK's query at runtime but not in its types. If a release drops it or changes its answer, the models are listed with no default, and `effort.test.ts`, which runs a turn of the bundled CLI on each model it lists and compares, fails.
+- `setModel()` would do as well but for its check of an id: for one other than an alias it can send the model service a one-token request, as it did for the id `ANTHROPIC_MODEL` puts in the list.
+- The CLI passes over an id it may not run, as under `availableModels`, with no error, and goes on answering for the model before. So a level counts only when `applied.model` is the model the row resolves to.
+- The list is the runner's, not a project's: a project whose `.claude/settings.json` sets `effortLevel` runs its unset turns at that level, whatever the list says.
+
 ## Codex
 
 ### The Codex app server speaks newline-delimited JSON-RPC over stdio

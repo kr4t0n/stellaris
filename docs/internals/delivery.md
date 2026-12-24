@@ -96,7 +96,7 @@ A release happens only when the user asks: a `chore(release): x.y.z` commit on `
 
 ### pnpm 12's deploy is not offline
 
-`pnpm fetch` takes no `--frozen-lockfile`, since it always reads the lockfile, and `pnpm install --offline` works from what it fetched, but `pnpm deploy` checks the deployed lockfile against the supply-chain policy (`minimumReleaseAge`), which needs the registry's metadata: run offline, it failed with `ERR_PNPM_NO_OFFLINE_META` for any package whose metadata was not cached. The server's Dockerfile deploys with the network.
+`pnpm fetch` always reads the lockfile, with no need of `--frozen-lockfile`, and `pnpm install --offline` works from what it fetched, but `pnpm deploy` checks the deployed lockfile against the supply-chain policy (`minimumReleaseAge`), which needs the registry's metadata: run offline, it failed with `ERR_PNPM_NO_OFFLINE_META` for any package whose metadata was not cached. The server's Dockerfile deploys with the network.
 
 ### oxfmt reads Helm templates as YAML
 

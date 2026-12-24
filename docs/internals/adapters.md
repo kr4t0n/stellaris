@@ -92,7 +92,7 @@ A Claude turn that used subagents produced three extra `system/init` messages wi
 
 ### Claude's unset effort is asked of the CLI, model by model
 
-`supportedModels()` lists each model's effort levels but not the one it runs when a turn sets none, and no fixed level stands in for it: against a stub on Agent SDK 0.3.355, a turn with none set sent `medium` on Opus 5.6, Sonnet 5.6, Fable 5.2, and Haiku 5.5, `high` on Opus 5, and `xhigh` on Opus 4.7, where the adapter had named `high` for all. So `listModels` sets each listed model in turn on the query it lists with (`applyFlagSettings({ model })`) and takes `applied.effort` from `getSettings()`, the effort the CLI's next message would send, as its `defaultEffort`.
+`supportedModels()` lists each model's effort levels but not the one it runs when a turn sets none, and no fixed level stands in for it: against a stub on Agent SDK 0.3.358, a turn with none set sent `medium` on Opus 5.6, Sonnet 5.6, Fable 5.2, and Haiku 5.5, `high` on Opus 5, and `xhigh` on Opus 4.7, where the adapter had named `high` for all. So `listModels` sets each listed model in turn on the query it lists with (`applyFlagSettings({ model })`) and takes `applied.effort` from `getSettings()`, the effort the CLI's next message would send, as its `defaultEffort`.
 
 - `getSettings()` is on the SDK's query at runtime but not in its types. If a release drops it or changes its answer, the models are listed with no default, and `effort.test.ts`, which runs a turn of the bundled CLI on each model it lists and compares, fails.
 - `setModel()` would do as well but for its check of an id: for one other than an alias it can send the model service a one-token request, as it did for the id `ANTHROPIC_MODEL` puts in the list.

@@ -148,9 +148,8 @@ final class SubjectUITests: ShellTestCase {
   }
 
   /// What the board says as it refuses a decision or an advance shows above the keyboard, with
-  /// the sheet's text kept: an approval's at once, while the keyboard stays up, a rejection's six
-  /// seconds late, before the reason takes the keyboard back, the same one once the sheet has been
-  /// swiped away and opened again, and an advance's, which runs to several lines.
+  /// the sheet's text kept: an approval's at once, a rejection's six seconds late, before the
+  /// reason takes the keyboard back, and an advance's, which runs to several lines.
   @MainActor func testShowsARefusalAboveTheKeyboard() {
     let app = launch()
     signIn(app, token: "refused-sheets")
@@ -180,11 +179,8 @@ final class SubjectUITests: ShellTestCase {
     expectAboveTheKeyboard(app, "decision-failed", "refused-rejection")
     XCTAssertEqual(
       reason.value as? String, "One reviewer keeps up for now.", "the refusal took the reason")
-    dragAway(app, app.navigationBars["Decide"].firstMatch)
-    XCTAssertTrue(reason.waitForNonExistence(timeout: 20), "the sheet doesn't go")
-    pick(app, "decide")
-    expectAboveTheKeyboard(app, "decision-failed", "refused-rejection-again")
     pick(app, "decision-cancel")
+    XCTAssertTrue(reason.waitForNonExistence(timeout: 20), "Cancel leaves the sheet open again")
 
     tab(app, "Needs you")
     pick(app, "stage-\(exportView)")

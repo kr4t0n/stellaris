@@ -27,10 +27,8 @@ struct SheetForm<Fields: View>: View {
       .onChange(of: refusal) {
         show(with: proxy)
       }
-      // As the inset passes the home indicator's 34 points, not once the keyboard is up: that late,
-      // the scroll hides the sheet's title even over a short text, and a drag down then scrolls the
-      // form rather than closing the sheet. Only as it passes, since the inset grows on while the
-      // sheet is dragged away.
+      // As the inset passes the home indicator's 34 points, so the form moves with the keyboard.
+      // Only as it passes, since the inset grows on while the sheet is dragged away.
       .onScrollGeometryChange(for: Bool.self) { geometry in
         geometry.contentInsets.bottom > 44
       } action: { _, covered in

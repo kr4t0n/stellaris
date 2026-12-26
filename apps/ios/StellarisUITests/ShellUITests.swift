@@ -70,8 +70,8 @@ class ShellTestCase: XCTestCase {
   }
 
   /// Expects a sheet's `fields` to take no typing while its action goes: once `button` says
-  /// `label`, as it does until the answer, which the fake board gives the token `slow-sheets` six
-  /// seconds late.
+  /// `label`, as it does until the answer, which the fake board gives six seconds late for the
+  /// token `slow-sheets`, and for a rejection with `refused-sheets`.
   @MainActor func expectWaiting(
     _ fields: [XCUIElement], while button: XCUIElement, says label: String
   ) {
@@ -80,6 +80,39 @@ class ShellTestCase: XCTestCase {
     for field in fields {
       XCTAssertFalse(field.isEnabled, "\(field.identifier) takes typing while it says \(label)")
     }
+  }
+
+  /// Expects the refusal a sheet shows as `identifier` to stand whole between the sheet's title
+  /// bar, which ends 82 points down the window, and the keyboard's row of suggestions, which starts
+  /// 44 points above the frame XCUITest gives the keyboard, within five seconds of both showing,
+  /// and to stand there still two seconds later. Keeps a picture of it as `name`.
+  @MainActor func expectAboveTheKeyboard(
+    _ app: XCUIApplication, _ identifier: String, _ name: String
+  ) {
+    let refusal = app.staticTexts[identifier].firstMatch
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(refusal.waitForExistence(timeout: 20), "\(name) shows no refusal")
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 20), "\(name) has no keyboard")
+    func covered() -> (bar: CGFloat, keyboard: CGFloat) {
+      guard refusal.exists, keyboard.exists else {
+        return (.infinity, .infinity)
+      }
+      let frame = refusal.frame
+      return (82 - frame.minY, frame.maxY - (keyboard.frame.minY - 44))
+    }
+    var by = covered()
+    let deadline = Date.now.addingTimeInterval(5)
+    while max(by.bar, by.keyboard) > 0, Date.now < deadline {
+      RunLoop.current.run(until: .now.addingTimeInterval(0.25))
+      by = covered()
+    }
+    RunLoop.current.run(until: .now.addingTimeInterval(2))
+    keepScreen(name)
+    by = covered()
+    XCTAssertLessThanOrEqual(
+      by.bar, 0, "the title bar covers \(name)'s refusal by \(by.bar) points")
+    XCTAssertLessThanOrEqual(
+      by.keyboard, 0, "the keyboard covers \(name)'s refusal by \(by.keyboard) points")
   }
 
   /// Opens the plan, or the charter, from the strip above a task's or a proposal's thread, with a

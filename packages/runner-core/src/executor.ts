@@ -52,7 +52,14 @@ import {
 import { renderClaudeMcpConfig, renderCodexMcpConfig } from "./config-home.js";
 import { TurnControl } from "./control.js";
 import { describeError } from "./errors.js";
-import { ExecaGit, taskBranch, type GitAuth, type GitOps, type RemoteSync } from "./git.js";
+import {
+  ExecaGit,
+  taskBranch,
+  type GitAuth,
+  type GitOps,
+  type RemoteSync,
+  type Rewritten,
+} from "./git.js";
 import { readTurnImage, TurnImageFolders, type ImagePlaces } from "./images.js";
 import type { RunnerLayout } from "./layout.js";
 import {
@@ -188,6 +195,8 @@ export class TurnExecutor {
   private readonly fetchIntervalMs: number;
   /** When each project's remote was last fetched, and why the last fetch failed, if it did. */
   private readonly fetched = new Map<Name, { at: number; error?: string | undefined }>();
+  /** Where each project's default branch moved when the remote rewrote its own, until a turn is told. */
+  private readonly rewritten = new Map<Name, Rewritten>();
   /** Projects whose default branch could not be guarded, said once each. */
   private readonly unguarded = new Set<Name>();
   /**
@@ -589,6 +598,7 @@ export class TurnExecutor {
       const clone = await exists(path.join(repoDir, ".git"));
       await rm(repoDir, { recursive: true, force: true });
       this.fetched.delete(slug);
+      this.rewritten.delete(slug);
       this.unguarded.delete(slug);
       this.log.info(
         { project: slug, worktrees: worktrees.length, clone },
@@ -759,8 +769,9 @@ export class TurnExecutor {
   }
 
   /**
-   * Fetches the project's remote, at most once per interval, and fast-forwards the local branches
-   * that follow it. A failed fetch is reported until a later one succeeds; nothing here fails a turn.
+   * Fetches the project's remote, at most once per interval, and moves the local branches that
+   * follow it. A failed fetch is reported until a later one succeeds, and a move to a rewritten
+   * default branch until a turn is told, since a landing may make it; nothing here fails a turn.
    */
   private async syncRemote(repoDir: string, repo: ProjectRepo, force = false): Promise<RemoteSync> {
     if (repo.origin === null) {
@@ -774,8 +785,22 @@ export class TurnExecutor {
       if (fetch) {
         this.fetched.set(repo.slug, { at: now, error: sync.fetchError });
       }
+      if (sync.rewritten !== undefined) {
+        const { from, to } = sync.rewritten;
+        this.log.warn(
+          { project: repo.slug, branch: repo.defaultBranch, from, to },
+          "moved the default branch to the remote's rewritten one, since the remote had held every commit it had",
+        );
+        const untold = this.rewritten.get(repo.slug);
+        this.rewritten.set(repo.slug, { from: untold?.from ?? from, to });
+      }
       const error = this.fetched.get(repo.slug)?.error;
-      return { ...sync, ...(error === undefined ? {} : { fetchError: error }) };
+      const rewritten = this.rewritten.get(repo.slug);
+      return {
+        ...sync,
+        ...(error === undefined ? {} : { fetchError: error }),
+        ...(rewritten === undefined ? {} : { rewritten }),
+      };
     } catch (error) {
       this.log.warn({ project: repo.slug, error: String(error) }, "could not follow the remote");
       return {};
@@ -887,7 +912,13 @@ export class TurnExecutor {
       if (!(await this.git.branchExists(repoDir, request.branch))) {
         return { ok: true, detail: "nothing to land, since the task left no branch" };
       }
-      return this.git.merge(repoDir, request.repo.defaultBranch, request.branch);
+      const base = request.repo.defaultBranch;
+      const { own, dropped } = await this.git.branchWork(repoDir, request.branch, base);
+      if (own.total === 0 && dropped > 0) {
+        // Nobody worked on it, and merging it would bring back what the remote dropped.
+        await this.git.followBase(repoDir, request.branch, base);
+      }
+      return this.git.merge(repoDir, base, request.branch);
     });
   }
 
@@ -1141,6 +1172,7 @@ export class TurnExecutor {
       await this.ensureDefaultBranch(repoDir, repo);
       await this.guard(repoDir, repo);
       const remote = await this.syncRemote(repoDir, repo);
+      this.rewritten.delete(repo.slug);
       if (workspace.kind === "task") {
         const branch = taskBranch(workspace.taskId);
         await this.git.ensureBranch(repoDir, branch, base);
@@ -1157,15 +1189,18 @@ export class TurnExecutor {
           base,
           holder === null,
         );
+        const state = await this.git.worktreeState(cwd);
         const report: WorkspaceReport = {
           defaultBranch: base,
           remote,
           worktree: {
             kind: "task",
             branch,
+            atTip: state.head === (await this.git.head(repoDir, branch)),
             holder,
+            work: await this.git.branchWork(repoDir, branch, base),
             beyond: await this.git.beyondBranch(cwd, branch, base),
-            state: await this.git.worktreeState(cwd),
+            state,
             behind: await this.git.ahead(repoDir, branch, base, LISTED),
           },
         };
@@ -1187,8 +1222,7 @@ export class TurnExecutor {
       const ownWorktree = this.ownWorktree(job.agent, workspace);
       if (ownWorktree === null) {
         const before = await this.git.worktreeState(pairWorktree);
-        const moved =
-          before.branch === own && (await this.git.fastForwardWorktree(pairWorktree, base));
+        const moved = before.branch === own && (await this.git.followWorktree(pairWorktree, base));
         const report: WorkspaceReport = {
           defaultBranch: base,
           remote,
@@ -1196,7 +1230,7 @@ export class TurnExecutor {
             kind: "home",
             branch: own,
             state: moved ? await this.git.worktreeState(pairWorktree) : before,
-            ownCommits: (await this.git.ahead(repoDir, base, own, LISTED)).commits,
+            ownCommits: (await this.git.branchWork(repoDir, own, base)).own,
             moved,
             behind: await this.git.ahead(pairWorktree, "HEAD", base, LISTED),
           },

@@ -1,4 +1,4 @@
-import type { Ahead, Listed, RemoteSync, WorktreeState } from "./git.js";
+import type { Ahead, BranchWork, Listed, RemoteSync, WorktreeState } from "./git.js";
 
 /**
  * What a turn's prompt says of its workspace once the runner has prepared it. Code keeps refs and
@@ -12,6 +12,9 @@ export interface WorkspaceReport {
         /** A task's worktree: what landed on the default branch since its branch forked. */
         readonly kind: "task";
         readonly branch: string;
+        /** Whether the worktree is at the branch's tip, which uncommitted changes may keep it from. */
+        readonly atTip: boolean;
+        readonly work: BranchWork;
         /** Who holds the task's stage when it is not this turn's citizen, which leaves it the branch. */
         readonly holder: string | null;
         /** Commits the worktree holds that the task's branch lacks, by `GitOps.beyondBranch`. */
@@ -60,16 +63,35 @@ export function renderWorkspaceReport(report: WorkspaceReport): string {
       `This runner's ${base} and origin/${base} have diverged: ${commits(remote.diverged.here)} only here and ${commits(remote.diverged.there)} only on the remote. Nothing here merges them.`,
     );
   }
+  if (remote.rewritten !== undefined) {
+    notes.push(
+      `origin/${base} was rewritten, so this runner's ${base} moved with it, from ${remote.rewritten.from} to ${remote.rewritten.to}. Every commit that left ${base} had been on origin/${base}, and the clone keeps them.`,
+    );
+  }
   const { state } = worktree;
   if (worktree.kind === "task") {
+    const { own, dropped } = worktree.work;
     if (worktree.behind.commits.total > 0) {
+      const { files } = worktree.behind;
+      const changing = files.total > 0 ? `, changing ${listed(files)}` : "";
+      const decision = dropped > 0 ? "" : ` Merging ${base} into it is your decision.`;
       notes.push(
-        `${commits(worktree.behind.commits.total)} landed on ${base} since your branch ${worktree.branch} left it, changing ${listed(worktree.behind.files)}. Merging ${base} into it is your decision.`,
+        `${commits(worktree.behind.commits.total)} landed on ${base} since your branch ${worktree.branch} left it${changing}.${decision}`,
+      );
+    }
+    if (dropped > 0 && own.total > 0) {
+      notes.push(
+        `${worktree.branch} still holds ${commits(dropped)} that origin/${base} dropped when it was rewritten. A landing or a pull request from it brings ${dropped === 1 ? "it" : "them"} back, with ${base} merged into it or not. Its own work is ${listed(own)}: putting that alone on ${base}, by a rebase or a cherry-pick, is your decision.`,
       );
     }
     if (worktree.beyond.total > 0) {
       notes.push(
         `This worktree holds commits that ${worktree.branch} lacks, so it was left where it is rather than switched to ${worktree.branch}: ${listed(worktree.beyond)}. The runner moves ${worktree.branch} on to them when a turn in this task ends with the branch free, if they build on its tip; if it has moved on without them, put what matters on it yourself, by a merge or a cherry-pick, and drop the rest.`,
+      );
+    } else if (!worktree.atTip) {
+      const onto = worktree.holder === null ? worktree.branch : `--detach ${worktree.branch}`;
+      notes.push(
+        `This worktree was left at ${state.head.slice(0, 7)}, off the tip of ${worktree.branch}, because moving it would overwrite what is uncommitted here: ${listed(state.uncommitted)}. Stash that, run \`git switch ${onto}\`, and put it back before you commit.`,
       );
     } else if (state.branch === null) {
       const why =

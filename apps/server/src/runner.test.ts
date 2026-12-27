@@ -3781,6 +3781,132 @@ describe("turns on a runner over the runner protocol", () => {
     }
   });
 
+  it("follows a default branch the remote rewrote, tells the next turn once, and tells a task's what its branch still holds of the old one", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const origin = path.join(remote, "origin.git");
+      const author = path.join(remote, "author");
+      const asUser = (...args: string[]) =>
+        execa("git", ["-c", "user.name=u", "-c", "user.email=u@x", ...args], { cwd: author });
+      const commit = async (file: string, text: string): Promise<void> => {
+        await writeFile(path.join(author, file), `${text}\n`, "utf8");
+        await asUser("add", file);
+        await asUser("commit", "-qm", text);
+      };
+      await execa("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
+      await execa("git", ["clone", "--quiet", origin, author]);
+      await commit("first.txt", "first");
+      await commit("second.txt", "second");
+      await asUser("push", "--quiet", "origin", "HEAD:main");
+
+      const { board } = await Board.init(dir, { name: "rewritten" });
+      await board.addProject(USER, { slug: "demo", repo: origin, onDone: "merge" });
+      await board.setRoleCharter(USER, {
+        name: "engineer",
+        purpose: "Builds.",
+        verbs: [...MEMBER_VERBS],
+        wakeTriggers: ["heartbeat"],
+      });
+      for (const name of ["eng-1", "eng-2"]) {
+        await board.addAgent(USER, {
+          name,
+          role: "engineer",
+          cli: "claude",
+          memberships: ["demo"],
+        });
+      }
+      let prompt = "";
+      let script: ((cwd: string) => Promise<void>) | null = null;
+      const { run, runner, hub } = await start(board, {
+        kind: "claude",
+        newSession: () => Promise.resolve("session-1"),
+        runTurn: async (request) => {
+          prompt = request.prompt;
+          await script?.(request.spec.cwd);
+          script = null;
+          return completed("done");
+        },
+      });
+      const turn = (agent: string, task?: string): Promise<unknown> =>
+        run({
+          agent,
+          project: "demo",
+          ...(task === undefined ? {} : { thread: { id: task, task: true } }),
+          trigger: { kind: "manual" as const, fromUser: true, reason: "test" },
+          priority: 1,
+        });
+      const rev = async (ref: string, cwd = runner.paths.repo("demo")): Promise<string> =>
+        (await execa("git", ["rev-parse", ref], { cwd })).stdout;
+      const writes = (file: string) => async (cwd: string) => {
+        await writeFile(path.join(cwd, file), "changed\n", "utf8");
+      };
+
+      const worked = await board.createTask(USER, { project: "demo", title: "worked" });
+      script = writes("work.txt");
+      await turn("eng-1", worked.id);
+      const held = await board.createTask(USER, { project: "demo", title: "held" });
+      await board.claimTask({ name: "eng-1", role: "engineer" }, { task_id: held.id });
+      script = writes("second.txt");
+      await turn("eng-2", held.id);
+      await turn("eng-1");
+      const old = await rev("main");
+
+      await asUser("reset", "-q", "--hard", "HEAD~1");
+      await commit("second.txt", "second, rewritten");
+      await asUser("push", "--quiet", "--force", "origin", "HEAD:main");
+      const now = await rev("HEAD", author);
+
+      const said = `origin/main was rewritten, so this runner's main moved with it, from ${old} to ${now}.`;
+      await turn("eng-1");
+      expect(prompt).toContain(said);
+      expect(prompt).not.toContain("diverged");
+      expect(await rev("main")).toBe(now);
+      expect(await rev("agent/eng-1")).toBe(now);
+      expect(await rev(`task/${held.id}`)).toBe(now);
+      await turn("eng-1");
+      expect(prompt).not.toContain("## Your workspace");
+
+      // What a branch with work of its own still holds of the old one is told on every turn there.
+      const tip = await rev(`task/${worked.id}`);
+      for (let times = 0; times < 2; times += 1) {
+        await turn("eng-1", worked.id);
+        expect(prompt).toContain(
+          `1 commit landed on main since your branch task/${worked.id} left it, changing \`second.txt\`.\n`,
+        );
+        expect(prompt).toContain(
+          `task/${worked.id} still holds 1 commit that origin/main dropped when it was rewritten. A landing or a pull request from it brings it back, with main merged into it or not. Its own work is \`${tip.slice(0, 7)} wip: left uncommitted by eng-1 at the end of a turn\`: `,
+        );
+        expect(prompt).not.toContain("Merging main into it is your decision");
+      }
+      expect(await rev(`task/${worked.id}`)).toBe(tip);
+
+      // A worktree whose uncommitted changes the move would overwrite stays, and its turn hears why.
+      await turn("eng-2", held.id);
+      expect(prompt).toContain(
+        `This worktree was left at ${old.slice(0, 7)}, off the tip of task/${held.id}, because moving it would overwrite what is uncommitted here: \` M second.txt\`. Stash that, run \`git switch --detach task/${held.id}\`, and put it back before you commit.`,
+      );
+      await expect(
+        readFile(path.join(runner.paths.taskWorktree("eng-2", held.id), "second.txt"), "utf8"),
+      ).resolves.toBe("changed\n");
+
+      // A move a landing makes has no prompt of its own, so the project's next turn is told.
+      const idle = await board.createTask(USER, { project: "demo", title: "idle" });
+      await turn("eng-1");
+      await asUser("commit", "-q", "--amend", "-m", "second, rewritten again");
+      await asUser("push", "--quiet", "--force", "origin", "HEAD:main");
+      const last = await rev("HEAD", author);
+      const eng = { name: "eng-1", role: "engineer" };
+      await board.claimTask(eng, { task_id: idle.id });
+      await board.advanceTask(eng, { task_id: idle.id });
+      expect(await hub.completeTask("demo", idle.id)).toBe("done");
+      expect(await rev("main")).toBe(last);
+      await turn("eng-1");
+      expect(prompt).toContain(`moved with it, from ${now} to ${last}.`);
+    } finally {
+      await rm(remote, { recursive: true, force: true });
+    }
+  });
+
   it("keeps an ended conversation's workspace that holds work on no branch for a closing turn, then lets it go", async () => {
     const { board } = await Board.init(dir, { name: "leftovers" });
     await board.addProject(USER, { slug: "demo" });

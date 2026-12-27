@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { MOVE_PACK_LIMIT_BYTES, moveTransferMs, type ProjectRepo } from "@stellaris/shared";
 import { execa } from "execa";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TurnExecutor, type MoveRemote } from "./executor.js";
 import { ExecaGit, type GitAuth } from "./git.js";
 import { RunnerLayout } from "./layout.js";
@@ -100,5 +100,76 @@ describe("a project's move on a runner", () => {
     expect(c.git.clocks).toEqual([
       { op: "clone", timeoutMs: moveTransferMs(MOVE_PACK_LIMIT_BYTES) },
     ]);
+  });
+});
+
+describe("a landing after the remote rewrote the default branch", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-executor-"));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("brings nothing the remote dropped back from a branch nobody worked on, and logs where the default branch moved", async () => {
+    const origin = path.join(dir, "origin.git");
+    const seed = path.join(dir, "seed");
+    const user = (...args: string[]) =>
+      execa("git", ["-c", "user.name=u", "-c", "user.email=u@x", ...args], { cwd: seed });
+    const head = async (repo: string, ref: string) =>
+      (await execa("git", ["rev-parse", ref], { cwd: repo })).stdout;
+    await execa("git", ["init", "-q", "-b", "main", seed]);
+    await user("commit", "-q", "--allow-empty", "-m", "root");
+    await user("commit", "-q", "--allow-empty", "-m", "secret");
+    await execa("git", ["clone", "-q", "--bare", seed, origin]);
+
+    const project: ProjectRepo = {
+      slug: "demo",
+      origin,
+      defaultBranch: "main",
+      boardLands: true,
+    };
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const git = new ExecaGit();
+    const layout = new RunnerLayout(path.join(dir, "a"));
+    const executor = new TurnExecutor({
+      layout,
+      backends: {},
+      runnerName: () => "a",
+      git,
+      log,
+      serverUrl: "http://127.0.0.1:1",
+    });
+    const repo = await git.ensureRepo(project, layout.repo("demo"));
+    const branch = `task/${MOVE}`;
+    await git.ensureBranch(repo, branch, "main");
+    const from = await head(repo, "main");
+    await user("commit", "-q", "--amend", "--allow-empty", "-m", "no secret");
+    await user("push", "-qf", origin, "main");
+    const to = await head(seed, "main");
+
+    expect(await executor.land({ repo: project, branch })).toMatchObject({ ok: true });
+    expect(await head(repo, "main")).toBe(to);
+    expect(await head(repo, branch)).toBe(to);
+    expect(log.warn.mock.calls).toEqual([
+      [{ project: "demo", branch: "main", from, to }, expect.stringContaining("rewritten")],
+    ]);
+
+    // One with work of its own stays at its tip when its landing is asked for again, since what a
+    // landed branch changed is read from there.
+    const worked = "task/01BX5ZZKBKACTAV9WEVGEMMVRZ";
+    await git.ensureBranch(repo, worked, "main");
+    const worktree = path.join(dir, "worked");
+    await git.ensureTaskWorktree(repo, worktree, worked, "main");
+    await writeFile(path.join(worktree, "work.txt"), "work\n", "utf8");
+    await git.handBack(worktree, null, { name: "eng-1", email: "eng-1@x" });
+    const work = await head(repo, worked);
+    for (let times = 0; times < 2; times += 1) {
+      expect(await executor.land({ repo: project, branch: worked })).toMatchObject({ ok: true });
+      expect(await head(repo, worked)).toBe(work);
+    }
   });
 });

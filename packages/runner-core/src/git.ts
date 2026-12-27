@@ -510,7 +510,10 @@ interface RefMove {
   readonly to: string | null;
   /** When, in seconds. */
   readonly at: number;
-  /** Who, as git knew them: the runner's own commands name `BOARD_EMAIL`, and no one else's do. */
+  /**
+   * Who, as git knew them: the runner's own commands name `BOARD_EMAIL`, but for the push in
+   * `settleTaskBranch`, and no one else's do.
+   */
   readonly email: string;
   /** Git's words for how, as `commit: <subject>` or `reset: moving to <commit>`. */
   readonly how: string;
@@ -913,6 +916,8 @@ export class ExecaGit implements GitOps {
     // which `worktree list` shows as detached, and that worktree's hand-back settles what builds
     // on the tip; it is refused too unless a fast-forward under the ref's lock, so a commit that
     // reached the branch since its tip was read, as another turn's hand-back makes, stays on it.
+    // Git logs the move under the runner account's address, not `BOARD_EMAIL`, as `onlyLeft` needs:
+    // under that one, a dropped commit a turn put back would count as only left on the branch.
     const moved = await git(
       ["push", "--quiet", "--no-verify", ".", `${furthest.head}:refs/heads/${branch}`],
       repoDir,

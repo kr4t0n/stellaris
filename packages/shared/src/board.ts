@@ -1153,6 +1153,13 @@ export interface Knowledge extends KnowledgeFrontmatter {
   readonly body: string;
 }
 
+/** The SHA-256, in hex, of a text's UTF-8 bytes as its file holds it below the frontmatter. */
+const BodySha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** What `write_knowledge` answers to edits: the topic's record with its text's hash, not its text. */
+export const EditedKnowledgeSchema = KnowledgeSchema.extend({ bodySha256: BodySha256Schema });
+export type EditedKnowledge = z.infer<typeof EditedKnowledgeSchema>;
+
 /**
  * A project's dashboard, the status page its view shows. `revision` counts its updates, and an
  * update names the revision it replaces, so two turns never overwrite each other unseen.
@@ -1166,6 +1173,12 @@ export const DashboardSchema = z.object({
   body: z.string(),
 });
 export type Dashboard = z.infer<typeof DashboardSchema>;
+
+/** What `update_dashboard` answers to edits: the dashboard's record with its text's hash, not its text. */
+export const EditedDashboardSchema = DashboardSchema.omit({ body: true }).extend({
+  bodySha256: BodySha256Schema,
+});
+export type EditedDashboard = z.infer<typeof EditedDashboardSchema>;
 
 /**
  * The conversation a proposal was filed from, which its decision wakes the proposer in: a thread's,

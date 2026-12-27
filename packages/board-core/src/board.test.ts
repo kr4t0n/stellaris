@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {
   type TurnExitReason,
   type TurnRecord,
   type Ulid,
+  type VerbName,
 } from "@stellaris/shared";
 import { execa } from "execa";
 import { ulid } from "ulid";
@@ -182,6 +184,32 @@ function cut(who: string): object {
     message: expect.stringContaining(`while ${who} is in a turn there`),
   };
 }
+
+/** Demo's topic `notes` and its dashboard with one text at revision 1, and how each verb names its own. */
+async function twoTexts(board: Board) {
+  const body = "# Notes\n\nport 80, port 81\n";
+  const topic = { project: "demo", topic: "notes" };
+  await board.invoke(ENG, "write_knowledge", { ...topic, body, revision: 0 });
+  await board.invoke(ENG, "update_dashboard", { project: "demo", body, revision: 0 });
+  /** Everything a write changes: both files, the log, and the channel its notice goes to. */
+  const stored = async (): Promise<unknown[]> => [
+    await readFile(board.paths.projectKnowledgeFile("demo", "notes"), "utf8"),
+    await readFile(board.paths.dashboard("demo"), "utf8"),
+    (await board.readEvents(null)).length,
+    (await board.listChannel("demo/general")).length,
+  ];
+  const refusal = (verb: VerbName, input: object): Promise<unknown> =>
+    board.invoke(ENG, verb, input).then(
+      () => "written",
+      (error: unknown) => error,
+    );
+  const verbs = [
+    { verb: "write_knowledge", where: topic, subject: "the knowledge topic notes of demo" },
+    { verb: "update_dashboard", where: { project: "demo" }, subject: "the dashboard of demo" },
+  ] as const;
+  return { body, stored, refusal, verbs };
+}
+const RETITLED = { old: "# Notes", new: "# Ports" };
 
 describe("Board", () => {
   let dir: string;
@@ -4616,6 +4644,133 @@ describe("Board", () => {
       revision: 0,
     });
     expect(norms).toMatchObject({ revision: 1, updatedBy: "user" });
+  });
+
+  it("edits a knowledge topic in place and answers with the stored text's hash, not the text", async () => {
+    const { board } = await society();
+    const topic = { project: "demo", topic: "testing" };
+    await board.invoke(ENG, "write_knowledge", {
+      ...topic,
+      body: "# Testing\n\n- Run the tests with uv.\n- Fixtures: none.\n- Café: open.",
+      revision: 0,
+    });
+    const answer = await board.invoke(REV, "write_knowledge", {
+      ...topic,
+      // The second edit's old text is there only once the first is made, and `$&` is plain text.
+      edits: [
+        { old: "- Fixtures: none.\n", new: "- Fixtures: tests/data.\n" },
+        { old: "tests/data", new: "tests/$&" },
+        { old: "- Run the tests with uv.\n", new: "" },
+      ],
+      revision: 1,
+    });
+    const file = await readFile(board.paths.projectKnowledgeFile("demo", "testing"), "utf8");
+    const stored = "# Testing\n\n- Fixtures: tests/$&.\n- Café: open.\n";
+    expect(file.endsWith(`\n---\n${stored}`)).toBe(true);
+    expect((await board.listKnowledge("demo"))[0]?.body).toBe(stored);
+    expect(answer).toEqual({
+      ...topic,
+      revision: 2,
+      updatedBy: "rev-1",
+      updatedAt: now().toISOString(),
+      bodySha256: createHash("sha256").update(stored).digest("hex"),
+    });
+    // The write is told as a whole text's is.
+    expect((await board.readEvents(null)).at(-2)).toMatchObject({
+      type: "knowledge.written",
+      actor: "rev-1",
+      payload: { ...topic, replaced: true, revision: 2 },
+    });
+    expect((await board.listChannel("demo/general")).at(-1)).toMatchObject({
+      author: "rev-1",
+      notice: { kind: "knowledge", action: "updated", topic: "testing" },
+    });
+  });
+
+  it("edits a dashboard in place and answers with the stored text's hash, not the text", async () => {
+    const { board } = await society();
+    const begun = (await board.readDashboard("demo")).body;
+    const answer = await board.invoke(ENG, "update_dashboard", {
+      project: "demo",
+      edits: [{ old: begun, new: "# Demo\n\nGreen." }],
+      revision: 0,
+    });
+    const stored = "# Demo\n\nGreen.\n";
+    const file = await readFile(board.paths.dashboard("demo"), "utf8");
+    expect(file.endsWith(`\n---\n${stored}`)).toBe(true);
+    expect(answer).toEqual({
+      project: "demo",
+      revision: 1,
+      updatedBy: "eng-1",
+      updatedAt: now().toISOString(),
+      bodySha256: createHash("sha256").update(stored).digest("hex"),
+    });
+    expect((await board.readEvents(null)).at(-1)).toMatchObject({
+      type: "dashboard.updated",
+      payload: { project: "demo", revision: 1 },
+    });
+  });
+
+  it("writes none of the edits when one's old text is not there exactly once, or no text is left", async () => {
+    const { board } = await society();
+    const { body, stored, refusal, verbs } = await twoTexts(board);
+    const before = await stored();
+    for (const { verb, where, subject } of verbs) {
+      const cases = [
+        // The first edit took the second's old text away.
+        [[RETITLED, { old: "# Notes", new: "x" }], `edit 2 of 2 to ${subject} matched 0 times`],
+        [
+          [RETITLED, { old: "port", new: "x" }, RETITLED],
+          `edit 2 of 3 to ${subject} matched 2 times`,
+        ],
+        [[{ old: body, new: "" }], `the edits leave ${subject} empty`],
+      ] as const;
+      for (const [edits, words] of cases) {
+        expect(await refusal(verb, { ...where, edits, revision: 1 })).toMatchObject({
+          code: "VALIDATION",
+          message: expect.stringContaining(words),
+        });
+      }
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it("refuses edits over a stale revision with the current text, and edits to a topic not there", async () => {
+    const { board } = await society();
+    const { body, stored, refusal, verbs } = await twoTexts(board);
+    const before = await stored();
+    for (const { verb, where, subject } of verbs) {
+      expect(await refusal(verb, { ...where, edits: [RETITLED], revision: 0 })).toMatchObject({
+        code: "INVALID_STATE",
+        message: expect.stringMatching(
+          new RegExp(`^${subject} is at revision 1, updated by eng-1 .*\\n\\n${body}$`),
+        ),
+      });
+    }
+    for (const revision of [0, 1]) {
+      const input = { project: "demo", topic: "new", edits: [RETITLED], revision };
+      expect(await refusal("write_knowledge", input)).toMatchObject({
+        code: "INVALID_STATE",
+        message: expect.stringContaining("demo has no knowledge topic new to edit"),
+      });
+    }
+    expect((await board.listKnowledge("demo")).map((each) => each.topic)).toEqual(["notes"]);
+    expect(await stored()).toEqual(before);
+  });
+
+  it("writes nothing for a call with both a whole text and edits, or neither", async () => {
+    const { board } = await society();
+    const { stored, refusal, verbs } = await twoTexts(board);
+    const before = await stored();
+    for (const { verb, where } of verbs) {
+      for (const text of [{ body: "x", edits: [RETITLED] }, {}]) {
+        expect(await refusal(verb, { ...where, ...text, revision: 1 })).toMatchObject({
+          name: "ZodError",
+          message: expect.stringContaining("pass exactly one of body, the whole text, and edits"),
+        });
+      }
+    }
+    expect(await stored()).toEqual(before);
   });
 
   it("reads a skill's index line from its description, else from its body, never from another key", async () => {

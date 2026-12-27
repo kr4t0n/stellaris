@@ -580,9 +580,10 @@ final class SnapshotTests: XCTestCase {
       }
     }
     // Plan quota at the largest type size, which no picture from the list's top reaches there:
-    // the list scrolled to the section's header, then to the list's end, with its last row shown.
+    // the list scrolled to the section's header, then to its third row, runner-1's Codex, then to
+    // the list's end, with its last row shown, so every row shows whole in one of the three.
     for width in [320.0, 410.0] {
-      for step in 1...2 {
+      for step in 1...3 {
         let image = try await Snapshot.image(
           of: ShellView().environment(model), size: CGSize(width: width, height: 2600),
           type: Snapshot.typeSizes[1]
@@ -591,16 +592,23 @@ final class SnapshotTests: XCTestCase {
             self.collectionViews(in: view).first {
               $0.numberOfSections == 2 && $0.numberOfItems(inSection: 0) == 4
             }, "the view holds no list of the four runners")
-          if step == 1 {
-            let row = try XCTUnwrap(
-              list.layoutAttributesForItem(at: IndexPath(item: 0, section: 1)),
-              "the runners' list has no Plan quota")
-            list.contentOffset.y = row.frame.minY - 120 - list.adjustedContentInset.top
-            list.layoutIfNeeded()
+          // The list sizes the rows it hasn't shown from an estimate, so where to scroll is found
+          // again until the list's height settles.
+          if step < 3 {
+            for _ in 0..<5 {
+              let height = list.contentSize.height
+              let row = try XCTUnwrap(
+                list.layoutAttributesForItem(at: IndexPath(item: step == 1 ? 0 : 2, section: 1)),
+                "the runners' list has no such row in Plan quota")
+              // Clear of the bar and of the section's header, pinned under it.
+              list.contentOffset.y = row.frame.minY - 180 - list.adjustedContentInset.top
+              list.layoutIfNeeded()
+              if list.contentSize.height == height {
+                break
+              }
+            }
             return
           }
-          // The list sizes the rows it hasn't shown from an estimate, so its end is found again
-          // until its height settles.
           for _ in 0..<5 {
             let height = list.contentSize.height
             list.contentOffset.y = max(
@@ -616,6 +624,60 @@ final class SnapshotTests: XCTestCase {
         }
         try Snapshot.keep(
           image, named: "board-runners-quota-\(Int(width))-largest-\(step)", in: self)
+      }
+    }
+  }
+
+  /// No word of a quota window's name or reset breaks inside at the largest type size: every window
+  /// the fake board's runners report, as each reads now and once every reset has passed, at the
+  /// width the list leaves a row at 320 and at 410 points beside the side bar.
+  @MainActor func testNoWordOfAQuotaWindowBreaks() async throws {
+    let model = try await signedIn()
+    await model.store.loadRunners(using: model)
+    var windows: [(cli: OrUnknown<CliKind>, quota: CliQuota, window: QuotaWindow)] = []
+    for row in quotaRows(model.store.runners) {
+      if let quota = row.quota {
+        windows += quota.windows.map { (cli: row.cli, quota: quota, window: $0) }
+      }
+    }
+    XCTAssertEqual(windows.count, 10)
+    let now = Date.now.epochMilliseconds
+    for (width, row) in [(320.0, 220.0), (410.0, 306.0)] {
+      for (name, time) in [("now", now), ("reset", now + 7 * 24 * 3_600_000)] {
+        let read = LinesRead()
+        let meters = VStack(alignment: .leading, spacing: 12) {
+          ForEach(Array(windows.enumerated()), id: \.offset) { index, each in
+            WindowMeter(cli: each.cli, quota: each.quota, window: each.window, now: time)
+              .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                // The name and the reset are one text, the meter's first. SwiftUI never calls
+                // this for an overlay of nothing, so it lays a clear colour.
+                let _ = read.keep(texts.first?.layout, at: index)
+                Color.clear
+              }
+          }
+        }
+        .frame(width: row)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(MessageColor.island)
+        let image = try await Snapshot.image(
+          of: meters, size: CGSize(width: width, height: 2600), type: Snapshot.typeSizes[1])
+        try Snapshot.keep(image, named: "quota-windows-\(Int(width))-largest-\(name)", in: self)
+        for (index, each) in windows.enumerated() {
+          let reading = windowReading(each.window, now: time)
+          let words = [reading.name, reading.reset].filter { !$0.isEmpty }.joined(separator: " · ")
+          let text = Array(words.utf16)
+          let lines = try XCTUnwrap(read.lines[index], "\(words) was never laid out")
+          XCTAssertEqual(lines.last?.upperBound, text.count - 1, "\(words) isn't the text read")
+          let shown = lines.map { line in
+            String(decoding: text[line.clamped(to: 0...text.count - 1)], as: UTF16.self)
+          }
+          print("a quota window at \(Int(width)), \(name): \(shown)")
+          let whole = lines.dropFirst().allSatisfy { line in
+            line.lowerBound > 0 && text[line.lowerBound - 1] == UInt16(UInt8(ascii: " "))
+          }
+          XCTAssertTrue(whole, "a word breaks at \(Int(width)) points, \(name): \(shown)")
+        }
       }
     }
   }
@@ -679,5 +741,26 @@ final class SnapshotTests: XCTestCase {
     try await model.signIn(board: FakeBoard.address, token: token)
     await model.refresh()
     return model
+  }
+}
+
+/// The lines SwiftUI laid each of a view's texts out in, by the text's place.
+@MainActor private final class LinesRead {
+  /// Each line from its first character to its last, counted in UTF-16 units from the text's first.
+  /// A hyphen SwiftUI adds where it breaks a word has the place of the character after it, so such
+  /// a line ends on the character the next one starts with.
+  private(set) var lines: [Int: [ClosedRange<Int>]] = [:]
+
+  func keep(_ layout: Text.Layout?, at index: Int) {
+    let characters = layout?.map { line in line.flatMap { run in run.characterIndices } } ?? []
+    guard let start = characters.joined().min() else {
+      return
+    }
+    lines[index] = characters.compactMap { line in
+      guard let first = line.min(), let last = line.max() else {
+        return nil
+      }
+      return start.distance(to: first)...start.distance(to: last)
+    }
   }
 }

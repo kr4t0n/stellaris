@@ -352,10 +352,11 @@ private struct QuotaRowView: View {
 }
 
 /// One window of a quota: its name and when it starts afresh, how full in words at the line's end,
-/// and under them a bar across the row, so every bar on the screen starts and ends where the others
-/// do. It is red when used up, or named by the limit that holds; amber when near full; else in the
-/// CLI's colour.
-private struct WindowMeter: View {
+/// or on a line of its own at the accessibility sizes, and under them a bar across the row, so
+/// every bar on the screen starts and ends where the others do. It is red when used up, or named by
+/// the limit that holds; amber when near full; else in the CLI's colour.
+struct WindowMeter: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let cli: OrUnknown<CliKind>
   let quota: CliQuota
   let window: QuotaWindow
@@ -370,31 +371,46 @@ private struct WindowMeter: View {
       case nil: Color(sky: SkyColor(hex: CliMark.of(cli).accent))
       }
     VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        // The name and the reset take the line first, leaving the spacer its minimum, and wrap
-        // where what the percent leaves is too narrow for them.
-        Group {
-          if reading.reset.isEmpty {
-            Text(reading.name)
-              .foregroundStyle(MessageColor.secondary)
-          } else {
-            let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
-            Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
+      Group {
+        if typeSize.isAccessibilitySize {
+          // Beside the percent, the largest type leaves the name and the reset less than a word's
+          // width in the narrowest window, and their words break.
+          title(reading)
+          percent(reading)
+        } else {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // The name and the reset take the line first, leaving the spacer its minimum, and wrap
+            // where what the percent leaves is too narrow for them.
+            title(reading)
+              .layoutPriority(1)
+            Spacer(minLength: 8)
+            // The percent at its own width, never wrapped or cut.
+            percent(reading)
+              .fixedSize()
           }
         }
-        .layoutPriority(1)
-        Spacer(minLength: 8)
-        // The percent at its own width, never wrapped or cut.
-        Text(reading.label)
-          .monospacedDigit()
-          .foregroundStyle(MessageColor.secondary)
-          .fixedSize()
       }
       .font(.footnote)
       Meter(fraction: (reading.percent ?? 0) / 100, fill: fill)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(words(reading))
+  }
+
+  /// The window's name, and when it starts afresh, as one text that wraps between its words.
+  private func title(_ reading: WindowReading) -> Text {
+    let name = Text(reading.name).foregroundStyle(MessageColor.secondary)
+    if reading.reset.isEmpty {
+      return name
+    }
+    let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
+    return Text("\(name) · \(reset)")
+  }
+
+  private func percent(_ reading: WindowReading) -> some View {
+    Text(reading.label)
+      .monospacedDigit()
+      .foregroundStyle(MessageColor.secondary)
   }
 
   /// The window as VoiceOver reads it: its name, how full, when it starts afresh, and the reset's

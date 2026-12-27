@@ -695,27 +695,28 @@ final class SnapshotTests: XCTestCase {
       let heading = RunnerHeading(runner: runner, state: runnerState(runner, now: now))
       return (names: [runner.name], view: AnyView(heading))
     }
-    // Beside the rows as they come: two names 410 points would hold on one line but for the end
-    // of the second, and two that no line holds whole.
+    // Beside the rows as they come, two whose second name has a letter after its hyphen, where one
+    // text of both names breaks it: gpu-lab at 320 points, and rig-runner-1 at 410, which no line
+    // holds at 320. And one with a hyphenated name in its middle.
     var rows: [(cli: OrUnknown<CliKind>, names: [String])] = quotaRows(runners).map { row in
       (cli: row.cli, names: row.runners)
     }
-    rows.append((cli: .known(.claude), names: ["gpu", "runner-1"]))
-    rows.append((cli: .known(.claude), names: ["stellaris-runner-0", "stellaris-runner-1"]))
+    for names in [["rig", "gpu-lab"], ["gpu", "rig-runner-1"], ["gpu", "runner-1", "laptop"]] {
+      rows.append((cli: .known(.claude), names: names))
+    }
     headings += rows.map { row in
       (names: row.names, view: AnyView(QuotaHeading(cli: row.cli, runners: row.names)))
     }
     let font = UIFont.preferredFont(
       forTextStyle: .body,
       compatibleWith: UITraitCollection(preferredContentSizeCategory: type.category))
-    for (width, row) in [(320.0, 220.0), (410.0, 306.0)] {
-      let read = LinesRead()
+    for (width, row, fitting) in [(320.0, 220.0, 17), (410.0, 306.0, 18)] {
+      let reads = headings.map { _ in LinesRead() }
       let column = VStack(alignment: .leading, spacing: 12) {
         ForEach(Array(headings.enumerated()), id: \.offset) { index, heading in
           heading.view
             .overlayPreferenceValue(Text.LayoutKey.self) { texts in
-              // The names are one text, the heading's first.
-              let _ = read.keep(texts.first?.layout, at: index)
+              let _ = reads[index].keep(texts.map(\.layout))
               Color.clear
             }
         }
@@ -729,28 +730,26 @@ final class SnapshotTests: XCTestCase {
       try Snapshot.keep(image, named: "runner-headings-\(Int(width))-largest", in: self)
       var held = 0
       for (index, heading) in headings.enumerated() {
-        let separator = " · "
-        let text = Array(heading.names.joined(separator: separator).utf16)
-        let lines = try XCTUnwrap(read.lines[index], "\(heading.names) was never laid out")
-        XCTAssertEqual(
-          lines.last?.upperBound, text.count - 1, "\(heading.names) isn't the text read")
-        let shown = lines.map { line in
-          String(decoding: text[line.clamped(to: 0...text.count - 1)], as: UTF16.self)
+        // Each name is a text of its own, the heading's first.
+        let texts = heading.names
+        let shown = try texts.enumerated().flatMap { place, words -> [String] in
+          let text = Array(words.utf16)
+          let lines = try XCTUnwrap(reads[index].lines[place], "\(words) was never laid out")
+          XCTAssertEqual(lines.last?.upperBound, text.count - 1, "\(words) isn't the text read")
+          return lines.map { line in
+            String(decoding: text[line.clamped(to: 0...text.count - 1)], as: UTF16.self)
+          }
         }
         print("a heading at \(Int(width)): \(shown)")
-        var start = 0
-        for name in heading.names {
-          let end = start + name.utf16.count
-          if (name as NSString).size(withAttributes: [.font: font]).width <= row {
-            held += 1
-            XCTAssertFalse(
-              lines.contains { line in line.lowerBound > start && line.lowerBound < end },
-              "\(name) breaks at \(Int(width)) points: \(shown)")
-          }
-          start = end + separator.utf16.count
+        for name in heading.names
+        where (name as NSString).size(withAttributes: [.font: font]).width <= row {
+          held += 1
+          XCTAssertTrue(
+            shown.contains { line in line.contains(name) },
+            "\(name) breaks at \(Int(width)) points: \(shown)")
         }
       }
-      XCTAssertEqual(held, 13, "at \(Int(width)) points, how many names a line holds whole")
+      XCTAssertEqual(held, fitting, "at \(Int(width)) points, how many names a line holds whole")
     }
   }
 
@@ -822,6 +821,12 @@ final class SnapshotTests: XCTestCase {
   /// A hyphen SwiftUI adds where it breaks a word has the place of the character after it, so such
   /// a line ends on the character the next one starts with.
   private(set) var lines: [Int: [ClosedRange<Int>]] = [:]
+
+  func keep(_ layouts: [Text.Layout]) {
+    for (place, layout) in layouts.enumerated() {
+      keep(layout, at: place)
+    }
+  }
 
   func keep(_ layout: Text.Layout?, at index: Int) {
     let characters = layout?.map { line in line.flatMap { run in run.characterIndices } } ?? []

@@ -379,7 +379,7 @@ private struct QuotaRowView: View {
 }
 
 /// A quota's heading: its CLI's mark and the runners reporting it. At the accessibility sizes the
-/// mark takes a line of its own above the names, as a runner's marks do.
+/// mark takes a line of its own above the names, as a runner's marks do, and each name its own.
 struct QuotaHeading: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   let cli: OrUnknown<CliKind>
@@ -387,15 +387,22 @@ struct QuotaHeading: View {
   @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
+    let large = typeSize.isAccessibilitySize
     let layout =
-      typeSize.isAccessibilitySize
+      large
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
       : AnyLayout(HStackLayout(spacing: 8))
+    // In one text, a name with a letter after its hyphen breaks there to fill the line before it,
+    // though a line of its own holds it whole.
+    let texts = large ? runners : [runners.joined(separator: " · ")]
     layout {
       CliMarkGlyph(cli: cli, size: markSize)
-      Text(runners.joined(separator: " · "))
-        .foregroundStyle(MessageColor.primary)
+      ForEach(texts, id: \.self) { text in
+        Text(text)
+          .foregroundStyle(MessageColor.primary)
+      }
     }
+    .accessibilityElement(children: .combine)
   }
 }
 

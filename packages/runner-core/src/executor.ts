@@ -913,10 +913,11 @@ export class TurnExecutor {
         return { ok: true, detail: "nothing to land, since the task left no branch" };
       }
       const base = request.repo.defaultBranch;
-      const { own, dropped } = await this.git.branchWork(repoDir, request.branch, base);
-      if (own.total === 0 && dropped > 0) {
-        // Nobody worked on it, and merging it would bring back what the remote dropped.
+      const { beyond, own, broughtBack } = await this.git.branchWork(repoDir, request.branch, base);
+      if (beyond.total > 0 && own.total === 0 && !broughtBack) {
+        // Merging it would bring back what the remote dropped.
         await this.git.followBase(repoDir, request.branch, base);
+        return { ok: true, detail: "nothing to land, since nobody worked on the task's branch" };
       }
       return this.git.merge(repoDir, base, request.branch);
     });
@@ -1230,7 +1231,7 @@ export class TurnExecutor {
             kind: "home",
             branch: own,
             state: moved ? await this.git.worktreeState(pairWorktree) : before,
-            ownCommits: (await this.git.branchWork(repoDir, own, base)).own,
+            work: await this.git.branchWork(repoDir, own, base),
             moved,
             behind: await this.git.ahead(pairWorktree, "HEAD", base, LISTED),
           },

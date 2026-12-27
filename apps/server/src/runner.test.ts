@@ -3781,7 +3781,7 @@ describe("turns on a runner over the runner protocol", () => {
     }
   });
 
-  it("follows a default branch the remote rewrote, tells the next turn once, and tells a task's what its branch still holds of the old one", async () => {
+  it("follows a default branch the remote rewrote, tells the next turn once, and leaves a task what its branch holds or brings back of the old one", async () => {
     const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
     try {
       const origin = path.join(remote, "origin.git");
@@ -3880,7 +3880,7 @@ describe("turns on a runner over the runner protocol", () => {
       // A worktree whose uncommitted changes the move would overwrite stays, and its turn hears why.
       await turn("eng-2", held.id);
       expect(prompt).toContain(
-        `This worktree was left at ${old.slice(0, 7)}, off the tip of task/${held.id}, because moving it would overwrite what is uncommitted here: \` M second.txt\`. Stash that, run \`git switch --detach task/${held.id}\`, and put it back before you commit.`,
+        `This worktree was left at ${old.slice(0, 7)}, off the tip of task/${held.id}, because git would not move it over what is uncommitted here: \` M second.txt\`. Stash that, or end a merge that is under way, run \`git switch --detach task/${held.id}\`, and put back what you stashed before you commit.`,
       );
       await expect(
         readFile(path.join(runner.paths.taskWorktree("eng-2", held.id), "second.txt"), "utf8"),
@@ -3899,6 +3899,42 @@ describe("turns on a runner over the runner protocol", () => {
       expect(await rev("main")).toBe(last);
       await turn("eng-1");
       expect(prompt).toContain(`moved with it, from ${now} to ${last}.`);
+
+      // Taken off main to go through a task, a commit stays where the task's turn puts it, and lands.
+      await commit("third.txt", "third");
+      await asUser("push", "--quiet", "origin", "HEAD:main", "HEAD:third");
+      const third = await rev("HEAD", author);
+      await turn("eng-1");
+      expect(await rev("main")).toBe(third);
+      await asUser("push", "--quiet", "--force", "origin", "HEAD~1:main");
+      const back = await board.createTask(USER, { project: "demo", title: "back" });
+      await board.claimTask(eng, { task_id: back.id });
+      script = async (cwd) => {
+        await execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd });
+      };
+      await turn("eng-1", back.id);
+      let there = "";
+      script = async (cwd) => {
+        there = await readFile(path.join(cwd, "third.txt"), "utf8");
+      };
+      await turn("eng-1", back.id);
+      expect(there).toBe("third\n");
+      expect(await rev(`task/${back.id}`)).toBe(third);
+      expect(prompt).toContain(
+        `task/${back.id} holds 1 commit that origin/main dropped when it was rewritten: \`${third.slice(0, 7)} third\`. It was left there, since someone may have put it there on purpose, and a landing or a pull request from it brings it back.`,
+      );
+      script = async (cwd) => {
+        await execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd });
+      };
+      await turn("eng-1");
+      await turn("eng-1");
+      expect(await rev("agent/eng-1")).toBe(third);
+      expect(prompt).toContain(
+        `Your branch agent/eng-1 still holds 1 commit that origin/main dropped when it was rewritten: \`${third.slice(0, 7)} third\`. Leave it out of what you land, unless it is meant to come back.`,
+      );
+      await board.advanceTask(eng, { task_id: back.id });
+      expect(await hub.completeTask("demo", back.id)).toBe("done");
+      expect(await rev("main:third.txt")).toBe(await rev(`${third}:third.txt`));
     } finally {
       await rm(remote, { recursive: true, force: true });
     }

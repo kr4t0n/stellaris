@@ -67,9 +67,9 @@ export interface GitOps {
   ): Promise<TaskBranchSettled>;
   /**
    * The commits a worktree's HEAD holds that `branch` lacks, leaving out `base`'s, which a branch
-   * takes by merging it, and those the remote's default branch dropped: the work done there that
-   * has not reached the branch, whether or not another ref holds it too, as a pull request's
-   * branch it was pushed to does.
+   * takes by merging it, and those the remote's default branch dropped, unless someone put the
+   * worktree on them since: the work done there that has not reached the branch, whether or not
+   * another ref holds it too, as a pull request's branch it was pushed to does.
    */
   beyondBranch(worktree: string, branch: string, base: string): Promise<Listed>;
   /**
@@ -86,20 +86,21 @@ export interface GitOps {
    */
   syncRemote(repoDir: string, defaultBranch: string, fetch: boolean): Promise<RemoteSync>;
   /**
-   * Moves a branch with no commits of its own to `base`, unless a worktree has it checked out,
-   * since then a turn is using it. True when it moved.
+   * Moves a task's branch with no commits of its own to `base`, unless a worktree has it checked
+   * out, since then a turn is using it, or someone brought commits the remote's default branch
+   * dropped back on it (`BranchWork.broughtBack`). True when it moved.
    */
   followBase(repoDir: string, branch: string, base: string): Promise<boolean>;
   /**
-   * Moves the branch checked out in `worktree` to `to` when the worktree is clean and the branch
-   * has no commits of its own. True when it moved.
+   * Moves the branch checked out in `worktree` to the default branch, `to`, when the worktree is
+   * clean, by the rule `followBase` keeps. True when it moved.
    */
   followWorktree(worktree: string, to: string): Promise<boolean>;
   /** Detaches a clean worktree whose work is all on some branch at `to`. True when it moved. */
   refreshDetached(worktree: string, to: string): Promise<boolean>;
   /** What a worktree holds that no branch does, the branch it is on, if any, and its commit. */
   worktreeState(worktree: string): Promise<WorktreeState>;
-  /** What a branch holds that `base` lacks: its own commits, and those the remote dropped. */
+  /** What a task's branch or a home's holds that `base`, the default branch, lacks. */
   branchWork(repoDir: string, branch: string, base: string): Promise<BranchWork>;
   /**
    * The commits `to` has that `from` lacks, counted, and the files they changed since they forked,
@@ -222,9 +223,14 @@ export interface Rewritten {
 
 /** The commits a branch holds that the default branch lacks. */
 export interface BranchWork {
+  readonly beyond: Listed;
+  /** Those of them that had never been on the remote's default branch, which dropped the rest. */
   readonly own: Listed;
-  /** How many more had been on the remote's default branch, which dropped them when rewritten. */
-  readonly dropped: number;
+  /**
+   * Whether someone made or put any of the rest there, so that they may be meant to come back, or
+   * the branch's reflog cannot tell. False where they were only left there.
+   */
+  readonly broughtBack: boolean;
 }
 
 /** Some of a list, and how long the whole list is. */
@@ -340,12 +346,8 @@ export function taskBranch(taskId: string): string {
   return `task/${taskId}`;
 }
 
-const BOARD_IDENTITY = [
-  "-c",
-  "user.name=stellaris-board",
-  "-c",
-  "user.email=board@stellaris.local",
-];
+const BOARD_EMAIL = "board@stellaris.local";
+const BOARD_IDENTITY = ["-c", "user.name=stellaris-board", "-c", `user.email=${BOARD_EMAIL}`];
 
 /**
  * Set on every git command the runner runs and on none an agent runs, since the CLIs inherit the
@@ -366,6 +368,7 @@ export const CLI_ENV: Readonly<Record<string, string>> = { HUSKY: "0" };
  * it was rewritten: so it stays findable, and no branch or worktree left on it counts it as work.
  */
 const DROPPED = "refs/stellaris/dropped";
+const ALL_DROPPED = `--glob=${DROPPED}`;
 
 const GUARD_KEY = "stellaris.guardBranch";
 const GUARD_MARK = "# stellaris-guard";
@@ -484,36 +487,109 @@ async function count(repoDir: string, args: readonly string[]): Promise<number> 
 
 /** Whether `to`, or what the remote's default branch dropped, holds every commit of `commit`. */
 async function nothingOwn(repoDir: string, commit: string, to: string): Promise<boolean> {
-  return (await count(repoDir, ["--max-count=1", commit, "--not", to, `--glob=${DROPPED}`])) === 0;
+  return (await count(repoDir, ["--max-count=1", commit, "--not", to, ALL_DROPPED])) === 0;
 }
 
-/** The commits of `commit` that none of `refs` holds and the remote's default branch never dropped. */
+/** The commits of `commit` that none of `refs` holds. */
 async function commitsBeyond(
   cwd: string,
   commit: string,
   refs: readonly string[],
 ): Promise<Listed> {
-  const range = [commit, "--not", ...refs, `--glob=${DROPPED}`];
+  const range = [commit, "--not", ...refs];
   const items = lines(
     await must(["log", `--max-count=${LISTED}`, "--format=%h %s", ...range], cwd),
   );
   return { items, total: items.length < LISTED ? items.length : await count(cwd, range) };
 }
 
+/** One entry of a ref's reflog. */
+interface RefMove {
+  /** The commits it moved from and to; null where the ref began, and where it was deleted. */
+  readonly from: string | null;
+  readonly to: string | null;
+  /** When, in seconds. */
+  readonly at: number;
+  /** Who, as git knew them: the runner's own commands name `BOARD_EMAIL`, and no one else's do. */
+  readonly email: string;
+  /** Git's words for how, as `commit: <subject>` or `reset: moving to <commit>`. */
+  readonly how: string;
+}
+
+/** A commit made there and then, which is its author's whatever became of it. */
+const MADE = /^(commit|cherry-pick|revert)\b/;
+/** A branch that came with its project from another runner, whose reflogs stay there. */
+const ARRIVED = /^fetch\b/;
+
+/** A commit's id as a reflog has it, all zeros standing for none. */
+function idOrNull(id = ""): string | null {
+  return /^0*$/.test(id) ? null : id;
+}
+
 /**
- * Every commit a ref's reflog names, oldest first: each entry's old value and its new one, so the
- * value a clone started with counts too, which only the first entry after it holds. Read from the
- * file, since git reads none while HEAD is unborn and lists new values alone; empty without one.
+ * A ref's reflog, oldest move first. Read from the file, since git reads none while HEAD is unborn
+ * and lists new values alone, while the commit a clone started with is only the first entry's old
+ * one; empty without one.
  */
-async function reflog(repoDir: string, ref: string): Promise<string[]> {
+async function reflog(repoDir: string, ref: string): Promise<RefMove[]> {
   const log = (await git(["rev-parse", "--git-path", `logs/${ref}`], repoDir)).stdout.trim();
   const text = await readFile(path.resolve(repoDir, log), "utf8").catch(() => "");
-  // Each entry is "<old> <new> <who> <when>\t<message>"; a creation's old, and a deletion's new,
-  // is all zeros.
-  return text
-    .split("\n")
-    .flatMap((line) => line.split(" ", 2))
-    .filter((part) => /^[0-9a-f]{40,64}$/.test(part) && /[^0]/.test(part));
+  return lines(text).flatMap((line): RefMove[] => {
+    // "<old> <new> <name> <<email>> <seconds> <zone>\t<message>"
+    const entry = /^([0-9a-f]+) ([0-9a-f]+) [^<]*<([^>]*)> (\d+) \S+(?:\t(.*))?$/.exec(line);
+    return entry === null
+      ? []
+      : [
+          {
+            from: idOrNull(entry[1]),
+            to: idOrNull(entry[2]),
+            at: Number(entry[4]),
+            email: entry[3] ?? "",
+            how: entry[5] ?? "",
+          },
+        ];
+  });
+}
+
+/** Every commit a reflog names, oldest first. */
+function commitsNamed(moves: readonly RefMove[]): string[] {
+  return moves.flatMap(({ from, to }) => [from, to]).filter((id) => id !== null);
+}
+
+/**
+ * Whether none of a branch's or a worktree's moves put a commit there that the remote's default
+ * branch has dropped, but on the default branch as it was then: so what it holds of them was left
+ * there, and nobody wants it back. The runner's own moves put none. For anyone else's, the
+ * remote-tracking branch's reflog says what the default branch held at the time.
+ */
+async function onlyLeft(
+  repoDir: string,
+  moves: readonly (RefMove | undefined)[],
+  defaultBranch: string,
+): Promise<boolean> {
+  const held = await reflog(repoDir, `refs/remotes/origin/${defaultBranch}`);
+  for (const move of moves) {
+    if (move === undefined || move.to === null) {
+      return false;
+    }
+    const arrived = ARRIVED.test(move.how);
+    if (
+      (move.email === BOARD_EMAIL && !arrived) ||
+      (await isAncestor(repoDir, move.to, `refs/heads/${defaultBranch}`))
+    ) {
+      continue;
+    }
+    const then = held.findLast(({ at }) => at <= move.at)?.to ?? held[0]?.from ?? null;
+    if (
+      arrived ||
+      MADE.test(move.how) ||
+      then === null ||
+      !(await isAncestor(repoDir, move.to, then))
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Local branches by name and the worktree each is checked out in. */
@@ -752,7 +828,7 @@ export class ExecaGit implements GitOps {
 
   /** The commit the clone's HEAD named last, from its reflog. */
   private async lastHeadTip(repoDir: string): Promise<string | null> {
-    const id = (await reflog(repoDir, "HEAD")).at(-1);
+    const id = commitsNamed(await reflog(repoDir, "HEAD")).at(-1);
     if (id === undefined) {
       return null;
     }
@@ -860,13 +936,32 @@ export class ExecaGit implements GitOps {
         known.push(ref);
       }
     }
-    return commitsBeyond(worktree, "HEAD", known);
+    const own = await commitsBeyond(worktree, "HEAD", [...known, ALL_DROPPED]);
+    const put = (await reflog(worktree, "HEAD")).at(-1);
+    return own.total > 0 || (await onlyLeft(worktree, [put], base))
+      ? own
+      : commitsBeyond(worktree, "HEAD", known);
   }
 
   async branchWork(repoDir: string, branch: string, base: string): Promise<BranchWork> {
     const [tip, from] = [`refs/heads/${branch}`, `refs/heads/${base}`];
-    const own = await commitsBeyond(repoDir, tip, [from]);
-    return { own, dropped: (await count(repoDir, [tip, "--not", from])) - own.total };
+    const beyond = await commitsBeyond(repoDir, tip, [from]);
+    const own = await commitsBeyond(repoDir, tip, [from, ALL_DROPPED]);
+    const broughtBack = beyond.total > own.total && (await this.broughtBack(repoDir, branch, base));
+    return { beyond, own, broughtBack };
+  }
+
+  /**
+   * `BranchWork.broughtBack`. A reflog's oldest entries expire, which hides nothing while the
+   * default branch holds the commit the first one left starts from.
+   */
+  private async broughtBack(repoDir: string, branch: string, base: string): Promise<boolean> {
+    const moves = await reflog(repoDir, `refs/heads/${branch}`);
+    const start = moves[0]?.from;
+    const known =
+      start === null ||
+      (start !== undefined && (await isAncestor(repoDir, start, `refs/heads/${base}`)));
+    return !known || !(await onlyLeft(repoDir, moves, base));
   }
 
   async ensureThreadWorktree(repoDir: string, requestedDir: string, from: string): Promise<string> {
@@ -891,7 +986,7 @@ export class ExecaGit implements GitOps {
       }
     }
     // Read before the branch itself, which a turn's own fetch may move in between.
-    const held = await reflog(repoDir, `refs/remotes/origin/${defaultBranch}`);
+    const held = commitsNamed(await reflog(repoDir, `refs/remotes/origin/${defaultBranch}`));
     const remote = await refsUnder(repoDir, "refs/remotes/origin");
     await this.keepDropped(repoDir, held, remote.get(defaultBranch));
     const local = await refsUnder(repoDir, "refs/heads");
@@ -919,7 +1014,7 @@ export class ExecaGit implements GitOps {
           moved = true;
         } else if (worktree === clone) {
           // Only the clone's own tree, which the runner alone works in, moves while checked out.
-          moved = await this.followWorktree(clone, there);
+          moved = await this.moveWorktree(clone, there);
         }
       }
       if (behind || branch !== defaultBranch) {
@@ -954,7 +1049,7 @@ export class ExecaGit implements GitOps {
       return;
     }
     // On stdin, since a busy branch's reflog outgrows a command line.
-    const range = ["--stdin", "--not", tip, `--glob=${DROPPED}`];
+    const range = ["--stdin", "--not", tip, ALL_DROPPED];
     const gone = await git(
       ["rev-list", "--children", "--ignore-missing", ...range],
       repoDir,
@@ -980,7 +1075,11 @@ export class ExecaGit implements GitOps {
     if (here === null || there === null || here === there) {
       return false;
     }
-    if ((await checkedOut(repoDir)).has(branch) || !(await nothingOwn(repoDir, here, there))) {
+    if (
+      (await checkedOut(repoDir)).has(branch) ||
+      !(await nothingOwn(repoDir, here, there)) ||
+      (!(await isAncestor(repoDir, here, there)) && (await this.broughtBack(repoDir, branch, base)))
+    ) {
       return false;
     }
     await must(["update-ref", `refs/heads/${branch}`, there, here], repoDir);
@@ -988,6 +1087,18 @@ export class ExecaGit implements GitOps {
   }
 
   async followWorktree(worktree: string, to: string): Promise<boolean> {
+    const branch = (await must(["symbolic-ref", "--short", "HEAD"], worktree)).trim();
+    if (
+      !(await isAncestor(worktree, "HEAD", to)) &&
+      (await this.broughtBack(worktree, branch, to))
+    ) {
+      return false;
+    }
+    return this.moveWorktree(worktree, to);
+  }
+
+  /** Moves the branch checked out in a clean `worktree` to `to` when it has no commits of its own. */
+  private async moveWorktree(worktree: string, to: string): Promise<boolean> {
     const status = await must(["status", "--porcelain"], worktree);
     if (status.trim() !== "" || !(await nothingOwn(worktree, "HEAD", to))) {
       return false;
@@ -1025,7 +1136,7 @@ export class ExecaGit implements GitOps {
       branch: branch.exitCode === 0 ? branch.stdout.trim() : null,
       head: (await must(["rev-parse", "HEAD"], worktree)).trim(),
       uncommitted: { items: uncommitted.slice(0, LISTED), total: uncommitted.length },
-      onNoBranch: await commitsBeyond(worktree, "HEAD", ["--branches", "--remotes"]),
+      onNoBranch: await commitsBeyond(worktree, "HEAD", ["--branches", "--remotes", ALL_DROPPED]),
     };
   }
 

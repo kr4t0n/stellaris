@@ -850,9 +850,10 @@ describe("ExecaGit", () => {
       expect(await git.followBase(clone, worked, "main")).toBe(false);
       expect(await rev(clone, worked)).toBe(work);
       // Its own commit alone, not the two the remote dropped that lie under it.
-      expect(await git.branchWork(clone, worked, "main")).toEqual({
+      expect(await git.branchWork(clone, worked, "main")).toMatchObject({
+        beyond: { total: 3 },
         own: { items: [expect.stringMatching(/ work$/)], total: 1 },
-        dropped: 2,
+        broughtBack: true,
       });
       expect(await git.refreshDetached(thread, "main")).toBe(false);
       expect(await rev(thread, "HEAD")).toBe(stray);
@@ -867,6 +868,136 @@ describe("ExecaGit", () => {
         uncommitted: { items: [" M c.txt"], total: 1 },
       });
       expect(await readFile(path.join(dirtyTask, "c.txt"), "utf8")).toBe("uncommitted\n");
+    });
+
+    describe("cut back to an earlier commit", () => {
+      const [first, second] = [
+        taskBranch("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+        taskBranch("01BX5ZZKBKACTAV9WEVGEMMVRZ"),
+      ];
+      let old: string;
+
+      /** Takes the last commit off the remote's main, leaving it on a branch of its own there. */
+      const cut = async () => {
+        old = await rev(seed, "main");
+        await asUser(seed, "push", "-q", "origin", "main:feat/c");
+        await asUser(seed, "push", "-qf", "origin", "main~1:main");
+        expect((await git.syncRemote(clone, "main", true)).rewritten?.from).toBe(old);
+      };
+
+      it("keeps the commit wherever someone puts it back", async () => {
+        const [holder, beside, home] = [
+          worktreeAt("holder"),
+          worktreeAt("beside"),
+          worktreeAt("home"),
+        ];
+        await cut();
+        await git.ensureBranch(clone, first, "main");
+        await git.ensureTaskWorktree(clone, holder, first, "main");
+        await asUser(holder, "reset", "-q", "--hard", "origin/feat/c");
+        await git.handBack(holder, null, { name: "eng-1", email: "eng-1@x" });
+        expect(await git.followBase(clone, first, "main")).toBe(false);
+        expect(await rev(clone, first)).toBe(old);
+        expect(await git.branchWork(clone, first, "main")).toEqual({
+          beyond: { items: [expect.stringMatching(/ c$/)], total: 1 },
+          own: { items: [], total: 0 },
+          broughtBack: true,
+        });
+
+        // Beside a branch another citizen holds, it reaches the branch, which then keeps it.
+        await git.ensureBranch(clone, second, "main");
+        await git.ensureTaskWorktree(clone, beside, second, "main", false);
+        await asUser(beside, "reset", "-q", "--hard", "origin/feat/c");
+        expect(await git.settleTaskBranch(clone, second, "main", [beside])).toEqual({
+          moved: old,
+          stuck: [],
+        });
+        expect(await git.followBase(clone, second, "main")).toBe(false);
+
+        await git.ensureWorktree(clone, home, "agent/eng-1", "main");
+        await asUser(home, "reset", "-q", "--hard", "origin/feat/c");
+        expect(await git.followWorktree(home, "main")).toBe(false);
+        expect(await rev(clone, "agent/eng-1")).toBe(old);
+      });
+
+      it("keeps a task's own commit that landed, though the runner moved the branch since", async () => {
+        const [task, home] = [worktreeAt("task"), worktreeAt("home")];
+        await git.ensureWorktree(clone, home, "agent/eng-1", "main");
+        await git.ensureBranch(clone, first, "main");
+        await git.ensureTaskWorktree(clone, task, first, "main");
+        await commitFile(task, "work.txt", "work");
+        await asUser(task, "push", "-q", "origin", "HEAD:refs/heads/work");
+        await git.handBack(task, null, { name: "eng-1", email: "eng-1@x" });
+        await asUser(seed, "fetch", "-q", "origin");
+        await asUser(seed, "merge", "-q", "--no-ff", "-m", "landed by hand", "origin/work");
+        await asUser(seed, "push", "-q", "origin", "main");
+        await git.syncRemote(clone, "main", true);
+        expect(await git.followBase(clone, first, "main")).toBe(true);
+        expect(await git.followWorktree(home, "main")).toBe(true);
+        await cut();
+        expect(await git.followBase(clone, first, "main")).toBe(false);
+        expect(await rev(clone, first)).toBe(old);
+        // One that only followed main there has nothing to keep.
+        expect(await git.followWorktree(home, "main")).toBe(true);
+        expect(await rev(clone, "agent/eng-1")).toBe(await rev(clone, "main"));
+      });
+
+      it("moves what someone only left on the default branch as it was then", async () => {
+        const [task, beside, home] = [worktreeAt("task"), worktreeAt("beside"), worktreeAt("home")];
+        // Reflogs count in seconds, so this one is set apart from the cut below.
+        const earlier = { GIT_COMMITTER_DATE: `${Math.floor(Date.now() / 1000) - 60} +0000` };
+        const reset = (cwd: string) =>
+          execa("git", [...committer("u"), "reset", "-q", "--hard", "origin/main"], {
+            cwd,
+            env: earlier,
+          });
+        await asUser(clone, "branch", "older", "main~1");
+        await git.ensureBranch(clone, first, "older");
+        await git.ensureTaskWorktree(clone, task, first, "main");
+        await reset(task);
+        await git.handBack(task, null, { name: "eng-1", email: "eng-1@x" });
+        await git.ensureBranch(clone, second, "older");
+        await git.ensureTaskWorktree(clone, beside, second, "main", false);
+        await reset(beside);
+        await git.ensureWorktree(clone, home, "agent/eng-1", "older");
+        await reset(home);
+        await cut();
+        const now = await rev(clone, "main");
+
+        expect(await git.followBase(clone, first, "main")).toBe(true);
+        expect(await rev(clone, first)).toBe(now);
+        // Its worktree's place is not work either, which the branch would take on.
+        expect(await git.settleTaskBranch(clone, second, "main", [beside])).toEqual({
+          moved: null,
+          stuck: [],
+        });
+        expect(await rev(clone, second)).toBe(now);
+        expect(await git.followWorktree(home, "main")).toBe(true);
+        expect(await rev(clone, "agent/eng-1")).toBe(now);
+      });
+
+      it("leaves a task's branch whose reflog cannot tell, and moves one whose past is all on main", async () => {
+        const carry = path.join(dir, "carry.git");
+        await execa("git", ["init", "-q", "--bare", carry]);
+        await git.ensureBranch(clone, first, "main");
+        await git.ensureBranch(clone, second, "main~1");
+        await git.pushEverything(clone, carry, null);
+        const arrived = path.join(dir, "arrived");
+        await git.cloneEverything(carry, null, arrived, repo());
+        expect(await git.followBase(arrived, second, "main")).toBe(true);
+        await cut();
+        // Both came with the project, so what was done to them before is not known here: one with
+        // the commit since dropped, the other with what main still holds, moved on by the runner.
+        expect((await git.syncRemote(arrived, "main", true)).rewritten?.from).toBe(old);
+        expect(await git.followBase(arrived, first, "main")).toBe(false);
+        expect(await rev(arrived, first)).toBe(old);
+        expect(await rev(arrived, second)).toBe(old);
+        expect(await git.followBase(arrived, second, "main")).toBe(true);
+        expect(await rev(arrived, second)).toBe(await rev(arrived, "main"));
+
+        await asUser(clone, "reflog", "expire", "--expire=now", `refs/heads/${first}`);
+        expect(await git.followBase(clone, first, "main")).toBe(false);
+      });
     });
 
     it("stays put while it holds a commit the remote never had, and follows once it had", async () => {

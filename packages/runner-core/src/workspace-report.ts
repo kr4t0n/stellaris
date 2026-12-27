@@ -27,7 +27,7 @@ export interface WorkspaceReport {
         readonly kind: "home";
         readonly branch: string;
         readonly state: WorktreeState;
-        readonly ownCommits: Listed;
+        readonly work: BranchWork;
         readonly moved: boolean;
         readonly behind: Ahead;
       }
@@ -70,7 +70,8 @@ export function renderWorkspaceReport(report: WorkspaceReport): string {
   }
   const { state } = worktree;
   if (worktree.kind === "task") {
-    const { own, dropped } = worktree.work;
+    const { beyond, own, broughtBack } = worktree.work;
+    const dropped = beyond.total - own.total;
     if (worktree.behind.commits.total > 0) {
       const { files } = worktree.behind;
       const changing = files.total > 0 ? `, changing ${listed(files)}` : "";
@@ -83,6 +84,10 @@ export function renderWorkspaceReport(report: WorkspaceReport): string {
       notes.push(
         `${worktree.branch} still holds ${commits(dropped)} that origin/${base} dropped when it was rewritten. A landing or a pull request from it brings ${dropped === 1 ? "it" : "them"} back, with ${base} merged into it or not. Its own work is ${listed(own)}: putting that alone on ${base}, by a rebase or a cherry-pick, is your decision.`,
       );
+    } else if (broughtBack) {
+      notes.push(
+        `${worktree.branch} holds ${commits(dropped)} that origin/${base} dropped when it was rewritten: ${listed(beyond)}. It was left there, since someone may have put ${dropped === 1 ? "it" : "them"} there on purpose, and a landing or a pull request from it brings ${dropped === 1 ? "it" : "them"} back. If that is not meant, move ${worktree.branch} to ${base}.`,
+      );
     }
     if (worktree.beyond.total > 0) {
       notes.push(
@@ -91,7 +96,7 @@ export function renderWorkspaceReport(report: WorkspaceReport): string {
     } else if (!worktree.atTip) {
       const onto = worktree.holder === null ? worktree.branch : `--detach ${worktree.branch}`;
       notes.push(
-        `This worktree was left at ${state.head.slice(0, 7)}, off the tip of ${worktree.branch}, because moving it would overwrite what is uncommitted here: ${listed(state.uncommitted)}. Stash that, run \`git switch ${onto}\`, and put it back before you commit.`,
+        `This worktree was left at ${state.head.slice(0, 7)}, off the tip of ${worktree.branch}, because git would not move it over what is uncommitted here: ${listed(state.uncommitted)}. Stash that, or end a merge that is under way, run \`git switch ${onto}\`, and put back what you stashed before you commit.`,
       );
     } else if (state.branch === null) {
       const why =
@@ -109,9 +114,16 @@ export function renderWorkspaceReport(report: WorkspaceReport): string {
         `Your worktree is on ${state.branch ?? "a detached commit"}, not on your branch ${worktree.branch}.`,
       );
     }
-    if (worktree.ownCommits.total > 0) {
+    const { beyond, own } = worktree.work;
+    if (own.total > 0) {
       notes.push(
-        `Your branch ${worktree.branch} holds ${commits(worktree.ownCommits.total)} that ${worktree.ownCommits.total === 1 ? "is" : "are"} not on ${base}: ${listed(worktree.ownCommits)}. Nothing lands them by itself: land what matters through a task, by putting it on the task's branch, and drop the rest.`,
+        `Your branch ${worktree.branch} holds ${commits(own.total)} that ${own.total === 1 ? "is" : "are"} not on ${base}: ${listed(own)}. Nothing lands them by itself: land what matters through a task, by putting it on the task's branch, and drop the rest.`,
+      );
+    }
+    const dropped = beyond.total - own.total;
+    if (dropped > 0) {
+      notes.push(
+        `Your branch ${worktree.branch} still holds ${commits(dropped)} that origin/${base} dropped when it was rewritten${own.total === 0 ? `: ${listed(beyond)}` : ""}. Leave ${dropped === 1 ? "it" : "them"} out of what you land, unless ${dropped === 1 ? "it is" : "they are"} meant to come back.`,
       );
     }
   }

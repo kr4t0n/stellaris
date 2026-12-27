@@ -157,7 +157,10 @@ describe("a landing after the remote rewrote the default branch", () => {
     await user("push", "-qf", origin, "main");
     const to = await rev(seed, "main");
 
-    expect(await executor.land({ repo: project, branch })).toMatchObject({ ok: true });
+    expect(await executor.land({ repo: project, branch })).toEqual({
+      ok: true,
+      detail: "nothing to land, since nobody worked on the task's branch",
+    });
     expect(await rev(repo, "main")).toBe(to);
     expect(await rev(repo, branch)).toBe(to);
     expect(warned).toEqual([

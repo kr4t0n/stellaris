@@ -38,9 +38,25 @@ What stayed where it is, and why, goes into the prompt where `WORKSPACE_TOKEN` s
 
 After a force push the clone's default branch no longer fast-forwards. `syncRemote` moves it to the remote's all the same when every commit it holds is on the remote's branch or was before, and leaves it, reported as diverged, when it holds one the remote never had, as a `merge` project's landing nobody pushed is. A force push that only drops the last commits counts too. The move takes a clean tree and the guard's marker, as a fast-forward does.
 
-What the remote's branch held is read from the reflog of `refs/remotes/origin/<default>` in the clone, which every fetch and push in any of its worktrees writes, so an agent's `git fetch` that saw the rewrite first hides nothing. Both values of each entry count, since a clone starts with no entry and its first one alone names the commit it was cloned at. At each sync `keepDropped` puts the last commits of what the remote has dropped under `refs/stellaris/dropped/<commit>` in the clone, which keeps them past the reflog's 30 days for such entries and any `git gc`, and everything else asks those refs. Nothing removes them; where one must go, as when a secret was rewritten away, `git update-ref -d` in the clone lets it, and `git gc` drops the commits once no branch or reflog holds them.
+What the remote's branch held is read from the reflog of `refs/remotes/origin/<default>` in the clone, which every fetch and push in any of its worktrees writes, so an agent's `git fetch` that saw the rewrite first hides nothing. Both values of each entry count, since a clone starts with no entry and its first one alone names the commit it was cloned at. At each sync `keepDropped` puts the last commits of what the remote has dropped under `refs/stellaris/dropped/<commit>` in the clone, which keeps them past the reflog's 30 days for such entries and any `git gc`, and everything else asks those refs. Nothing prunes them, and a project's move to another runner, which carries branches and tags alone, leaves them behind with the old clone.
 
-Commits under those refs are nobody's work (`nothingOwn`, `commitsBeyond`): a home worktree, a task's branch, and a thread's, a channel's, or a task's worktree that hold nothing else follow the default branch as they do after a fast-forward, are not reported as holding commits, and do not keep an ended conversation's workspace. A task branch whose work had landed and was rewritten away counts as holding nothing of its own, and its commits stay under the refs. The landing of a `merge` task moves a branch nobody worked on first, since merging it would bring the old commits back.
+Where such a commit has to go, as when a secret was rewritten away, delete its ref in the clone while no turn of the project runs, expire the reflogs too, since the next sync would make the ref again from them, and have git drop it. A branch, a tag, or a stash that holds the commit still keeps it.
+
+```sh
+git update-ref -d refs/stellaris/dropped/<commit>
+git reflog expire --expire=now --all
+git gc --prune=now
+```
+
+Commits under those refs are nobody's work where they were only left: a home worktree, a task's branch, and a task's worktree that hold nothing else follow the default branch as they do after a fast-forward and are not reported as holding commits. The landing of a `merge` task whose branch was only left there moves the branch and answers that there is nothing to land, since merging it would bring the old commits back.
+
+Where someone put them, they are work like any other, as when the owner takes a commit off `main` so that it goes through a task, and the task's turn resets its branch to it. Such a branch stays, each of the task's turns is told which dropped commits it holds, and its landing brings them back. The reflogs tell the two apart (`onlyLeft`). A branch was only left there when each of its moves is one of these:
+
+- The runner's own. Git names who made a move, and the runner's commands go by an address no one else's do (`BOARD_EMAIL`).
+- To a commit the default branch still holds, which brings nothing back.
+- To what the default branch held at that moment, by the remote-tracking branch's reflog, as `git reset --hard origin/main` makes. A commit made on the branch is its author's all the same, even where it landed later.
+
+Every move counts, not only the latest (`BranchWork.broughtBack`), since the runner itself brings up a branch whose pull request was merged by hand. Entries expire, which hides nothing while the default branch holds the commit the oldest one left starts from; where it doesn't, or a branch came with a project's move at a commit dropped since, as a move carries no reflogs, the reflog cannot tell and the branch stays. A task's worktree is judged by where its HEAD was put last, so a commit a turn put there beside the branch still reaches the branch. A thread's or a channel's worktree is asked only whether something keeps its commits, as a branch does, and these refs do, so it moves on, and does not keep an ended conversation's workspace.
 
 The move is logged with the old and the new commit (`moved the default branch to the remote's rewritten one`), and the project's next turn is told both, one after a landing that made the move included. A task's branch with work of its own stays, and each of its turns is told how many dropped commits it still holds and which are its own: landing it, or a pull request from it, brings the old ones back, and rebasing is the agents' decision.
 

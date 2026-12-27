@@ -84,12 +84,16 @@ export function parseLooseMarkdown(raw: string): LooseMarkdownDocument {
   }
 }
 
+/** A body as its file holds it below the frontmatter: one with text ends in a newline. */
+export function storedBody(body: string): string {
+  return body.endsWith("\n") || body.length === 0 ? body : `${body}\n`;
+}
+
 /** Writes a document atomically and gives back the text written, which `parseMarkdown` reads. */
 export async function writeMarkdown(file: string, data: object, body: string): Promise<string> {
-  const normalized = body.endsWith("\n") || body.length === 0 ? body : `${body}\n`;
   // Given a string, gray-matter parses it as a document first, so a body opening with a `---`
   // block would lose that block to the frontmatter, or throw when it is not YAML.
-  const text = matter.stringify({ content: normalized }, data, {});
+  const text = matter.stringify({ content: storedBody(body) }, data, {});
   await writeFileAtomic(file, text);
   return text;
 }

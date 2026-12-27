@@ -24,6 +24,8 @@ import {
   shortestGapMs,
   TimeZoneSchema,
   DashboardSchema,
+  EditedDashboardSchema,
+  EditedKnowledgeSchema,
   DecisionSchema,
   describeCharter,
   EffortSchema,
@@ -94,6 +96,8 @@ import {
   type Cron,
   type CronSchedule,
   type Dashboard,
+  type EditedDashboard,
+  type EditedKnowledge,
   type Decision,
   type GitIdentityPart,
   type HomeConflict,
@@ -197,6 +201,7 @@ import { Mutex } from "./mutex.js";
 import { ReadIndex, type FoundThread, type ReadIndexWrite } from "./read-index.js";
 import { BoardPaths } from "./paths.js";
 import { readSkillFolder, skillFileText } from "./skill-folder.js";
+import { applyEdits, bodySha256 } from "./text-edits.js";
 import { hashToken, mintToken } from "./tokens.js";
 
 /** Who is acting. Resolved by the caller from a bearer token, never taken from verb arguments. */
@@ -2657,9 +2662,13 @@ export class Board {
    * the matching general channel carries no mention, so nobody is woken. A turn reads a topic from
    * the copy of the projection pulled when it started, so a revision other than the current one, 0
    * for a topic not there, means someone wrote or removed it since; the refusal carries the current
-   * text, which that copy lacks.
+   * text, which that copy lacks. Edits are made to the current text, and answered with the stored
+   * text's hash in its place, so a small change to a long topic costs its writer no copy of it.
    */
-  async writeKnowledge(actor: Actor, input: VerbInput<"write_knowledge">): Promise<Knowledge> {
+  async writeKnowledge(
+    actor: Actor,
+    input: VerbInput<"write_knowledge">,
+  ): Promise<Knowledge | EditedKnowledge> {
     const args = VerbInputs.write_knowledge.parse(input);
     await this.authorize(actor, "write_knowledge");
     return this.mutex.run(async () => {
@@ -2669,6 +2678,13 @@ export class Board {
         ? await this.knowledgeAt(file, args.project, args.topic)
         : null;
       const place = args.project ?? "the society";
+      const subject = `the knowledge topic ${args.topic} of ${place}`;
+      if (current === null && args.edits !== undefined) {
+        throw new BoardError(
+          "INVALID_STATE",
+          `${place} has no knowledge topic ${args.topic} to edit: it was removed since you read it, or never written. Write its whole text as body, with revision 0, to start it.`,
+        );
+      }
       if (current === null && args.revision !== 0) {
         throw new BoardError(
           "INVALID_STATE",
@@ -2678,9 +2694,10 @@ export class Board {
       if (current !== null && args.revision !== current.revision) {
         throw new BoardError(
           "INVALID_STATE",
-          `the knowledge topic ${args.topic} of ${place} is at revision ${current.revision}, updated by ${current.updatedBy} at ${current.updatedAt}, not ${args.revision}. Merge your changes into its current text, below, and write again with revision ${current.revision}.\n\n${current.body}`,
+          `${subject} is at revision ${current.revision}, updated by ${current.updatedBy} at ${current.updatedAt}, not ${args.revision}. Merge your changes into its current text, below, and write again with revision ${current.revision}.\n\n${current.body}`,
         );
       }
+      const body = args.body ?? applyEdits(current?.body ?? "", args.edits ?? [], subject);
       // Written anew after a removal, a topic goes on from the revision it was removed at, so a
       // write that read the removed text never passes as one over the new.
       const base = current?.revision ?? (await this.removedRevision(args.project, args.topic));
@@ -2692,7 +2709,7 @@ export class Board {
         updatedAt: this.now().toISOString(),
       });
       const replaced = current !== null;
-      await writeMarkdown(file, data, args.body);
+      await writeMarkdown(file, data, body);
       await this.events.append("knowledge.written", actor.name, {
         topic: args.topic,
         project: args.project,
@@ -2713,7 +2730,9 @@ export class Board {
           project: args.project,
         },
       );
-      return { ...data, body: args.body };
+      return args.edits === undefined
+        ? { ...data, body }
+        : EditedKnowledgeSchema.parse({ ...data, bodySha256: bodySha256(body) });
     });
   }
 
@@ -2832,11 +2851,15 @@ export class Board {
   }
 
   /**
-   * Replaces a project's dashboard, by a member or the user. A turn reads the dashboard from the
-   * copy of the projection pulled when it started, so a revision other than the current one means
-   * someone updated it since; the refusal carries the current text, which that copy lacks.
+   * Replaces or edits a project's dashboard, by a member or the user. A turn reads the dashboard
+   * from the copy of the projection pulled when it started, so a revision other than the current
+   * one means someone updated it since; the refusal carries the current text, which that copy
+   * lacks. Edits are made and answered as `writeKnowledge` does a topic's.
    */
-  async updateDashboard(actor: Actor, input: VerbInput<"update_dashboard">): Promise<Dashboard> {
+  async updateDashboard(
+    actor: Actor,
+    input: VerbInput<"update_dashboard">,
+  ): Promise<Dashboard | EditedDashboard> {
     const args = VerbInputs.update_dashboard.parse(input);
     await this.authorize(actor, "update_dashboard");
     return this.mutex.run(async () => {
@@ -2845,6 +2868,7 @@ export class Board {
         throw new BoardError("FORBIDDEN", `${actor.name} is not a member of ${args.project}`);
       }
       const current = await this.dashboardOf(args.project);
+      const subject = `the dashboard of ${args.project}`;
       if (args.revision !== current.revision) {
         const by =
           current.updatedBy === undefined
@@ -2852,7 +2876,7 @@ export class Board {
             : `, updated by ${current.updatedBy} at ${current.updatedAt ?? "an unknown time"}`;
         throw new BoardError(
           "INVALID_STATE",
-          `the dashboard of ${args.project} is at revision ${current.revision}${by}, not ${args.revision}. Merge your changes into its current text, below, and update again with revision ${current.revision}.\n\n${current.body}`,
+          `${subject} is at revision ${current.revision}${by}, not ${args.revision}. Merge your changes into its current text, below, and update again with revision ${current.revision}.\n\n${current.body}`,
         );
       }
       const updated = DashboardSchema.parse({
@@ -2860,7 +2884,7 @@ export class Board {
         revision: current.revision + 1,
         updatedBy: actor.name,
         updatedAt: this.now().toISOString(),
-        body: args.body,
+        body: args.body ?? applyEdits(current.body, args.edits ?? [], subject),
       });
       const { body, ...frontmatter } = updated;
       await writeMarkdown(this.paths.dashboard(args.project), frontmatter, body);
@@ -2868,7 +2892,9 @@ export class Board {
         project: args.project,
         revision: updated.revision,
       });
-      return updated;
+      return args.edits === undefined
+        ? updated
+        : EditedDashboardSchema.parse({ ...frontmatter, bodySha256: bodySha256(body) });
     });
   }
 

@@ -3837,16 +3837,13 @@ describe("turns on a runner over the runner protocol", () => {
         });
       const rev = async (ref: string, cwd = runner.paths.repo("demo")): Promise<string> =>
         (await execa("git", ["rev-parse", ref], { cwd })).stdout;
-      const writes = (file: string) => async (cwd: string) => {
-        await writeFile(path.join(cwd, file), "changed\n", "utf8");
-      };
 
       const worked = await board.createTask(USER, { project: "demo", title: "worked" });
-      script = writes("work.txt");
+      script = (cwd) => writeFile(path.join(cwd, "work.txt"), "changed\n", "utf8");
       await turn("eng-1", worked.id);
       const held = await board.createTask(USER, { project: "demo", title: "held" });
       await board.claimTask({ name: "eng-1", role: "engineer" }, { task_id: held.id });
-      script = writes("second.txt");
+      script = (cwd) => writeFile(path.join(cwd, "second.txt"), "changed\n", "utf8");
       await turn("eng-2", held.id);
       await turn("eng-1");
       const old = await rev("main");

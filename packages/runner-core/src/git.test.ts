@@ -21,9 +21,23 @@ function committer(name: string): string[] {
   return ["-c", `user.name=${name}`, "-c", `user.email=${name}@x`];
 }
 
+/** Git as someone other than the runner, which the default branch's guard stops. */
+function asUser(cwd: string, ...args: string[]) {
+  return execa("git", [...committer("u"), ...args], { cwd });
+}
+
+/** Commits a file holding its commit's subject, and gives the commit. */
+async function commitFile(cwd: string, file: string, text: string): Promise<string> {
+  await writeFile(path.join(cwd, file), `${text}\n`, "utf8");
+  await asUser(cwd, "add", file);
+  await asUser(cwd, "commit", "-qm", text);
+  return rev(cwd, "HEAD");
+}
+
 describe("ExecaGit", () => {
   let dir: string;
   const git = new ExecaGit();
+  const worktreeAt = (name: string) => path.join(dir, "wt", name);
 
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-git-"));
@@ -717,25 +731,16 @@ describe("ExecaGit", () => {
     let seed: string;
     let clone: string;
     const repo = () => ({ slug: "demo", origin, defaultBranch: "main", boardLands: true });
-    const run = (cwd: string, ...args: string[]) =>
-      execa("git", [...committer("u"), ...args], { cwd });
-    const commit = async (cwd: string, file: string, text: string): Promise<string> => {
-      await writeFile(path.join(cwd, file), `${text}\n`, "utf8");
-      await run(cwd, "add", file);
-      await run(cwd, "commit", "-qm", text);
-      return rev(cwd, "HEAD");
-    };
-    const place = (name: string) => path.join(dir, "wt", name);
     const dropped = async () =>
-      (await run(clone, "for-each-ref", "--format=%(refname)", "refs/stellaris")).stdout;
+      (await asUser(clone, "for-each-ref", "--format=%(refname)", "refs/stellaris")).stdout;
 
     /** Force-pushes a main holding the same files in new commits, from the second commit on. */
     const rewrite = async (): Promise<string> => {
-      await run(seed, "reset", "-q", "--hard", "HEAD~2");
-      await commit(seed, "b.txt", "b");
-      await run(seed, "commit", "-q", "--amend", "-m", "b, rewritten");
-      await commit(seed, "c.txt", "c");
-      await run(seed, "push", "-qf", "origin", "main");
+      await asUser(seed, "reset", "-q", "--hard", "HEAD~2");
+      await commitFile(seed, "b.txt", "b");
+      await asUser(seed, "commit", "-q", "--amend", "-m", "b, rewritten");
+      await commitFile(seed, "c.txt", "c");
+      await asUser(seed, "push", "-qf", "origin", "main");
       return rev(seed, "main");
     };
 
@@ -744,21 +749,21 @@ describe("ExecaGit", () => {
       origin = path.join(dir, "origin.git");
       await execa("git", ["init", "-q", "-b", "main", seed]);
       for (const name of ["a", "b", "c"]) {
-        await commit(seed, `${name}.txt`, name);
+        await commitFile(seed, `${name}.txt`, name);
       }
       await execa("git", ["clone", "-q", "--bare", seed, origin]);
-      await run(seed, "remote", "add", "origin", origin);
+      await asUser(seed, "remote", "add", "origin", origin);
       clone = await git.ensureRepo(repo(), path.join(dir, "repos", "demo"));
-      expect(await git.guardDefaultBranch(clone, "main")).toMatchObject({ ok: true });
+      await git.guardDefaultBranch(clone, "main");
     });
 
     it("is followed, with every branch and worktree that holds nothing of its own", async () => {
       const old = await rev(clone, "main");
       const [idle, home, thread, detached] = [
         taskBranch("01ARZ3NDEKTSV4RRFFQ69G5FAV"),
-        place("home"),
-        place("thread"),
-        place("task"),
+        worktreeAt("home"),
+        worktreeAt("thread"),
+        worktreeAt("task"),
       ];
       await git.ensureWorktree(clone, home, "agent/eng-1", "main");
       await git.ensureBranch(clone, idle, "main");
@@ -767,16 +772,16 @@ describe("ExecaGit", () => {
 
       const now = await rewrite();
       // A turn's own fetch moves the remote-tracking branch first, so the runner's sees no change.
-      await run(home, "fetch", "-q", "origin");
+      await asUser(home, "fetch", "-q", "origin");
       expect(await git.syncRemote(clone, "main", true)).toEqual({
         rewritten: { from: old, to: now },
       });
       expect(await rev(clone, "main")).toBe(now);
-      expect((await run(clone, "status", "--porcelain")).stdout).toBe("");
+      expect((await asUser(clone, "status", "--porcelain")).stdout).toBe("");
 
       expect(await git.followWorktree(home, "main")).toBe(true);
       expect(await rev(clone, "agent/eng-1")).toBe(now);
-      expect((await run(home, "status", "--porcelain")).stdout).toBe("");
+      expect((await asUser(home, "status", "--porcelain")).stdout).toBe("");
       expect(await git.followBase(clone, idle, "main")).toBe(true);
       // Nothing left on the old commits counts as work, or it would be reported and never move on.
       expect(await git.beyondBranch(detached, idle, "main")).toEqual({ items: [], total: 0 });
@@ -798,9 +803,9 @@ describe("ExecaGit", () => {
       });
       expect(refused.stderr).toContain("only the runner moves it");
       // The old tip outlives the reflogs that named it.
-      await run(clone, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
-      await run(clone, "gc", "--quiet", "--prune=now");
-      expect((await run(clone, "log", "-1", "--format=%s", old)).stdout).toBe("c");
+      await asUser(clone, "reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all");
+      await asUser(clone, "gc", "--quiet", "--prune=now");
+      expect((await asUser(clone, "log", "-1", "--format=%s", old)).stdout).toBe("c");
       expect(await dropped()).toBe(`refs/stellaris/dropped/${old}`);
     });
 
@@ -811,29 +816,29 @@ describe("ExecaGit", () => {
         taskBranch("01BX5ZZKBKACTAV9WEVGEMMVRZ"),
       ];
       const [home, dirtyHome, task, dirtyTask, thread] = [
-        place("home"),
-        place("dirty-home"),
-        place("task"),
-        place("dirty-task"),
-        place("thread"),
+        worktreeAt("home"),
+        worktreeAt("dirty-home"),
+        worktreeAt("task"),
+        worktreeAt("dirty-task"),
+        worktreeAt("thread"),
       ];
       await git.ensureWorktree(clone, home, "agent/eng-1", "main");
-      const mine = await commit(home, "mine.txt", "mine");
+      const mine = await commitFile(home, "mine.txt", "mine");
       await git.ensureWorktree(clone, dirtyHome, "agent/eng-2", "main");
       await writeFile(path.join(dirtyHome, "c.txt"), "uncommitted\n", "utf8");
       await git.ensureBranch(clone, worked, "main");
       await git.ensureTaskWorktree(clone, task, worked, "main");
-      const work = await commit(task, "work.txt", "work");
+      const work = await commitFile(task, "work.txt", "work");
       await git.handBack(task, null, { name: "eng-1", email: "eng-1@x" });
       await git.ensureBranch(clone, idle, "main");
       await git.ensureTaskWorktree(clone, dirtyTask, idle, "main", false);
       await writeFile(path.join(dirtyTask, "c.txt"), "uncommitted\n", "utf8");
       await git.ensureThreadWorktree(clone, thread, "main");
-      const stray = await commit(thread, "stray.txt", "stray");
+      const stray = await commitFile(thread, "stray.txt", "stray");
 
-      await run(seed, "reset", "-q", "--hard", "HEAD~2");
-      await commit(seed, "c.txt", "c, rewritten");
-      await run(seed, "push", "-qf", "origin", "main");
+      await asUser(seed, "reset", "-q", "--hard", "HEAD~2");
+      await commitFile(seed, "c.txt", "c, rewritten");
+      await asUser(seed, "push", "-qf", "origin", "main");
       const now = await rev(seed, "main");
       expect((await git.syncRemote(clone, "main", true)).rewritten?.to).toBe(now);
 
@@ -867,9 +872,9 @@ describe("ExecaGit", () => {
     it("stays put while it holds a commit the remote never had, and follows once it had", async () => {
       const branch = taskBranch("01ARZ3NDEKTSV4RRFFQ69G5FAV");
       await git.ensureBranch(clone, branch, "main");
-      await git.ensureTaskWorktree(clone, place("task"), branch, "main");
-      await commit(place("task"), "work.txt", "work");
-      await git.handBack(place("task"), null, { name: "eng-1", email: "eng-1@x" });
+      await git.ensureTaskWorktree(clone, worktreeAt("task"), branch, "main");
+      await commitFile(worktreeAt("task"), "work.txt", "work");
+      await git.handBack(worktreeAt("task"), null, { name: "eng-1", email: "eng-1@x" });
       expect((await git.merge(clone, "main", branch)).ok).toBe(true);
       const landed = await rev(clone, "main");
 
@@ -881,9 +886,9 @@ describe("ExecaGit", () => {
       expect(await rev(clone, "main")).toBe(landed);
 
       // Published by an agent, then rewritten away: the push alone shows the remote had it.
-      await run(place("task"), "push", "-qf", "origin", "main");
+      await asUser(worktreeAt("task"), "push", "-qf", "origin", "main");
       expect(await rev(origin, "main")).toBe(landed);
-      await run(seed, "push", "-qf", "origin", "main");
+      await asUser(seed, "push", "-qf", "origin", "main");
       expect(await git.syncRemote(clone, "main", true)).toEqual({
         rewritten: { from: landed, to: now },
       });
@@ -892,7 +897,7 @@ describe("ExecaGit", () => {
 
     it("follows one cut back to an earlier commit, but not a landing the remote is behind", async () => {
       const [old, earlier] = [await rev(clone, "main"), await rev(clone, "main~1")];
-      await run(seed, "push", "-qf", "origin", "main~1:main");
+      await asUser(seed, "push", "-qf", "origin", "main~1:main");
       expect(await git.syncRemote(clone, "main", true)).toEqual({
         rewritten: { from: old, to: earlier },
       });
@@ -900,9 +905,9 @@ describe("ExecaGit", () => {
 
       const branch = taskBranch("01ARZ3NDEKTSV4RRFFQ69G5FAV");
       await git.ensureBranch(clone, branch, "main");
-      await git.ensureTaskWorktree(clone, place("task"), branch, "main");
-      await commit(place("task"), "work.txt", "work");
-      await git.handBack(place("task"), null, { name: "eng-1", email: "eng-1@x" });
+      await git.ensureTaskWorktree(clone, worktreeAt("task"), branch, "main");
+      await commitFile(worktreeAt("task"), "work.txt", "work");
+      await git.handBack(worktreeAt("task"), null, { name: "eng-1", email: "eng-1@x" });
       expect((await git.merge(clone, "main", branch)).ok).toBe(true);
       const landed = await rev(clone, "main");
       expect(await git.syncRemote(clone, "main", true)).toEqual({});
@@ -924,8 +929,8 @@ describe("ExecaGit", () => {
       expect(await rev(arrived, "main")).toBe(old);
 
       // And once the reflog's entries have expired.
-      await run(clone, "fetch", "-q", "origin");
-      await run(clone, "reflog", "expire", "--expire=now", "refs/remotes/origin/main");
+      await asUser(clone, "fetch", "-q", "origin");
+      await asUser(clone, "reflog", "expire", "--expire=now", "refs/remotes/origin/main");
       expect(await git.syncRemote(clone, "main", true)).toEqual(diverged);
       expect(await rev(clone, "main")).toBe(old);
     });
@@ -933,11 +938,11 @@ describe("ExecaGit", () => {
     it("may share no commit with what is left on the old one", async () => {
       const branch = taskBranch("01ARZ3NDEKTSV4RRFFQ69G5FAV");
       await git.ensureBranch(clone, branch, "main");
-      await git.ensureTaskWorktree(clone, place("task"), branch, "main");
-      await commit(place("task"), "work.txt", "work");
-      await run(seed, "switch", "-q", "--orphan", "fresh");
-      await commit(seed, "a.txt", "from the root");
-      await run(seed, "push", "-qf", "origin", "fresh:main");
+      await git.ensureTaskWorktree(clone, worktreeAt("task"), branch, "main");
+      await commitFile(worktreeAt("task"), "work.txt", "work");
+      await asUser(seed, "switch", "-q", "--orphan", "fresh");
+      await commitFile(seed, "a.txt", "from the root");
+      await asUser(seed, "push", "-qf", "origin", "fresh:main");
       expect((await git.syncRemote(clone, "main", true)).rewritten).toBeDefined();
       expect(await git.ahead(clone, branch, "main", 10)).toEqual({
         commits: { items: [expect.stringMatching(/ from the root$/)], total: 1 },

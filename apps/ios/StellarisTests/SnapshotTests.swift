@@ -649,8 +649,10 @@ final class SnapshotTests: XCTestCase {
           ForEach(Array(windows.enumerated()), id: \.offset) { index, each in
             WindowMeter(cli: each.cli, quota: each.quota, window: each.window, now: time)
               .overlayPreferenceValue(Text.LayoutKey.self) { texts in
-                // The name and the reset are one text, the meter's first.
+                // The name and the reset are one text, the meter's first. SwiftUI never calls
+                // this for an overlay of nothing, so it lays a clear colour.
                 let _ = read.keep(texts.first?.layout, at: index)
+                Color.clear
               }
           }
         }
@@ -745,6 +747,8 @@ final class SnapshotTests: XCTestCase {
 /// The lines SwiftUI laid each of a view's texts out in, by the text's place.
 @MainActor private final class LinesRead {
   /// Each line from its first character to its last, counted in UTF-16 units from the text's first.
+  /// A hyphen SwiftUI adds where it breaks a word has the place of the character after it, so such
+  /// a line ends on the character the next one starts with.
   private(set) var lines: [Int: [ClosedRange<Int>]] = [:]
 
   func keep(_ layout: Text.Layout?, at index: Int) {

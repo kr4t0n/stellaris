@@ -214,40 +214,62 @@ private struct RunnerRow: View {
 }
 
 /// A runner's heading: its CLIs' marks, a paused one dimmed, its name, and its state's label at the
-/// end of the line, or under the name where the line has no room.
+/// end of the line, or under the name where the line has no room. At the accessibility sizes the
+/// marks take a line of their own above the name.
 struct RunnerHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let runner: Runner
   let state: RunnerState
   @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      // The name takes its width first, since an HStack offers its texts even shares and a
-      // name given less breaks, as runner-1 did at its hyphen beside a wider label.
-      HStack(spacing: 8) {
-        title
-          .layoutPriority(1)
-        Spacer(minLength: 8)
-        label
+    VStack(alignment: .leading, spacing: 4) {
+      if typeSize.isAccessibilitySize {
+        // Beside three marks, the largest type leaves a name less than half of the narrowest
+        // window's row, and it breaks inside a word.
+        marks
       }
-      VStack(alignment: .leading, spacing: 4) {
-        title
-        label
+      ViewThatFits(in: .horizontal) {
+        // The name takes its width first, since an HStack offers its texts even shares and a
+        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
+        HStack(spacing: 8) {
+          title
+            .layoutPriority(1)
+          Spacer(minLength: 8)
+          label
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          title
+          label
+        }
       }
     }
   }
 
-  private var title: some View {
-    HStack(spacing: 8) {
-      HStack(spacing: 3) {
-        ForEach(runner.clis, id: \.self) { cli in
-          CliMarkGlyph(cli: cli, size: markSize)
-            .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
-        }
+  /// The name, after the marks but where they have a line of their own.
+  @ViewBuilder private var title: some View {
+    if typeSize.isAccessibilitySize {
+      name
+    } else {
+      HStack(spacing: 8) {
+        marks
+        name
       }
-      Text(runner.name)
-        .foregroundStyle(MessageColor.primary)
     }
+  }
+
+  private var marks: some View {
+    HStack(spacing: 3) {
+      ForEach(runner.clis, id: \.self) { cli in
+        CliMarkGlyph(cli: cli, size: markSize)
+          .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
+      }
+    }
+  }
+
+  private var name: some View {
+    Text(runner.name)
+      .foregroundStyle(MessageColor.primary)
   }
 
   private var label: some View {
@@ -356,14 +378,20 @@ private struct QuotaRowView: View {
   }
 }
 
-/// A quota's heading: its CLI's mark and the runners reporting it.
+/// A quota's heading: its CLI's mark and the runners reporting it. At the accessibility sizes the
+/// mark takes a line of its own above the names, as a runner's marks do.
 struct QuotaHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let cli: OrUnknown<CliKind>
   let runners: [String]
   @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
-    HStack(spacing: 8) {
+    let layout =
+      typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 8))
+    layout {
       CliMarkGlyph(cli: cli, size: markSize)
       Text(runners.joined(separator: " · "))
         .foregroundStyle(MessageColor.primary)

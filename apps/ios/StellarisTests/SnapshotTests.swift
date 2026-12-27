@@ -682,6 +682,78 @@ final class SnapshotTests: XCTestCase {
     }
   }
 
+  /// No runner's name breaks in a heading of the runners screen at the largest type size where a
+  /// line of the row holds it whole: the fake board's runners and quota rows, and rows of other
+  /// names, at the width the list leaves a row at 320 and at 410 points beside the side bar.
+  @MainActor func testNoRunnersNameBreaksInAHeading() async throws {
+    let model = try await signedIn()
+    await model.store.loadRunners(using: model)
+    let runners = model.store.runners
+    let now = Date.now.epochMilliseconds
+    let type = Snapshot.typeSizes[1]
+    var headings: [(names: [String], view: AnyView)] = runners.map { runner in
+      let heading = RunnerHeading(runner: runner, state: runnerState(runner, now: now))
+      return (names: [runner.name], view: AnyView(heading))
+    }
+    // Beside the rows as they come: two names 410 points would hold on one line but for the end
+    // of the second, and two that no line holds whole.
+    var rows: [(cli: OrUnknown<CliKind>, names: [String])] = quotaRows(runners).map { row in
+      (cli: row.cli, names: row.runners)
+    }
+    rows.append((cli: .known(.claude), names: ["gpu", "runner-1"]))
+    rows.append((cli: .known(.claude), names: ["stellaris-runner-0", "stellaris-runner-1"]))
+    headings += rows.map { row in
+      (names: row.names, view: AnyView(QuotaHeading(cli: row.cli, runners: row.names)))
+    }
+    let font = UIFont.preferredFont(
+      forTextStyle: .body,
+      compatibleWith: UITraitCollection(preferredContentSizeCategory: type.category))
+    for (width, row) in [(320.0, 220.0), (410.0, 306.0)] {
+      let read = LinesRead()
+      let column = VStack(alignment: .leading, spacing: 12) {
+        ForEach(Array(headings.enumerated()), id: \.offset) { index, heading in
+          heading.view
+            .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+              // The names are one text, the heading's first.
+              let _ = read.keep(texts.first?.layout, at: index)
+              Color.clear
+            }
+        }
+      }
+      .frame(width: row, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxHeight: .infinity, alignment: .top)
+      .background(MessageColor.island)
+      let image = try await Snapshot.image(
+        of: column, size: CGSize(width: width, height: 2600), type: type)
+      try Snapshot.keep(image, named: "runner-headings-\(Int(width))-largest", in: self)
+      var held = 0
+      for (index, heading) in headings.enumerated() {
+        let separator = " · "
+        let text = Array(heading.names.joined(separator: separator).utf16)
+        let lines = try XCTUnwrap(read.lines[index], "\(heading.names) was never laid out")
+        XCTAssertEqual(
+          lines.last?.upperBound, text.count - 1, "\(heading.names) isn't the text read")
+        let shown = lines.map { line in
+          String(decoding: text[line.clamped(to: 0...text.count - 1)], as: UTF16.self)
+        }
+        print("a heading at \(Int(width)): \(shown)")
+        var start = 0
+        for name in heading.names {
+          let end = start + name.utf16.count
+          if (name as NSString).size(withAttributes: [.font: font]).width <= row {
+            held += 1
+            XCTAssertFalse(
+              lines.contains { line in line.lowerBound > start && line.lowerBound < end },
+              "\(name) breaks at \(Int(width)) points: \(shown)")
+          }
+          start = end + separator.utf16.count
+        }
+      }
+      XCTAssertEqual(held, 13, "at \(Int(width)) points, how many names a line holds whole")
+    }
+  }
+
   /// A project's files under Board: Board with its Files row, the branch's root, markdown, and
   /// code at a cited line at every width and type size; a table, an image, a binary file, one over
   /// the board's limit, a path the branch doesn't have, the runner away, and an empty branch at

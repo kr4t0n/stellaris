@@ -355,7 +355,7 @@ private struct QuotaRowView: View {
 /// and under them a bar across the row, so every bar on the screen starts and ends where the others
 /// do. It is red when used up, or named by the limit that holds; amber when near full; else in the
 /// CLI's colour.
-private struct WindowMeter: View {
+struct WindowMeter: View {
   let cli: OrUnknown<CliKind>
   let quota: CliQuota
   let window: QuotaWindow

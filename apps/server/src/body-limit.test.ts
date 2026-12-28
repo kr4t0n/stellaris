@@ -238,7 +238,9 @@ describe("request body limits", () => {
       });
     });
     const models = hub.models("claude");
-    await expect.poll(() => requests.length).toBe(1);
+    // Nothing goes down the stream until the server has written the runner's record as connected,
+    // which a loaded machine's disk can slow past Vitest's 1 s default.
+    await expect.poll(() => requests.length, { timeout: 10_000 }).toBe(1);
     const option = { id: "opus", name: "Opus", description: "", isDefault: true, efforts: [] };
     const empty = Buffer.byteLength(JSON.stringify({ ok: true, value: [option] }));
     const answer = (size: number) => ({

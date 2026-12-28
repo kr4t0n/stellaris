@@ -55,7 +55,7 @@ describe("board tools", () => {
   it("shows body and edits as the two ways to write a text, neither required by its schema", () => {
     for (const name of ["write_knowledge", "update_dashboard"]) {
       const tool = BOARD_TOOLS.find((each) => each.name === name);
-      expect(tool?.description).toContain("pass edits instead");
+      expect(tool?.description).toContain("pass edits instead, at most 100 a call");
       const schema = z.toJSONSchema(tool?.inputSchema ?? z.never());
       expect(schema).toMatchObject({
         type: "object",
@@ -63,6 +63,8 @@ describe("board tools", () => {
           body: { type: "string" },
           edits: {
             type: "array",
+            minItems: 1,
+            maxItems: 100,
             items: {
               properties: { old: { type: "string" }, new: { type: "string" } },
               required: ["old", "new"],

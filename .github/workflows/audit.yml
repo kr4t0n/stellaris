@@ -1,17 +1,20 @@
 name: audit
 
-# `pnpm audit` of dev and main every day, so an advisory published against a dependency shows before
-# the next release, not at its first step. A run of its own rather than a step of ci.yml: an advisory
-# lands with no change of ours, and as a check it would turn every open pull request red until a
-# bump lands. GitHub runs a schedule only from the default branch's copy of this file, so it starts
-# once a release brings it to main, and tells whoever last changed the cron line of a failed one.
+# `pnpm audit` of dev and main twice a day, so an advisory published against a dependency shows
+# before the next release, not at its first step. A run of its own rather than a step of ci.yml: an
+# advisory lands with no change of ours, and as a check it would turn every open pull request red
+# until a bump lands. GitHub runs a schedule only from the default branch's copy of this file, so a
+# new slot starts once a release brings it to main, and tells whoever last changed the cron lines
+# of a failed run.
 # A pull request that changes this file runs it too, against the same two branches.
 on:
   schedule:
-    # 06:17 UTC, off the start of the hour, which GitHub's docs name as its busiest. GitHub still
-    # creates this repository's scheduled runs hours late (9 to 13 hours from 2026-11-26 to 11-30),
-    # as it does some other repositories' at other minutes, and its docs warn it may drop one.
+    # 06:17 and 18:17 UTC, off the start of the hour, which GitHub's docs name as its busiest. Two
+    # slots, since GitHub still creates this repository's scheduled runs hours late (9 to 13 hours
+    # from 2026-11-26 to 11-30), as it does some other repositories' at other minutes, and its docs
+    # warn it may drop one.
     - cron: "17 6 * * *"
+    - cron: "17 18 * * *"
   # The fallback for a day the schedule skips, or an audit wanted now: `gh workflow run audit.yml
   # --ref main`, or Run workflow on the Actions tab. GitHub tells whoever ran it of a failed run.
   workflow_dispatch:

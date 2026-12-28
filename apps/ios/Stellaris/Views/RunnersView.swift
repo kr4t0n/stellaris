@@ -5,8 +5,9 @@ import SwiftUI
 /// state; each registered runner, connected ones first, with its CLIs, name, OS, release,
 /// capabilities, the projects living on it, and its state; then each CLI login's plan quota as the
 /// board last recorded it, a meter per window, runners reporting the same numbers in one row. The
-/// app asks no CLI for its numbers, so each row says how old they are. A row's lines wrap rather than cut, since nothing here has a
-/// pointer to show the rest; at the accessibility sizes the list is plain, as a project's is.
+/// app asks no CLI for its numbers, so each row says how old they are. A row's lines wrap rather
+/// than cut, since nothing here has a pointer to show the rest; at the accessibility sizes the list
+/// is plain, as a project's is.
 struct RunnersView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -102,8 +103,8 @@ private struct RunnersState: View {
   }
 }
 
-/// How many runners are in each state, the server's release, and how many runners lack something, as
-/// the web's header counts them, but for the runners waiting for approval, which the app doesn't
+/// How many runners are in each state, the server's release, and how many runners lack something,
+/// as the web's header counts them, but for the runners waiting for approval, which the app doesn't
 /// read. A line of the list rather than the title's subtitle, which iOS keeps to one line and cuts.
 struct RunnerCounts: View {
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -112,8 +113,9 @@ struct RunnerCounts: View {
   let now: Int64
 
   var body: some View {
-    // The line breaks before a number, not after it, but at the accessibility sizes, where a number
-    // and its word can be wider than the narrowest window's row and would break inside the word.
+    // A number stays with its word, `server` with its release, and a dot with what it follows, but
+    // at the accessibility sizes, where a number and its word can be wider than the narrowest
+    // window's row and would break inside the word.
     let space = typeSize.isAccessibilitySize ? " " : "\u{00A0}"
     Text(words(space: space))
       .font(.footnote)
@@ -121,7 +123,7 @@ struct RunnerCounts: View {
       .fixedSize(horizontal: false, vertical: true)
   }
 
-  /// The counts that aren't zero, each number set off from its words by `space`.
+  /// The counts that aren't zero and the release, with `space` where a line shouldn't break.
   private func words(space: String) -> String {
     func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
     let connected = count { $0.status == .known(.connected) }
@@ -144,9 +146,10 @@ struct RunnerCounts: View {
       counts.filter { $0.0 > 0 }.map { "\($0.0)\(space)\($0.1)" }
     }
     return
-      (["\(connected)\(space)connected"] + shown(states) + (server.map { ["server v\($0)"] } ?? [])
+      (["\(connected)\(space)connected"] + shown(states)
+      + (server.map { ["server\(space)v\($0)"] } ?? [])
       + shown(marks))
-      .joined(separator: " · ")
+      .joined(separator: "\(space)· ")
   }
 }
 

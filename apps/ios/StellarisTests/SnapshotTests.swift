@@ -629,9 +629,10 @@ final class SnapshotTests: XCTestCase {
   }
 
   /// The runners' counts show whole, to the line's last word, breaking only at a plain space, never
-  /// inside a word or, at the default type size, between a number and its word: the fake board's
-  /// four runners, which give the line every count it can hold, and twelve times as many on a longer
-  /// release, at the width the list leaves a row at 320 and at 410 points beside the side bar.
+  /// inside a word or, at the default type size, after a number or `server` or before a dot: the
+  /// fake board's four runners, which give the line every count it can hold, and twelve times as
+  /// many on a longer release, at the width the list leaves a row at 320 and at 410 points beside
+  /// the side bar.
   @MainActor func testTheRunnersCountsShowWhole() async throws {
     let model = try await signedIn()
     await model.store.loadRunners(using: model)
@@ -672,12 +673,12 @@ final class SnapshotTests: XCTestCase {
           of: column, size: CGSize(width: width, height: 2600), type: type)
         try Snapshot.keep(image, named: "runner-counts-\(Int(width))-\(type.name)", in: self)
         for (index, line) in lines.enumerated() {
-          // A number and its word are held together by a space that never breaks, but at the
-          // accessibility sizes.
+          // Held together by a space that never breaks, but at the accessibility sizes.
           let words =
             type.dynamic.isAccessibilitySize
             ? line.words
             : line.words.replacing(#/([0-9]) ([a-z])/#) { "\($0.output.1)\u{00A0}\($0.output.2)" }
+              .replacing("server v", with: "server\u{00A0}v").replacing(" ·", with: "\u{00A0}·")
           let text = Array(words.utf16)
           let laid = try XCTUnwrap(read.lines[index], "\(words) was never laid out")
           XCTAssertEqual(laid.last?.upperBound, text.count - 1, "the counts aren't \(words)")

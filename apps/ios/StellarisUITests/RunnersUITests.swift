@@ -1,11 +1,13 @@
+import UIKit
 import XCTest
 
 /// The runners screen under Board: a row per runner, with what its account or a CLI lacks there
 /// and its state, then each CLI login's plan quota with how old its numbers are.
 final class RunnersUITests: ShellTestCase {
-  /// Board's Runners row opens the runners, connected ones first; a runner's row says its agy is
-  /// signed out and its release isn't the server's, and the quota says how old its numbers are,
-  /// runners reporting the same numbers in one row, and reads each reset's own time.
+  /// Board's Runners row opens the runners, counted by state in a line that shows whole, connected
+  /// ones first; a runner's row says its agy is signed out and its release isn't the server's, and
+  /// the quota says how old its numbers are, runners reporting the same numbers in one row, and
+  /// reads each reset's own time.
   @MainActor func testOpensTheRunnersFromBoard() {
     let app = launch()
     signIn(app)
@@ -17,11 +19,27 @@ final class RunnersUITests: ShellTestCase {
     XCTAssertTrue(rig.label.contains("has no sign-in"), "rig's row doesn't say agy is signed out")
     XCTAssertTrue(
       rig.label.contains("not the server's"), "rig's row doesn't say its release is another")
+    keepScreen("runners")
+    // A line cut short still reads whole here, so its frame must hold what its words take.
+    let counts = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", "with a CLI missing or signed out")
+    ).firstMatch
+    XCTAssertTrue(counts.waitForExistence(timeout: 20), "the screen doesn't count its runners")
+    let font = UIFont.preferredFont(forTextStyle: .footnote)
+    let words = (counts.label as NSString).size(withAttributes: [.font: font]).width
+    let lines = (counts.frame.height / font.lineHeight).rounded()
+    XCTAssertGreaterThanOrEqual(
+      lines * counts.frame.width, words,
+      "the counts are cut: \(lines) lines of \(counts.frame.width) points for \(words) points")
+
+    let studio = app.descendants(matching: .any)["runner-studio"].firstMatch
     let laptop = app.descendants(matching: .any)["runner-laptop"].firstMatch
+    for _ in 0..<4 where !laptop.exists {
+      app.swipeUp(velocity: .slow)
+    }
     XCTAssertTrue(laptop.waitForExistence(timeout: 20), "the runners screen lists no laptop")
     XCTAssertLessThan(
-      rig.frame.minY, laptop.frame.minY, "an away runner comes before a connected one")
-    keepScreen("runners")
+      studio.frame.minY, laptop.frame.minY, "an away runner comes before a connected one")
 
     let shared = app.descendants(matching: .any)["quota-claude-runner-1"].firstMatch
     for _ in 0..<6 where !shared.exists {

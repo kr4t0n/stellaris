@@ -26,7 +26,9 @@ struct RunnersView: View {
             RunnerCounts(runners: runners, server: store.serverVersion, now: now)
               .islandRow(plain: true)
               .listRowSeparator(.hidden)
+              .listRowInsets(.vertical, 0)
           }
+          .listSectionMargins(.vertical, 0)
           Section("Registered") {
             ForEach(runners, id: \.name) { runner in
               RunnerRow(
@@ -48,6 +50,7 @@ struct RunnersView: View {
       }
       .modifier(ProjectListStyle(plain: plain))
       .islandList()
+      .environment(\.defaultMinListRowHeight, 0)
     }
     .overlay { RunnersState(state: store.runnersState, rows: !runners.isEmpty) }
     .navigationTitle("Runners")

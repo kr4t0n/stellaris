@@ -20,7 +20,8 @@ final class RunnersUITests: ShellTestCase {
     XCTAssertTrue(
       rig.label.contains("not the server's"), "rig's row doesn't say its release is another")
     keepScreen("runners")
-    // A line cut short still reads whole here, so its frame must hold what its words take.
+    // A line cut short still reads whole here, so the lines its frame has room for must hold what
+    // its words take.
     let counts = app.staticTexts.matching(
       NSPredicate(format: "label CONTAINS %@", "with a CLI missing or signed out")
     ).firstMatch

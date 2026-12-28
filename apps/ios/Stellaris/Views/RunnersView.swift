@@ -141,35 +141,20 @@ enum RunnerColor {
   }
 }
 
-/// A runner: its CLIs' marks, a paused one dimmed, its name, and its state's label at the end of
-/// the line, or under the name where the line has no room; then its OS, release, and capabilities,
-/// the projects living on it, and, as each applies, what its account or a CLI lacks there, its
-/// state in full, and how far its board sync has come.
+/// A runner: its heading, then its OS, release, and capabilities, the projects living on it, and,
+/// as each applies, what its account or a CLI lacks there, its state in full, and how far its
+/// board sync has come.
 private struct RunnerRow: View {
   let runner: Runner
   let server: String?
   let living: [String]
   let now: Int64
-  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
     let state = runnerState(runner, now: now)
     let lives = living.isEmpty ? "no projects" : living.joined(separator: ", ")
     VStack(alignment: .leading, spacing: 4) {
-      ViewThatFits(in: .horizontal) {
-        // The name takes its width first, since an HStack offers its texts even shares and a
-        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
-        HStack(spacing: 8) {
-          title
-            .layoutPriority(1)
-          Spacer(minLength: 8)
-          label(state)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-          title
-          label(state)
-        }
-      }
+      RunnerHeading(runner: runner, state: state)
       about
       Text("\(Image(systemName: "folder")) \(lives)")
         .font(.footnote)
@@ -195,25 +180,6 @@ private struct RunnerRow: View {
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("runner-\(runner.name)")
-  }
-
-  private var title: some View {
-    HStack(spacing: 8) {
-      HStack(spacing: 3) {
-        ForEach(runner.clis, id: \.self) { cli in
-          CliMarkGlyph(cli: cli, size: markSize)
-            .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
-        }
-      }
-      Text(runner.name)
-        .foregroundStyle(MessageColor.primary)
-    }
-  }
-
-  private func label(_ state: RunnerState) -> some View {
-    Text(state.label)
-      .font(.footnote)
-      .foregroundStyle(RunnerColor.of(state.tone))
   }
 
   /// The OS, the release, amber when it is not the server's, and the capabilities.
@@ -244,6 +210,72 @@ private struct RunnerRow: View {
       .font(.footnote)
       .foregroundStyle(RunnerColor.amber)
       .accessibilityLabel(detail)
+  }
+}
+
+/// A runner's heading: its CLIs' marks, a paused one dimmed, its name, and its state's label at the
+/// end of the line, or under the name where the line has no room. At the accessibility sizes the
+/// marks take a line of their own above the name.
+struct RunnerHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let runner: Runner
+  let state: RunnerState
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if typeSize.isAccessibilitySize {
+        // Beside three marks, the largest type leaves a name less than half of the narrowest
+        // window's row, and it breaks inside a word.
+        marks
+      }
+      ViewThatFits(in: .horizontal) {
+        // The name takes its width first, since an HStack offers its texts even shares and a
+        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
+        HStack(spacing: 8) {
+          title
+            .layoutPriority(1)
+          Spacer(minLength: 8)
+          label
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          title
+          label
+        }
+      }
+    }
+  }
+
+  /// The name, after the marks but where they have a line of their own.
+  @ViewBuilder private var title: some View {
+    if typeSize.isAccessibilitySize {
+      name
+    } else {
+      HStack(spacing: 8) {
+        marks
+        name
+      }
+    }
+  }
+
+  private var marks: some View {
+    HStack(spacing: 3) {
+      ForEach(runner.clis, id: \.self) { cli in
+        CliMarkGlyph(cli: cli, size: markSize)
+          .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
+      }
+    }
+  }
+
+  private var name: some View {
+    Text(runner.name)
+      .foregroundStyle(MessageColor.primary)
+  }
+
+  private var label: some View {
+    Text(state.label)
+      .font(.footnote)
+      .foregroundStyle(RunnerColor.of(state.tone))
   }
 }
 
@@ -290,22 +322,17 @@ private struct Meter: View {
   }
 }
 
-/// One CLI login's quota: its mark and the runners reporting it, the CLI, its plan and any
-/// balance, its words and how old its numbers are, a meter per window, and which runners share
-/// its numbers. The CLI's line and the words share a line where it has room.
+/// One CLI login's quota: its heading, the CLI, its plan and any balance, its words and how old its
+/// numbers are, a meter per window, and which runners share its numbers. The CLI's line and the
+/// words share a line where it has room.
 private struct QuotaRowView: View {
   let row: QuotaRow
   let now: Int64
-  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
     let state = quotaRowState(row, now: now)
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
-        CliMarkGlyph(cli: row.cli, size: markSize)
-        Text(row.runners.joined(separator: " · "))
-          .foregroundStyle(MessageColor.primary)
-      }
+      QuotaHeading(cli: row.cli, runners: row.runners)
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           plan
@@ -348,6 +375,34 @@ private struct QuotaRowView: View {
       .font(.footnote)
       .foregroundStyle(RunnerColor.of(state.tone))
       .accessibilityLabel("\(state.words), \(state.detail)")
+  }
+}
+
+/// A quota's heading: its CLI's mark and the runners reporting it. At the accessibility sizes the
+/// mark takes a line of its own above the names, as a runner's marks do, and each name its own.
+struct QuotaHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let cli: OrUnknown<CliKind>
+  let runners: [String]
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    let large = typeSize.isAccessibilitySize
+    let layout =
+      large
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 8))
+    // In one text, a name with a letter after its hyphen breaks there to fill the line before it,
+    // though a line of its own holds it whole.
+    let texts = large ? runners : [runners.joined(separator: " · ")]
+    layout {
+      CliMarkGlyph(cli: cli, size: markSize)
+      ForEach(texts, id: \.self) { text in
+        Text(text)
+          .foregroundStyle(MessageColor.primary)
+      }
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 

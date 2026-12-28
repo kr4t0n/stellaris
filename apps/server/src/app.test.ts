@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { serve } from "@hono/node-server";
@@ -15,6 +15,8 @@ const USER = { name: "user", role: "user" } as const;
 // The limits board-mcp sets on `/mcp` (GHSA-46jr-4wx8-v453), restated so a change to either shows here.
 const MCP_ELEMENT_LIMIT = 1_000;
 const MCP_BODY_LIMIT = 1024 * 1024;
+/** The most edits a call to write a text takes, on every route, restated for the same reason. */
+const TEXT_EDIT_LIMIT = 100;
 
 /** Serves the app on a free local port, for clients that speak real HTTP. */
 function listen(app: ReturnType<typeof createApp>): Promise<{ url: string; close: () => void }> {
@@ -220,6 +222,61 @@ describe("board server", () => {
       served.close();
     }
   });
+
+  it.each([
+    ["write_knowledge", "/api/verbs"],
+    ["write_knowledge", "/mcp"],
+    ["update_dashboard", "/api/verbs"],
+    ["update_dashboard", "/mcp"],
+  ])(
+    "refuses %s over the edit limit on %s, writing nothing, and makes the edits of a call at it",
+    async (verb, route) => {
+      const served = await listen(createApp({ board, version: "test" }));
+      const headers = { authorization: `Bearer ${engToken}`, "content-type": "application/json" };
+      const client = new Client({ name: "test-client", version: "0" });
+      /** Makes the call over the route: whether it was refused, and the answer's text. */
+      const call = async (input: Record<string, unknown>) => {
+        if (route === "/mcp") {
+          const result = await client.callTool({ name: verb, arguments: input });
+          return { refused: result.isError === true, text: JSON.stringify(result.content) };
+        }
+        const url = new URL(`${route}/${verb}`, served.url);
+        const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(input) });
+        return { refused: response.status === 400, text: await response.text() };
+      };
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(served.url), { requestInit: { headers } }),
+        );
+        const topic = verb === "write_knowledge";
+        const where = topic ? { project: "demo", topic: "items" } : { project: "demo" };
+        const file = topic
+          ? board.paths.projectKnowledgeFile("demo", "items")
+          : board.paths.dashboard("demo");
+        const lines = Array.from({ length: TEXT_EDIT_LIMIT + 1 }, (_, i) => `- Item ${i}: open.`);
+        const edits = lines.map((old) => ({ old, new: old.replace("open", "done") }));
+        const begun = await call({ ...where, body: lines.join("\n"), revision: 0 });
+        expect(begun.refused).toBe(false);
+        const stored = await readFile(file, "utf8");
+        const events = await board.readEvents(null);
+
+        expect(await call({ ...where, edits, revision: 1 })).toEqual({
+          refused: true,
+          text: expect.stringContaining(`pass at most ${TEXT_EDIT_LIMIT} edits in one call`),
+        });
+        expect(await readFile(file, "utf8")).toBe(stored);
+        expect(await board.readEvents(null)).toEqual(events);
+
+        const most = edits.slice(0, TEXT_EDIT_LIMIT);
+        expect((await call({ ...where, edits: most, revision: 1 })).refused).toBe(false);
+        const edited = [...most.map((edit) => edit.new), lines.at(-1)].join("\n");
+        expect((await readFile(file, "utf8")).endsWith(`\n---\n${edited}\n`)).toBe(true);
+      } finally {
+        await client.close();
+        served.close();
+      }
+    },
+  );
 
   it("refuses an MCP request body over the size limit and reads one at it", async () => {
     const served = await listen(createApp({ board, version: "test" }));

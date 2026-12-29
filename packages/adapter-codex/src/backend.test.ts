@@ -45,6 +45,19 @@ function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
   return { ...start, spec, prompt: "Do the thing.", ...overrides };
 }
 
+/** The limits on a project's `AGENTS.md` a cold turn's and a warm session's app servers are given. */
+async function docLimits(extraConfig?: readonly string[]): Promise<string[][]> {
+  const cold = fakeAppServer();
+  await new CodexBackend({ spawn: cold.spawn, extraConfig }).runTurn(request());
+  const warm = fakeAppServer();
+  const backend = new CodexBackend({ spawn: warm.spawn, extraConfig });
+  const session = await backend.startResident(spec, start);
+  await session.close();
+  return [cold.spawned(), warm.spawned()].map(({ args }) =>
+    args.filter((arg, i) => args[i - 1] === "-c" && arg.startsWith("project_doc_max_bytes=")),
+  );
+}
+
 /** A turn's two requests of 400 input (100 cached) and 40 output, and a sub-agent's one. */
 const PARENT_AND_CHILD = {
   inputTokens: 600 + 7_000,
@@ -618,6 +631,17 @@ describe("CodexBackend cold turns", () => {
     expect(cwd).toBe("/tmp/wt");
     expect(env["STELLARIS_AGENT_TOKEN"]).toBe("stl_turn");
     expect(paramsOf(fake.received, "thread/start")).toMatchObject({ model: "gpt-5.3-codex" });
+  });
+
+  it("raises the limit on a project's AGENTS.md, cold and warm, where an extra override still wins", async () => {
+    const raised = "project_doc_max_bytes=1048576";
+    expect(await docLimits()).toEqual([[raised], [raised]]);
+    // Codex takes the last of a key's overrides.
+    const extra = "project_doc_max_bytes=65536";
+    expect(await docLimits([extra])).toEqual([
+      [raised, extra],
+      [raised, extra],
+    ]);
   });
 
   it("gives the server the runner's environment with husky off, no git identity, and no runner token, cold or warm", async () => {

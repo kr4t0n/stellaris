@@ -203,6 +203,14 @@ export function isTransient(error: unknown): boolean {
   return false;
 }
 
+/**
+ * How many bytes of a project's `AGENTS.md` files a thread loads, one budget from the project's
+ * root down to the working folder. Past it Codex cuts the text without telling the model, at 32 KiB
+ * when unset. 1 MiB is 262,144 tokens at Codex's own estimate of four bytes a token, about what
+ * most of its models' windows hold.
+ */
+const PROJECT_DOC_MAX_BYTES = 1024 * 1024;
+
 const REQUEST_TIMEOUT_MS = 60_000;
 const STDERR_TAIL = 20;
 
@@ -815,7 +823,10 @@ export class CodexAppServerSession implements ResidentSession {
       `sandbox_mode=${JSON.stringify(options.sandbox)}`,
       "-c",
       'approval_policy="never"',
+      "-c",
+      `project_doc_max_bytes=${String(PROJECT_DOC_MAX_BYTES)}`,
     ];
+    // Codex takes a key's last override, so one given here wins over the adapter's own.
     for (const override of options.extraConfig ?? []) {
       args.push("-c", override);
     }

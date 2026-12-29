@@ -38,14 +38,14 @@ Until 0.3.24 a turn that never reached its CLI reported `unstarted`, which the h
 
 ### A resumed session keeps its first instructions, so a change rides in the prompt
 
-Claude Code and Codex record a session's instructions when it starts and keep that record on every resume, whatever they are given then; agy keeps none. Claude Code, with the `claude_code` preset and `snapshot: true` (the Agent SDK's default, `systemPromptSnapshot` in `sdk.d.ts`), renders the system prompt with its `append` on the session's first request and sends that record on every later request, in a resumed process too. Codex takes `developerInstructions` on `thread/start`, and a `thread/resume` given others leaves the thread's developer message as it was. At a compaction both put back the instructions the running process was given when it started. Measured on 2026-10-29 against a local stub model service that kept every request, again for Agent SDK 0.3.332 on 2026-11-26, 0.3.346 on 2026-12-13 and 0.3.355 on 2026-12-22, and for agy on 2026-11-24: a session started with instructions naming one marker, then resumed with instructions naming another.
+Claude Code and Codex record a session's instructions when it starts and keep that record on every resume, whatever they are given then; agy keeps none. Claude Code, with the `claude_code` preset and `snapshot: true` (the Agent SDK's default, `systemPromptSnapshot` in `sdk.d.ts`), renders the system prompt with its `append` on the session's first request and sends that record on every later request, in a resumed process too. Codex takes `developerInstructions` on `thread/start`, and a `thread/resume` given others leaves the thread's developer message as it was. At a compaction both put back the instructions the running process was given when it started. Measured on 2026-10-29 against a local stub model service that kept every request, again for Agent SDK 0.3.332 on 2026-11-26, 0.3.346 on 2026-12-13, 0.3.355 on 2026-12-22 and 0.3.358 on 2026-12-24, and for agy on 2026-11-24: a session started with instructions naming one marker, then resumed with instructions naming another.
 
-| CLI                                                                   | The resumed request                                               | After a compaction                                       |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
-| Claude Code, Agent SDK 0.3.283, 0.3.312, 0.3.332, 0.3.346 and 0.3.355 | system prompt: the first marker; no message holds the second      | system prompt: the second                                |
-| The same with `snapshot: false`                                       | system prompt: the second                                         |                                                          |
-| codex-cli 0.162.1, through `CodexBackend`                             | developer message: the first marker; no item holds the second     | developer message: the second                            |
-| agy 1.5.15, through `AntigravityBackend`                              | system prompt: the second; no part of the request holds the first | system prompt: the append the process was given (1.5.14) |
+| CLI                                                                            | The resumed request                                               | After a compaction                                       |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| Claude Code, Agent SDK 0.3.283, 0.3.312, 0.3.332, 0.3.346, 0.3.355 and 0.3.358 | system prompt: the first marker; no message holds the second      | system prompt: the second                                |
+| The same with `snapshot: false`                                                | system prompt: the second                                         |                                                          |
+| codex-cli 0.162.1, through `CodexBackend`                                      | developer message: the first marker; no item holds the second     | developer message: the second                            |
+| agy 1.5.15, through `AntigravityBackend`                                       | system prompt: the second; no part of the request holds the first | system prompt: the append the process was given (1.5.14) |
 
 Claude Code records the session's tools with its system prompt, their descriptions included, and sends that record on a resume too, so a change to a tool's description reaches a new Claude session, while a resumed one goes on sending what it recorded, which no prompt replaces as the block above replaces the instructions. Measured on 2026-11-10 with Agent SDK 0.3.312 (Claude Code 2.1.312) against the stub: a session begun while the server ran with `channelPostWaitMs` at 90 minutes, resumed after a restart at 0, sent `subscribe`'s first description ("…once it is 90 minutes old") while `/mcp`'s `tools/list` already answered the second, and its prompt carried the new instructions. What a compaction does to the recorded tools, and how Codex keeps them, was not measured.
 
@@ -90,6 +90,15 @@ A Claude turn that used subagents produced three extra `system/init` messages wi
 
 `supportedModels()` begins with `default`, the CLI's own choice, resolving to a real model; `modelOptions` drops it and marks the first model it resolves to as the default, since the interface offers "CLI default" as clearing the setting rather than pinning `default`.
 
+### Claude's unset effort is asked of the CLI, model by model
+
+`supportedModels()` lists each model's effort levels but not the one it runs when a turn sets none, and no fixed level stands in for it: against a stub on Agent SDK 0.3.358, a turn with none set sent `medium` on Opus 5.6, Sonnet 5.6, Fable 5.2, and Haiku 5.5, `high` on Opus 5, and `xhigh` on Opus 4.7, where the adapter had named `high` for all. So `listModels` sets each listed model in turn on the query it lists with (`applyFlagSettings({ model })`) and takes `applied.effort` from `getSettings()`, the effort the CLI's next message would send, as its `defaultEffort`.
+
+- `getSettings()` is on the SDK's query at runtime but not in its types. If a release drops it or changes its answer, the models are listed with no default, and `effort.test.ts`, which runs a turn of the bundled CLI on each model it lists and compares, fails.
+- `setModel()` would do as well but for its check of an id: for one other than an alias it can send the model service a one-token request, as it did for the id `ANTHROPIC_MODEL` puts in the list.
+- The CLI passes over an id it may not run, as under `availableModels`, with no error, and goes on answering for the model before. So a level counts only when `applied.model` is the model the row resolves to.
+- The list is the runner's, not a project's: a project whose `.claude/settings.json` sets `effortLevel` runs its unset turns at that level, whatever the list says.
+
 ## Codex
 
 ### The Codex app server speaks newline-delimited JSON-RPC over stdio
@@ -115,6 +124,25 @@ A linked worktree keeps its index and objects under the repository's `.git`, so 
 ### Codex is not isolated from the account's own configuration
 
 It reads `~/.codex/config.toml` and its login from the default home; the model comes from there unless the agent record sets one. It also loads the account's global `~/.codex/AGENTS.md` as instructions: in the Phase 8 live run the Codex referee of a research study required a uv project, Ruff, pre-commit hooks, a README, and an AGENTS.md, citing them as the user's requirements, because they were the account owner's personal coding rules. The Claude adapter loads project settings only, so its agents do not see `~/.claude/CLAUDE.md`. The rendered instructions travel as the thread's developer instructions, set again on every start and resume.
+
+### A Codex thread loads a project's `AGENTS.md` whole, up to 1 MiB
+
+Codex loads the `AGENTS.md` files from the project's root down to the working folder under one budget, `project_doc_max_bytes`, 32,768 bytes unless set. Past it the text stops mid-file: the model isn't told, and the app server sends the client a `warning`, which the adapter doesn't read. This repository's file, 91,975 bytes at `a4684cc`, reached Codex without its last 59,207 bytes, while Claude Code loads the file whole. So every session, cold or resident, starts its app server with `-c project_doc_max_bytes=1048576` (`PROJECT_DOC_MAX_BYTES`), and its sub-agents' threads load the files under the same limit. The servers started only to list models or read the quota open no thread and go without it.
+
+- **Why 1 MiB.** A cut is silent, so the limit should come after everything a session could use. At Codex's own estimate of four bytes a token, 1 MiB is 262,144 tokens, about the 272,000-token window most models in its catalog have. A file is still paid for in every session that loads it, so this is no size to write to.
+- **What wins.** Codex takes the last `-c` for a key, so an `extraConfig` entry, which the adapter puts last, overrides the limit. The adapter's `-c` wins over `project_doc_max_bytes` in the runner account's `~/.codex/config.toml` and in the project's own `.codex/config.toml`, so neither changes it.
+- **When a saved thread picks it up.** On its first turn from a runner that sets it. The thread keeps the cut copy it began with, and Codex adds the whole text once, after it, so the thread holds both until a compaction, which leaves the whole one alone.
+- **What a later edit costs.** When a thread is resumed and the text differs from the copy it last took, Codex adds the whole new text and keeps the earlier copies until a compaction, which leaves only the newest. So a thread resumed after each of three one-line edits to this repository's file, 92,340 bytes to begin with, held 92,340 bytes of it on its first turn, then 184,707, 277,101, and 369,522. At the default limit an edit past the first 32,768 bytes added nothing, since Codex never read that far, and one within them added a copy of 32,768. A running process doesn't read the files again: after three edits during a warm session, the next cold turn added one copy.
+
+Measured on 2026-12-29 with codex-cli 0.179.0 through `CodexBackend`, against a [stub model service](testing.md#a-cli-against-a-stub-model-service) that kept every request. The table's runs had the file of `a4684cc` in the working folder:
+
+| Thread                                       | Bytes of the file in the request |
+| -------------------------------------------- | -------------------------------- |
+| New, with no limit set                       | 32,768                           |
+| New, at 1 MiB                                | 91,975                           |
+| Begun with no limit set, resumed at 1 MiB    | 32,768 and 91,975                |
+| The same, resumed again                      | 32,768 and 91,975                |
+| The same after a compaction, local or remote | 91,975                           |
 
 ### The Codex app-server bindings are generated on demand
 

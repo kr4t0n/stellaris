@@ -39,6 +39,7 @@ import {
   type TurnExitReason,
   type Usage,
 } from "@stellaris/shared";
+import { z } from "zod";
 
 import { limitedQuota, quotaFromRateLimit, quotaFromUsage } from "./quota.js";
 
@@ -56,6 +57,9 @@ export type QueryStream = AsyncIterable<SDKMessage> & {
   interrupt?: () => Promise<unknown>;
   close?: () => void;
   supportedModels?: () => Promise<ModelInfo[]>;
+  applyFlagSettings?: Query["applyFlagSettings"];
+  /** The CLI's settings in force. The SDK's query has it at runtime, but its types leave it out. */
+  getSettings?: () => Promise<unknown>;
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: UsageRead;
 };
 
@@ -82,12 +86,57 @@ export function claudeEffort(effort: string | undefined): EffortLevel | undefine
   return Object.keys(EFFORT_LEVELS).find((level): level is EffortLevel => level === effort);
 }
 
+/** The effort levels a model lists, none for one that says it takes no effort. */
+function effortLevels(model: ModelInfo): readonly EffortLevel[] {
+  return model.supportsEffort === false ? [] : (model.supportedEffortLevels ?? []);
+}
+
+/** What `getSettings` answers, of which only the model and effort of the next message are read. */
+const SettingsInForceSchema = z.object({
+  applied: z.object({ model: z.string(), effort: z.string().nullish() }),
+});
+
+/**
+ * The effort each listed model runs when none is set, by the model's id, as the CLI itself works it
+ * out: each model is set in turn on `listing`, a query that takes no turn, and the CLI asked what
+ * its next message would send. `applyFlagSettings` moves that query alone and, unlike `setModel`,
+ * never makes a model call to check an id. The CLI passes over an id it may not run with no error,
+ * still on the model before, so an answer counts only for the model it names. A model with no answer
+ * that counts is left out.
+ */
+async function unsetEfforts(
+  listing: QueryStream,
+  models: readonly ModelInfo[],
+): Promise<Map<string, EffortLevel>> {
+  const unset = new Map<string, EffortLevel>();
+  for (const model of models) {
+    const levels = effortLevels(model);
+    if (levels.length === 0) {
+      continue;
+    }
+    try {
+      await listing.applyFlagSettings?.({ model: model.value });
+      const { applied } = SettingsInForceSchema.parse(await listing.getSettings?.());
+      const level = levels.find((each) => each === applied.effort);
+      if (level !== undefined && applied.model === (model.resolvedModel ?? model.value)) {
+        unset.set(model.value, level);
+      }
+    } catch {
+      // The list is worth having without this model's default.
+    }
+  }
+  return unset;
+}
+
 /**
  * The SDK's model list as choices. Its `default` entry is the CLI's own default rather than a model
  * to pin, so it only marks the first model it resolves to. A model's effort levels are those it
- * lists, and `high` is the one it runs unset, as the SDK documents.
+ * lists, and its default the one `unset` holds for it, since the SDK's list doesn't say.
  */
-export function modelOptions(models: readonly ModelInfo[]): ModelOption[] {
+export function modelOptions(
+  models: readonly ModelInfo[],
+  unset: ReadonlyMap<string, EffortLevel> = new Map(),
+): ModelOption[] {
   const fallback = models.find((model) => model.value === "default");
   const target = fallback === undefined ? undefined : (fallback.resolvedModel ?? fallback.value);
   let marked = false;
@@ -96,14 +145,17 @@ export function modelOptions(models: readonly ModelInfo[]): ModelOption[] {
     .map((model) => {
       const isDefault = !marked && (model.resolvedModel ?? model.value) === target;
       marked ||= isDefault;
-      const levels = model.supportsEffort === false ? [] : (model.supportedEffortLevels ?? []);
+      const defaultEffort = unset.get(model.value);
       return {
         id: model.value,
         name: model.displayName,
         description: model.description,
         isDefault,
-        efforts: levels.map((level) => ({ id: level, description: EFFORT_LEVELS[level] })),
-        ...(levels.includes("high") ? { defaultEffort: "high" } : {}),
+        efforts: effortLevels(model).map((level) => ({
+          id: level,
+          description: EFFORT_LEVELS[level],
+        })),
+        ...(defaultEffort === undefined ? {} : { defaultEffort }),
       };
     });
 }
@@ -936,13 +988,15 @@ export class ClaudeAgentBackend implements AgentBackend {
     return Promise.resolve(randomUUID());
   }
 
-  /** The models the CLI offers, asked of a query that is closed before it takes a turn. */
+  /**
+   * The models the CLI offers, each with the effort it runs unset, asked of a query that is closed
+   * before it takes a turn.
+   */
   async listModels(): Promise<ModelOption[]> {
     const listing = this.ask();
     try {
-      return listing.supportedModels === undefined
-        ? []
-        : modelOptions(await listing.supportedModels());
+      const models = (await listing.supportedModels?.()) ?? [];
+      return modelOptions(models, await unsetEfforts(listing, models));
     } finally {
       listing.close?.();
     }

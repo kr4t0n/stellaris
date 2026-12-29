@@ -7,8 +7,9 @@
 
 ARG NODE_VERSION=24
 
-# What ships is JavaScript with no native modules, so it is built once on the builder's own
-# platform and every target platform copies the output.
+# What ships is JavaScript with no native modules, so it is built on the builder's own platform
+# whatever the target, never under emulation. publish.yml builds each platform apart, on a runner
+# of that platform, so there it is built once for each.
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-trixie-slim AS build
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

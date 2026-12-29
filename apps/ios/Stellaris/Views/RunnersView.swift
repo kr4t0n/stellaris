@@ -1,12 +1,13 @@
 import BoardKit
 import SwiftUI
 
-/// The society's runners, read only, as the web's runners view reads them: each registered runner,
-/// connected ones first, with its CLIs, name, OS, release, capabilities, the projects living on it,
-/// and its state, then each CLI login's plan quota as the board last recorded it, a meter per
-/// window, runners reporting the same numbers in one row. The app asks no CLI for its numbers, so
-/// each row says how old they are. A row's lines wrap rather than cut, since nothing here has a
-/// pointer to show the rest; at the accessibility sizes the list is plain, as a project's is.
+/// The society's runners, read only, as the web's runners view reads them: how many are in each
+/// state; each registered runner, connected ones first, with its CLIs, name, OS, release,
+/// capabilities, the projects living on it, and its state; then each CLI login's plan quota as the
+/// board last recorded it, a meter per window, runners reporting the same numbers in one row. The
+/// app asks no CLI for its numbers, so each row says how old they are. A row's lines wrap rather
+/// than cut, since nothing here has a pointer to show the rest; at the accessibility sizes the list
+/// is plain, as a project's is.
 struct RunnersView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,6 +23,13 @@ struct RunnersView: View {
       let rows = quotaRows(runners)
       List {
         if !runners.isEmpty {
+          Section {
+            RunnerCounts(runners: runners, server: store.serverVersion, now: now)
+              .islandRow(plain: true)
+              .listRowSeparator(.hidden)
+              .listRowInsets(.vertical, 0)
+          }
+          .listSectionMargins(.vertical, 0)
           Section("Registered") {
             ForEach(runners, id: \.name) { runner in
               RunnerRow(
@@ -43,7 +51,7 @@ struct RunnersView: View {
       }
       .modifier(ProjectListStyle(plain: plain))
       .islandList()
-      .navigationSubtitle(runners.isEmpty ? "" : summary(of: runners, now: now))
+      .environment(\.defaultMinListRowHeight, 0)
     }
     .overlay { RunnersState(state: store.runnersState, rows: !runners.isEmpty) }
     .navigationTitle("Runners")
@@ -54,34 +62,6 @@ struct RunnersView: View {
   /// The projects living on a runner, archived ones aside.
   private func living(on runner: String) -> [String] {
     model.store.projects.filter { $0.runner == runner && $0.archived == nil }.map(\.slug)
-  }
-
-  /// The web's header line, but for the runners waiting for approval, which the app doesn't read.
-  private func summary(of runners: [Runner], now: Int64) -> String {
-    let server = model.store.serverVersion
-    func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
-    let connected = count { $0.status == .known(.connected) }
-    let parts: [(Int, String)] = [
-      (runners.count - connected, "away"),
-      (
-        count { runner in
-          runner.paused != nil || runner.clis.contains { runner.pausedClis?[$0.rawValue] != nil }
-        }, "paused"
-      ),
-      (count { heldClis($0, now: now).contains { !$0.paused } }, "held by a limit"),
-      (count { runnerSyncing($0) != nil }, "syncing"),
-    ]
-    let marks: [(Int, String)] = [
-      (count { offVersion($0, server: server) }, "on another version"),
-      (count { identityGap($0) != nil }, "without a git identity"),
-      (count { !cliGapMarks($0).isEmpty }, "with a CLI missing or signed out"),
-    ]
-    return
-      (["\(connected) connected"]
-      + parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-      + (server.map { ["server v\($0)"] } ?? [])
-      + marks.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" })
-      .joined(separator: " · ")
   }
 }
 
@@ -123,6 +103,56 @@ private struct RunnersState: View {
   }
 }
 
+/// How many runners are in each state, the server's release, and how many runners lack something,
+/// as the web's header counts them, but for the runners waiting for approval, which the app doesn't
+/// read. A line of the list rather than the title's subtitle, which iOS keeps to one line and cuts.
+struct RunnerCounts: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let runners: [Runner]
+  let server: String?
+  let now: Int64
+
+  var body: some View {
+    // A number stays with its word, `server` with its release, and a dot with what it follows, but
+    // at the accessibility sizes, where a number and its word can be wider than the narrowest
+    // window's row and would break inside the word.
+    let space = typeSize.isAccessibilitySize ? " " : "\u{00A0}"
+    Text(words(space: space))
+      .font(.footnote)
+      .foregroundStyle(MessageColor.tertiary)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// The counts that aren't zero and the release, with `space` where a line shouldn't break.
+  private func words(space: String) -> String {
+    func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
+    let connected = count { $0.status == .known(.connected) }
+    let states: [(Int, String)] = [
+      (runners.count - connected, "away"),
+      (
+        count { runner in
+          runner.paused != nil || runner.clis.contains { runner.pausedClis?[$0.rawValue] != nil }
+        }, "paused"
+      ),
+      (count { heldClis($0, now: now).contains { !$0.paused } }, "held by a limit"),
+      (count { runnerSyncing($0) != nil }, "syncing"),
+    ]
+    let marks: [(Int, String)] = [
+      (count { offVersion($0, server: server) }, "on another version"),
+      (count { identityGap($0) != nil }, "without a git identity"),
+      (count { !cliGapMarks($0).isEmpty }, "with a CLI missing or signed out"),
+    ]
+    func shown(_ counts: [(Int, String)]) -> [String] {
+      counts.filter { $0.0 > 0 }.map { "\($0.0)\(space)\($0.1)" }
+    }
+    return
+      (["\(connected)\(space)connected"] + shown(states)
+      + (server.map { ["server\(space)v\($0)"] } ?? [])
+      + shown(marks))
+      .joined(separator: "\(space)· ")
+  }
+}
+
 /// The colours the web's runners view reads a state and a meter in, beyond the theme's: Tailwind's
 /// amber and red, 300 for words and 400 for a bar.
 enum RunnerColor {
@@ -141,35 +171,20 @@ enum RunnerColor {
   }
 }
 
-/// A runner: its CLIs' marks, a paused one dimmed, its name, and its state's label at the end of
-/// the line, or under the name where the line has no room; then its OS, release, and capabilities,
-/// the projects living on it, and, as each applies, what its account or a CLI lacks there, its
-/// state in full, and how far its board sync has come.
+/// A runner: its heading, then its OS, release, and capabilities, the projects living on it, and,
+/// as each applies, what its account or a CLI lacks there, its state in full, and how far its
+/// board sync has come.
 private struct RunnerRow: View {
   let runner: Runner
   let server: String?
   let living: [String]
   let now: Int64
-  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
     let state = runnerState(runner, now: now)
     let lives = living.isEmpty ? "no projects" : living.joined(separator: ", ")
     VStack(alignment: .leading, spacing: 4) {
-      ViewThatFits(in: .horizontal) {
-        // The name takes its width first, since an HStack offers its texts even shares and a
-        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
-        HStack(spacing: 8) {
-          title
-            .layoutPriority(1)
-          Spacer(minLength: 8)
-          label(state)
-        }
-        VStack(alignment: .leading, spacing: 4) {
-          title
-          label(state)
-        }
-      }
+      RunnerHeading(runner: runner, state: state)
       about
       Text("\(Image(systemName: "folder")) \(lives)")
         .font(.footnote)
@@ -195,25 +210,6 @@ private struct RunnerRow: View {
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
     .accessibilityIdentifier("runner-\(runner.name)")
-  }
-
-  private var title: some View {
-    HStack(spacing: 8) {
-      HStack(spacing: 3) {
-        ForEach(runner.clis, id: \.self) { cli in
-          CliMarkGlyph(cli: cli, size: markSize)
-            .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
-        }
-      }
-      Text(runner.name)
-        .foregroundStyle(MessageColor.primary)
-    }
-  }
-
-  private func label(_ state: RunnerState) -> some View {
-    Text(state.label)
-      .font(.footnote)
-      .foregroundStyle(RunnerColor.of(state.tone))
   }
 
   /// The OS, the release, amber when it is not the server's, and the capabilities.
@@ -244,6 +240,72 @@ private struct RunnerRow: View {
       .font(.footnote)
       .foregroundStyle(RunnerColor.amber)
       .accessibilityLabel(detail)
+  }
+}
+
+/// A runner's heading: its CLIs' marks, a paused one dimmed, its name, and its state's label at the
+/// end of the line, or under the name where the line has no room. At the accessibility sizes the
+/// marks take a line of their own above the name.
+struct RunnerHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let runner: Runner
+  let state: RunnerState
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if typeSize.isAccessibilitySize {
+        // Beside three marks, the largest type leaves a name less than half of the narrowest
+        // window's row, and it breaks inside a word.
+        marks
+      }
+      ViewThatFits(in: .horizontal) {
+        // The name takes its width first, since an HStack offers its texts even shares and a
+        // name given less breaks, as runner-1 did at its hyphen beside a wider label.
+        HStack(spacing: 8) {
+          title
+            .layoutPriority(1)
+          Spacer(minLength: 8)
+          label
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          title
+          label
+        }
+      }
+    }
+  }
+
+  /// The name, after the marks but where they have a line of their own.
+  @ViewBuilder private var title: some View {
+    if typeSize.isAccessibilitySize {
+      name
+    } else {
+      HStack(spacing: 8) {
+        marks
+        name
+      }
+    }
+  }
+
+  private var marks: some View {
+    HStack(spacing: 3) {
+      ForEach(runner.clis, id: \.self) { cli in
+        CliMarkGlyph(cli: cli, size: markSize)
+          .opacity(runner.pausedClis?[cli.rawValue] == nil ? 1 : 0.3)
+      }
+    }
+  }
+
+  private var name: some View {
+    Text(runner.name)
+      .foregroundStyle(MessageColor.primary)
+  }
+
+  private var label: some View {
+    Text(state.label)
+      .font(.footnote)
+      .foregroundStyle(RunnerColor.of(state.tone))
   }
 }
 
@@ -290,22 +352,17 @@ private struct Meter: View {
   }
 }
 
-/// One CLI login's quota: its mark and the runners reporting it, the CLI, its plan and any
-/// balance, its words and how old its numbers are, a meter per window, and which runners share
-/// its numbers. The CLI's line and the words share a line where it has room.
+/// One CLI login's quota: its heading, the CLI, its plan and any balance, its words and how old its
+/// numbers are, a meter per window, and which runners share its numbers. The CLI's line and the
+/// words share a line where it has room.
 private struct QuotaRowView: View {
   let row: QuotaRow
   let now: Int64
-  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
 
   var body: some View {
     let state = quotaRowState(row, now: now)
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
-        CliMarkGlyph(cli: row.cli, size: markSize)
-        Text(row.runners.joined(separator: " · "))
-          .foregroundStyle(MessageColor.primary)
-      }
+      QuotaHeading(cli: row.cli, runners: row.runners)
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 8) {
           plan
@@ -351,11 +408,40 @@ private struct QuotaRowView: View {
   }
 }
 
+/// A quota's heading: its CLI's mark and the runners reporting it. At the accessibility sizes the
+/// mark takes a line of its own above the names, as a runner's marks do, and each name its own.
+struct QuotaHeading: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let cli: OrUnknown<CliKind>
+  let runners: [String]
+  @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 15
+
+  var body: some View {
+    let large = typeSize.isAccessibilitySize
+    let layout =
+      large
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 8))
+    // In one text, a name with a letter after its hyphen breaks there to fill the line before it,
+    // though a line of its own holds it whole.
+    let texts = large ? runners : [runners.joined(separator: " · ")]
+    layout {
+      CliMarkGlyph(cli: cli, size: markSize)
+      ForEach(texts, id: \.self) { text in
+        Text(text)
+          .foregroundStyle(MessageColor.primary)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
 /// One window of a quota: its name and when it starts afresh, how full in words at the line's end,
-/// and under them a bar across the row, so every bar on the screen starts and ends where the others
-/// do. It is red when used up, or named by the limit that holds; amber when near full; else in the
-/// CLI's colour.
-private struct WindowMeter: View {
+/// or on a line of its own at the accessibility sizes, and under them a bar across the row, so
+/// every bar on the screen starts and ends where the others do. It is red when used up, or named by
+/// the limit that holds; amber when near full; else in the CLI's colour.
+struct WindowMeter: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   let cli: OrUnknown<CliKind>
   let quota: CliQuota
   let window: QuotaWindow
@@ -370,31 +456,46 @@ private struct WindowMeter: View {
       case nil: Color(sky: SkyColor(hex: CliMark.of(cli).accent))
       }
     VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        // The name and the reset take the line first, leaving the spacer its minimum, and wrap
-        // where what the percent leaves is too narrow for them.
-        Group {
-          if reading.reset.isEmpty {
-            Text(reading.name)
-              .foregroundStyle(MessageColor.secondary)
-          } else {
-            let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
-            Text("\(Text(reading.name).foregroundStyle(MessageColor.secondary)) · \(reset)")
+      Group {
+        if typeSize.isAccessibilitySize {
+          // Beside the percent, the largest type leaves the name and the reset less than a word's
+          // width in the narrowest window, and their words break.
+          title(reading)
+          percent(reading)
+        } else {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // The name and the reset take the line first, leaving the spacer its minimum, and wrap
+            // where what the percent leaves is too narrow for them.
+            title(reading)
+              .layoutPriority(1)
+            Spacer(minLength: 8)
+            // The percent at its own width, never wrapped or cut.
+            percent(reading)
+              .fixedSize()
           }
         }
-        .layoutPriority(1)
-        Spacer(minLength: 8)
-        // The percent at its own width, never wrapped or cut.
-        Text(reading.label)
-          .monospacedDigit()
-          .foregroundStyle(MessageColor.secondary)
-          .fixedSize()
       }
       .font(.footnote)
       Meter(fraction: (reading.percent ?? 0) / 100, fill: fill)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(words(reading))
+  }
+
+  /// The window's name, and when it starts afresh, as one text that wraps between its words.
+  private func title(_ reading: WindowReading) -> Text {
+    let name = Text(reading.name).foregroundStyle(MessageColor.secondary)
+    if reading.reset.isEmpty {
+      return name
+    }
+    let reset = Text(reading.reset).foregroundStyle(MessageColor.muted)
+    return Text("\(name) · \(reset)")
+  }
+
+  private func percent(_ reading: WindowReading) -> some View {
+    Text(reading.label)
+      .monospacedDigit()
+      .foregroundStyle(MessageColor.secondary)
   }
 
   /// The window as VoiceOver reads it: its name, how full, when it starts afresh, and the reset's

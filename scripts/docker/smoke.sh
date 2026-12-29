@@ -94,6 +94,20 @@ if [ -z "$agy_version" ] ||
   exit 1
 fi
 echo "the runner image's agy $agy_version is $agy_min or later"
+# A turn takes a published skill with `npx -y skills add`, in a folder from `mktemp -d`. npm's own
+# npx never looks in /usr/local, so it downloads the newest `skills` past the one the image pins.
+# climage's npx, from 0.7.5, runs the pinned one unless the folder's project or the npm prefix has
+# its own, and this image moves that prefix with the home. `--no` refuses a download, so only an
+# installed `skills` can answer. Both versions are printed before they are compared.
+pinned_skills=$(docker run --rm "$runner_image" /usr/local/bin/skills --version) || pinned_skills=""
+npx_skills=$(docker run --rm "$runner_image" sh -c 'cd "$(mktemp -d)" && npx --no -- skills --version') ||
+  npx_skills=""
+echo "the runner image's skills version: ${pinned_skills:-<none>}, and through npx: ${npx_skills:-<none>}"
+if [ -z "$pinned_skills" ] || [ "$npx_skills" != "$pinned_skills" ]; then
+  echo "the runner image's npx does not run its pinned skills ${pinned_skills:-<none>}: ${npx_skills:-<none>}"
+  exit 1
+fi
+echo "the runner image's npx runs its pinned skills $pinned_skills"
 # The runner's Claude turns run the Agent SDK's own Claude Code, not the claude on the PATH: the
 # binary in the SDK's per-platform package, found here as the SDK finds it. Brotli 1.2.1, the fix
 # for CVE-2026-111497, added this error code, so a binary without it embeds an older decoder.

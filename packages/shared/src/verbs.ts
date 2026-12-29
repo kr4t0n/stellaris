@@ -23,6 +23,34 @@ const MomentSchema = z.iso.datetime({ offset: true });
 const CronTitleSchema = z.string().trim().min(1).max(120);
 const CronNoteSchema = z.string().trim().min(1).max(4_000);
 
+/** One change to a text: `old` as it stands there, exactly once, and what takes its place. */
+const TextEditSchema = z.object({ old: z.string().min(1), new: z.string() });
+export type TextEdit = z.infer<typeof TextEditSchema>;
+
+/**
+ * The most edits one call makes, on every route. Each reads the whole text through, while the
+ * server answers nothing else. It stays under the 332 that `/mcp`'s cap on a call's elements
+ * leaves room for, so that a call just over it is refused by its own words there too.
+ */
+const MAX_TEXT_EDITS = 100;
+
+/** What a verb that writes a text takes: the whole text, or edits to the one the board holds. */
+const textFields = {
+  /** The whole text as markdown; the board keeps its frontmatter. */
+  body: z.string().min(1).optional(),
+  /** Instead of `body`: made in order, each on what the ones before it left, all or none. */
+  edits: z
+    .array(TextEditSchema)
+    .min(1)
+    .max(MAX_TEXT_EDITS, {
+      message: `pass at most ${MAX_TEXT_EDITS} edits in one call, or body, the whole text`,
+    })
+    .optional(),
+};
+const oneText = (input: { body?: unknown; edits?: unknown }): boolean =>
+  (input.body === undefined) !== (input.edits === undefined);
+const ONE_TEXT = { message: "pass exactly one of body, the whole text, and edits" };
+
 /**
  * Input schema per verb. These are the public contract between agents and the board:
  * verbs are added, never renamed, and deprecated by addition.
@@ -114,14 +142,16 @@ export const VerbInputs = {
   }),
   join_project: z.object({ project: NameSchema, agent: NameSchema.optional() }),
   leave_project: z.object({ project: NameSchema, agent: NameSchema.optional() }),
-  write_knowledge: z.object({
-    /** A project you belong to, or null for society knowledge, which the steward and the user curate. */
-    project: NameSchema.nullable().default(null),
-    topic: NameSchema,
-    body: z.string().min(1),
-    /** The `revision` in the frontmatter of the topic you read, 0 when it names none or for a new topic. */
-    revision: z.number().int().min(0),
-  }),
+  write_knowledge: z
+    .object({
+      /** A project you belong to, or null for society knowledge, which the steward and the user curate. */
+      project: NameSchema.nullable().default(null),
+      topic: NameSchema,
+      ...textFields,
+      /** The `revision` in the frontmatter of the topic you read, 0 when it names none or for a new topic. */
+      revision: z.number().int().min(0),
+    })
+    .refine(oneText, ONE_TEXT),
   remove_knowledge: z.object({
     /** As for write_knowledge: a project you belong to, or null for society knowledge. */
     project: NameSchema.nullable().default(null),
@@ -150,13 +180,14 @@ export const VerbInputs = {
     purpose: z.string().min(1),
   }),
   archive_channel: z.object({ channel: ChannelRefSchema, reason: z.string().min(1) }),
-  update_dashboard: z.object({
-    project: NameSchema,
-    /** The whole dashboard as markdown; the board keeps its frontmatter. */
-    body: z.string().min(1),
-    /** The `revision` in the frontmatter of the dashboard you read, 0 when it names none. */
-    revision: z.number().int().min(0),
-  }),
+  update_dashboard: z
+    .object({
+      project: NameSchema,
+      ...textFields,
+      /** The `revision` in the frontmatter of the dashboard you read, 0 when it names none. */
+      revision: z.number().int().min(0),
+    })
+    .refine(oneText, ONE_TEXT),
   create_cron: z.object({
     title: CronTitleSchema,
     /** What to do when it fires; quoted in the prompt of every turn it starts. */
@@ -235,8 +266,7 @@ export const VERB_DESCRIPTIONS: Readonly<Record<VerbName, string>> = {
   join_project:
     "Join a project, or add another citizen to one when your role allows it. Membership gives the pair a worktree and an onboarding turn, and follows the project's general; the result lists its other open channels, to subscribe to when the work needs them.",
   leave_project: "Leave a project, or remove another citizen from one when your role allows it.",
-  write_knowledge:
-    "Write or replace a knowledge topic: durable facts every member of a project should know, or with project null the society's shared knowledge (steward and user). Not a message; use post_message for those. Pass the revision from the frontmatter of the topic you read, or 0 for a new topic; if it was written since, the call is refused with the current text to merge yours into.",
+  write_knowledge: `Write or replace a knowledge topic: durable facts every member of a project should know, or with project null the society's shared knowledge (steward and user). Not a message; use post_message for those. For a new topic or a rewrite, pass body, the whole text. To change parts of a topic, pass edits instead, at most ${MAX_TEXT_EDITS} a call: each old text, which must be in the topic exactly once, is replaced by its new one, in order, all or none, and the answer gives bodySha256, the SHA-256 of the stored text below the frontmatter, final newline included, in place of the text. Pass the revision from the frontmatter of the topic you read, or 0 for a new topic; if it was written since, the call is refused with the current text to merge yours into.`,
   remove_knowledge:
     "Remove a knowledge topic that is wrong, superseded, or folded into another, so no turn or search finds it again. Whoever may write the topic may remove it; the board keeps its text aside for the user to restore.",
   plan_task:
@@ -251,8 +281,7 @@ export const VERB_DESCRIPTIONS: Readonly<Record<VerbName, string>> = {
     "Open a channel in a project, or with project null in the society, for a workstream such as a release, whose tasks are filed there. You follow it; a notice in the place's general announces it, and members subscribe when it concerns them. User, steward, concierge.",
   archive_channel:
     "Archive a channel whose workstream is done: its open threads close, its followers stop following it, and nothing more is posted or filed there, while its history stays readable. Refused while a task filed there is in play, and for the channels the board itself uses. User, steward, concierge.",
-  update_dashboard:
-    "Replace the dashboard of a project you are a member of, the status page the user reads on its view, with a whole markdown body. Pass the revision from the frontmatter of the dashboard you read; if it was updated since, the call is refused with the current text to merge yours into. dashboard.md in the board projection is a copy, so editing it changes nothing.",
+  update_dashboard: `Update the dashboard of a project you are a member of, the status page the user reads on its view. For a rewrite, pass body, the whole markdown text. To change parts of it, pass edits instead, at most ${MAX_TEXT_EDITS} a call: each old text, which must be in the dashboard exactly once, is replaced by its new one, in order, all or none, and the answer gives bodySha256, the SHA-256 of the stored text below the frontmatter, final newline included, in place of the text. Pass the revision from the frontmatter of the dashboard you read; if it was updated since, the call is refused with the current text to merge yours into. dashboard.md in the board projection is a copy, so editing it changes nothing.`,
   create_cron:
     "Set a cron that wakes you later: a title, a note on what to do then, and either cron, a five-field expression (minute hour day-of-month month day-of-week) read in timezone or the society's, or at, one time. It fires in this turn's conversation unless you name a project, thread_id, or channel, at most every 15 minutes, and every fire is a turn. Only the user, the steward, and the concierge set one that wakes another citizen (agent).",
   update_cron:

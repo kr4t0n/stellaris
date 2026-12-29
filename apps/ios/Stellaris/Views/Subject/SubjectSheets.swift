@@ -20,7 +20,7 @@ struct AdvanceSheet: View {
     let stage = task.flatMap(stageForYou)
     let sending = model.underWay.contains(taskId)
     NavigationStack {
-      Form {
+      SheetForm(refusal: model.refusals[taskId], identifier: "advance-failed") {
         Section {
           if let task, let stage {
             Text(waits(task, stage))
@@ -31,13 +31,6 @@ struct AdvanceSheet: View {
             .focused($focused)
             .disabled(sending)
             .accessibilityIdentifier("advance-note")
-        }
-        if let failure = model.refusals[taskId] {
-          Section {
-            Text(failure)
-              .foregroundStyle(MessageColor.failure)
-              .accessibilityIdentifier("advance-failed")
-          }
         }
       }
       .navigationTitle(stage.map { "Finish \($0.name)" } ?? "Finish the stage")
@@ -112,7 +105,7 @@ struct DecisionSheet: View {
       get: { verdict.choice },
       set: { model.deciding = Verdict(proposal: verdict.proposal, choice: $0) })
     NavigationStack {
-      Form {
+      SheetForm(refusal: model.refusals[verdict.proposal], identifier: "decision-failed") {
         Section {
           Picker("Decision", selection: choice) {
             Text("Approve").tag(Verdict.Choice.approve)
@@ -134,13 +127,6 @@ struct DecisionSheet: View {
           .focused($focused)
           .disabled(sending)
           .accessibilityIdentifier("decision-reason")
-        }
-        if let failure = model.refusals[verdict.proposal] {
-          Section {
-            Text(failure)
-              .foregroundStyle(MessageColor.failure)
-              .accessibilityIdentifier("decision-failed")
-          }
         }
       }
       .navigationTitle("Decide")

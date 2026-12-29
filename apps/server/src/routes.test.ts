@@ -1136,6 +1136,28 @@ describe("board server routes", () => {
     expect(text).toContain("event: ping");
   });
 
+  it("ends a board-event stream's handler once a HEAD for it is answered", async () => {
+    const app = createApp({ board, version: "t", eventStreamPingMs: 20 });
+    const listen = board.onEventAppended.bind(board);
+    let listening = 0;
+    const listens = vi.spyOn(board, "onEventAppended").mockImplementation((listener) => {
+      const stop = listen(listener);
+      listening += 1;
+      return () => {
+        listening -= 1;
+        stop();
+      };
+    });
+    const response = await app.request("/api/events/stream?since=latest", {
+      method: "HEAD",
+      headers,
+    });
+    expect(response.status).toBe(200);
+    expect(listens).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(listening).toBe(0));
+    listens.mockRestore();
+  });
+
   it("reads the log past an event of a type this board doesn't know, as a page and as a stream", async () => {
     const app = createApp({ board, version: "t" });
     const since = (await board.latestEventId()) ?? "";

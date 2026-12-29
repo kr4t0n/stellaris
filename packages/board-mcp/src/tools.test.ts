@@ -52,6 +52,31 @@ describe("board tools", () => {
     });
   });
 
+  it("shows body and edits as the two ways to write a text, neither required by its schema", () => {
+    for (const name of ["write_knowledge", "update_dashboard"]) {
+      const tool = BOARD_TOOLS.find((each) => each.name === name);
+      expect(tool?.description).toContain("pass edits instead, at most 100 a call");
+      const schema = z.toJSONSchema(tool?.inputSchema ?? z.never());
+      expect(schema).toMatchObject({
+        type: "object",
+        properties: {
+          body: { type: "string" },
+          edits: {
+            type: "array",
+            minItems: 1,
+            maxItems: 100,
+            items: {
+              properties: { old: { type: "string" }, new: { type: "string" } },
+              required: ["old", "new"],
+            },
+          },
+        },
+      });
+      expect(schema.required).not.toContain("body");
+      expect(schema.required).not.toContain("edits");
+    }
+  });
+
   it("describes subscribe at the channel wait the server runs with, for every role", () => {
     expect(subscribe(BOARD_TOOLS)).toContain("wakes you only once it is a day old.");
     const hourly = boardTools({ channelPostWaitMs: 3_600_000 });

@@ -16,7 +16,8 @@
   /// It takes posts, which it answers six seconds late for the token `slow-posts`, and new threads,
   /// images the user posts, which it answers six seconds late for the token `slow-uploads`, the
   /// user's advance of a task's stage, the user's approval or rejection of a proposal, which with
-  /// new threads it answers six seconds late for the token `slow-sheets`, and a new
+  /// new threads it answers six seconds late for the token `slow-sheets` and refuses for
+  /// `refused-sheets`, a rejection six seconds late and the rest at once, and a new
   /// dashboard for the demo project, which its reads then show to the token that wrote them alone,
   /// so tests signed in with tokens of
   /// their own see only their own writes. Any token signs in, except
@@ -146,8 +147,8 @@
     }
 
     /// Whether the request is a write answered six seconds late: an image the token `slow-uploads`
-    /// posts, a message `slow-posts` does, or what a sheet sends for `slow-sheets`: an advance, a
-    /// decision, or a new thread.
+    /// posts, a message `slow-posts` does, what a sheet sends for `slow-sheets`: an advance, a
+    /// decision, or a new thread, or a rejection for `refused-sheets`.
     private static func answersLate(_ request: URLRequest) -> Bool {
       guard request.httpMethod == "POST" else {
         return false
@@ -160,7 +161,8 @@
         true
       case ("/api/verbs/advance_task", "Bearer slow-sheets"),
         ("/api/verbs/approve", "Bearer slow-sheets"), ("/api/verbs/reject", "Bearer slow-sheets"),
-        ("/api/verbs/open_thread", "Bearer slow-sheets"):
+        ("/api/verbs/open_thread", "Bearer slow-sheets"),
+        ("/api/verbs/reject", "Bearer refused-sheets"):
         true
       default: false
       }
@@ -260,6 +262,11 @@
         .replacingOccurrences(of: "Bearer ", with: "")
       guard let token, token != "refused", token != "revoked" || path == "/api/me" else {
         return fixture("error-unauthorized")
+      }
+      if method == "POST", token == "refused-sheets",
+        let refused = sheetRefusal(path, request: request)
+      {
+        return refusal(refused)
       }
       if method == "POST", path == "/api/verbs/post_message" || path == "/api/verbs/open_thread" {
         return write(path, request: request, token: token)
@@ -534,6 +541,24 @@
 
     private static func object(_ data: Data) -> [String: Any]? {
       (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+
+    /// What the board says as it refuses what a sheet sends, in its own words: a decision on a
+    /// proposal someone else decided first, the last stage of a task with no pull request linked,
+    /// and a thread on a channel archived meanwhile; nil for any other path.
+    private static func sheetRefusal(_ path: String, request: URLRequest) -> String? {
+      let input = bodyData(of: request).flatMap(object) ?? [:]
+      func named(_ key: String) -> String { input[key] as? String ?? "" }
+      return switch path {
+      case "/api/verbs/approve": "proposal \(named("proposal_id")) is already rejected"
+      case "/api/verbs/reject": "proposal \(named("proposal_id")) is already provisioned"
+      case "/api/verbs/advance_task":
+        "task \(named("task_id")) lands through its pull request: link it with update_task "
+          + "pull_request before the last stage completes, or have the user, the steward, or the "
+          + "concierge set the task's on_done to none"
+      case "/api/verbs/open_thread": "channel \(named("channel")) is archived"
+      default: nil
+      }
     }
 
     /// The board's refusal, as it words the state that refused it.

@@ -20,7 +20,7 @@ struct NewThreadSheet: View {
     let title = draft.wrappedValue.sentTitle
     let opening = model.openingThreads.contains(channel)
     NavigationStack {
-      Form {
+      SheetForm(refusal: failure, identifier: "thread-failed") {
         Section {
           TextField("What is the thread about?", text: draft.title, axis: .vertical)
             .focused($titleFocused)
@@ -30,13 +30,6 @@ struct NewThreadSheet: View {
             .lineLimit(3...8)
             .disabled(opening)
             .accessibilityIdentifier("thread-first-message")
-        }
-        if let failure {
-          Section {
-            Text(failure)
-              .foregroundStyle(MessageColor.failure)
-              .accessibilityIdentifier("thread-failed")
-          }
         }
       }
       .navigationTitle("New thread in \(model.name(of: .channel(channel)))")

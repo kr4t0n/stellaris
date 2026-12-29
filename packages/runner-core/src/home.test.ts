@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execa } from "execa";
@@ -128,6 +128,56 @@ describe("HomeSync", () => {
     expect(board).toContain("- four, half written");
   });
 
+  describe("once the board has moved to another address", () => {
+    let moved: string;
+    let restarted: HomeSync;
+
+    beforeEach(async () => {
+      await a.prepare("desk");
+      moved = path.join(dir, "moved", "desk");
+      await mkdir(path.dirname(moved));
+      await rename(server, moved);
+      // The runner on the same folder, started again with the board's new address.
+      restarted = new HomeSync(layoutA, { url: () => moved, authorization: null });
+    });
+
+    it("fetches and pushes a home it cloned from the old address at the new one", async () => {
+      const home = layoutA.agent("desk");
+      await writeFile(core(moved), LINES.join("\n").replace("- two", "- two on the board"), "utf8");
+      await git(moved, "commit", "--quiet", "--all", "-m", "an edit pushed since");
+
+      await restarted.prepare("desk");
+      expect(await readFile(core(home), "utf8")).toContain("- two on the board");
+      expect(await git(home, "remote", "get-url", "origin")).toBe(moved);
+
+      await edit(home, "- five", "- five, learned");
+      expect(await restarted.publish("desk", TURN_A)).toEqual([]);
+      expect(await readFile(core(moved), "utf8")).toContain("- five, learned");
+    });
+
+    it("pushes to the new address with no fetch before it", async () => {
+      await edit(layoutA.agent("desk"), "- one", "- one, learned");
+      expect(await restarted.publish("desk", TURN_A)).toEqual([]);
+      expect(await readFile(core(moved), "utf8")).toContain("- one, learned");
+    });
+
+    it("leaves what a turn is still writing in the copy alone", async () => {
+      const home = layoutA.agent("desk");
+      await writeFile(core(moved), LINES.join("\n").replace("- two", "- two on the board"), "utf8");
+      await git(moved, "commit", "--quiet", "--all", "-m", "an edit pushed since");
+
+      await edit(home, "- four", "- four, half written");
+      await restarted.prepare("desk");
+      const text = await readFile(core(home), "utf8");
+      expect(text).toContain("- four, half written");
+      expect(text).not.toContain("- two on the board");
+      expect(await restarted.publish("desk", TURN_A)).toEqual([]);
+      const board = await readFile(core(moved), "utf8");
+      expect(board).toContain("- two on the board");
+      expect(board).toContain("- four, half written");
+    });
+  });
+
   it("gives git the runner's authorization in its environment, never in its arguments", async () => {
     const header = "Authorization: Bearer stl_runner_token_of_this_test";
     // A git first on PATH that writes down each call's arguments and the header git would send.
@@ -170,5 +220,9 @@ describe("HomeSync", () => {
       expect(sent).toBe(`header ${header}`);
     }
     expect(await readFile(core(server), "utf8")).toContain("- one, learned");
+    const config = path.join(layoutA.agent("desk"), ".git", "config");
+    expect(await readFile(config, "utf8")).not.toContain("stl_");
+    // The board hasn't moved, so its address in the copy is only read.
+    expect(invocations.filter(({ argv }) => argv.includes("set-url"))).toEqual([]);
   });
 });

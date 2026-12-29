@@ -60,6 +60,7 @@ export class HomeSync {
         await this.clone(agent, home);
         return;
       }
+      await this.followBoard(agent, home);
       await this.must(home, ["fetch", "--quiet", "origin", "main"], true);
       if ((await this.must(home, ["status", "--porcelain"])).trim() !== "") {
         return;
@@ -90,6 +91,7 @@ export class HomeSync {
           `turn ${turnId}`,
         ]);
       }
+      await this.followBoard(agent, home);
       const conflicts: string[] = [];
       for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt += 1) {
         const pushed = await this.git(home, ["push", "--quiet", "origin", "HEAD:main"], true);
@@ -106,6 +108,20 @@ export class HomeSync {
       this.log.warn({ agent, turnId }, "home not pushed; the next turn of the agent tries again");
       return conflicts;
     });
+  }
+
+  /**
+   * Points the copy's `origin` at the address this runner reaches the board at. Git keeps the one
+   * the copy was cloned from, and the board may have moved since.
+   */
+  private async followBoard(agent: Name, home: string): Promise<void> {
+    const url = this.remote.url(agent);
+    const kept = (await this.git(home, ["config", "--local", "--get", "remote.origin.url"])).stdout;
+    if (kept === url) {
+      return;
+    }
+    await this.must(home, ["remote", "set-url", "origin", url]);
+    this.log.info({ agent, from: kept, to: url }, "home copy follows the board's new address");
   }
 
   /**

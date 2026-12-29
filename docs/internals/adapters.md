@@ -125,6 +125,25 @@ A linked worktree keeps its index and objects under the repository's `.git`, so 
 
 It reads `~/.codex/config.toml` and its login from the default home; the model comes from there unless the agent record sets one. It also loads the account's global `~/.codex/AGENTS.md` as instructions: in the Phase 8 live run the Codex referee of a research study required a uv project, Ruff, pre-commit hooks, a README, and an AGENTS.md, citing them as the user's requirements, because they were the account owner's personal coding rules. The Claude adapter loads project settings only, so its agents do not see `~/.claude/CLAUDE.md`. The rendered instructions travel as the thread's developer instructions, set again on every start and resume.
 
+### A Codex thread loads a project's `AGENTS.md` whole, up to 1 MiB
+
+Codex loads the `AGENTS.md` files from the project's root down to the working folder under one budget, `project_doc_max_bytes`, 32,768 bytes unless set. Past it the text stops mid-file: the model isn't told, and the app server sends the client a `warning`, which the adapter doesn't read. This repository's file, 91,975 bytes at `a4684cc`, reached Codex without its last 59,207 bytes, while Claude Code loads the file whole. So every session, cold or resident, starts its app server with `-c project_doc_max_bytes=1048576` (`PROJECT_DOC_MAX_BYTES`), and its sub-agents' threads load the files under the same limit. The servers started only to list models or read the quota open no thread and go without it.
+
+- **Why 1 MiB.** A cut is silent, so the limit should come after everything a session could use. At Codex's own estimate of four bytes a token, 1 MiB is 262,144 tokens, about the 272,000-token window most models in its catalog have. A file is still paid for in every session that loads it, so this is no size to write to.
+- **What wins.** Codex takes the last `-c` for a key, so an `extraConfig` entry, which the adapter puts last, overrides the limit. The adapter's `-c` wins over `project_doc_max_bytes` in the runner account's `~/.codex/config.toml` and in the project's own `.codex/config.toml`, so neither changes it.
+- **When a saved thread picks it up.** On its first turn from a runner that sets it. The thread keeps the cut copy it began with, and Codex adds the whole text once, after it, so the thread holds both until a compaction, which leaves the whole one alone.
+- **What a later edit costs.** When a thread is resumed and the text differs from the copy it last took, Codex adds the whole new text and keeps the earlier copies until a compaction, which leaves only the newest. So a thread resumed after each of three one-line edits to this repository's file, 92,340 bytes to begin with, held 92,340 bytes of it on its first turn, then 184,707, 277,101, and 369,522. At the default limit an edit past the first 32,768 bytes added nothing, since Codex never read that far, and one within them added a copy of 32,768. A running process doesn't read the files again: after three edits during a warm session, the next cold turn added one copy.
+
+Measured on 2026-12-29 with codex-cli 0.179.0 through `CodexBackend`, against a [stub model service](testing.md#a-cli-against-a-stub-model-service) that kept every request. The table's runs had the file of `a4684cc` in the working folder:
+
+| Thread                                       | Bytes of the file in the request |
+| -------------------------------------------- | -------------------------------- |
+| New, with no limit set                       | 32,768                           |
+| New, at 1 MiB                                | 91,975                           |
+| Begun with no limit set, resumed at 1 MiB    | 32,768 and 91,975                |
+| The same, resumed again                      | 32,768 and 91,975                |
+| The same after a compaction, local or remote | 91,975                           |
+
 ### The Codex app-server bindings are generated on demand
 
 The Codex app-server bindings are generated on demand, with `codex app-server generate-ts --out packages/adapter-codex/src/generated --experimental`, and are not committed: the adapter reads the few fields it needs by hand, and the recorded turns in `packages/adapter-codex/fixtures` fail when a release changes them.

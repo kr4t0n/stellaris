@@ -1,12 +1,13 @@
 import BoardKit
 import SwiftUI
 
-/// The society's runners, read only, as the web's runners view reads them: each registered runner,
-/// connected ones first, with its CLIs, name, OS, release, capabilities, the projects living on it,
-/// and its state, then each CLI login's plan quota as the board last recorded it, a meter per
-/// window, runners reporting the same numbers in one row. The app asks no CLI for its numbers, so
-/// each row says how old they are. A row's lines wrap rather than cut, since nothing here has a
-/// pointer to show the rest; at the accessibility sizes the list is plain, as a project's is.
+/// The society's runners, read only, as the web's runners view reads them: how many are in each
+/// state; each registered runner, connected ones first, with its CLIs, name, OS, release,
+/// capabilities, the projects living on it, and its state; then each CLI login's plan quota as the
+/// board last recorded it, a meter per window, runners reporting the same numbers in one row. The
+/// app asks no CLI for its numbers, so each row says how old they are. A row's lines wrap rather
+/// than cut, since nothing here has a pointer to show the rest; at the accessibility sizes the list
+/// is plain, as a project's is.
 struct RunnersView: View {
   @Environment(AppModel.self) private var model
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,6 +23,13 @@ struct RunnersView: View {
       let rows = quotaRows(runners)
       List {
         if !runners.isEmpty {
+          Section {
+            RunnerCounts(runners: runners, server: store.serverVersion, now: now)
+              .islandRow(plain: true)
+              .listRowSeparator(.hidden)
+              .listRowInsets(.vertical, 0)
+          }
+          .listSectionMargins(.vertical, 0)
           Section("Registered") {
             ForEach(runners, id: \.name) { runner in
               RunnerRow(
@@ -43,7 +51,7 @@ struct RunnersView: View {
       }
       .modifier(ProjectListStyle(plain: plain))
       .islandList()
-      .navigationSubtitle(runners.isEmpty ? "" : summary(of: runners, now: now))
+      .environment(\.defaultMinListRowHeight, 0)
     }
     .overlay { RunnersState(state: store.runnersState, rows: !runners.isEmpty) }
     .navigationTitle("Runners")
@@ -54,34 +62,6 @@ struct RunnersView: View {
   /// The projects living on a runner, archived ones aside.
   private func living(on runner: String) -> [String] {
     model.store.projects.filter { $0.runner == runner && $0.archived == nil }.map(\.slug)
-  }
-
-  /// The web's header line, but for the runners waiting for approval, which the app doesn't read.
-  private func summary(of runners: [Runner], now: Int64) -> String {
-    let server = model.store.serverVersion
-    func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
-    let connected = count { $0.status == .known(.connected) }
-    let parts: [(Int, String)] = [
-      (runners.count - connected, "away"),
-      (
-        count { runner in
-          runner.paused != nil || runner.clis.contains { runner.pausedClis?[$0.rawValue] != nil }
-        }, "paused"
-      ),
-      (count { heldClis($0, now: now).contains { !$0.paused } }, "held by a limit"),
-      (count { runnerSyncing($0) != nil }, "syncing"),
-    ]
-    let marks: [(Int, String)] = [
-      (count { offVersion($0, server: server) }, "on another version"),
-      (count { identityGap($0) != nil }, "without a git identity"),
-      (count { !cliGapMarks($0).isEmpty }, "with a CLI missing or signed out"),
-    ]
-    return
-      (["\(connected) connected"]
-      + parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-      + (server.map { ["server v\($0)"] } ?? [])
-      + marks.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" })
-      .joined(separator: " · ")
   }
 }
 
@@ -120,6 +100,56 @@ private struct RunnersState: View {
         }
       }
     }
+  }
+}
+
+/// How many runners are in each state, the server's release, and how many runners lack something,
+/// as the web's header counts them, but for the runners waiting for approval, which the app doesn't
+/// read. A line of the list rather than the title's subtitle, which iOS keeps to one line and cuts.
+struct RunnerCounts: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
+  let runners: [Runner]
+  let server: String?
+  let now: Int64
+
+  var body: some View {
+    // A number stays with its word, `server` with its release, and a dot with what it follows, but
+    // at the accessibility sizes, where a number and its word can be wider than the narrowest
+    // window's row and would break inside the word.
+    let space = typeSize.isAccessibilitySize ? " " : "\u{00A0}"
+    Text(words(space: space))
+      .font(.footnote)
+      .foregroundStyle(MessageColor.tertiary)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// The counts that aren't zero and the release, with `space` where a line shouldn't break.
+  private func words(space: String) -> String {
+    func count(_ test: (Runner) -> Bool) -> Int { runners.filter(test).count }
+    let connected = count { $0.status == .known(.connected) }
+    let states: [(Int, String)] = [
+      (runners.count - connected, "away"),
+      (
+        count { runner in
+          runner.paused != nil || runner.clis.contains { runner.pausedClis?[$0.rawValue] != nil }
+        }, "paused"
+      ),
+      (count { heldClis($0, now: now).contains { !$0.paused } }, "held by a limit"),
+      (count { runnerSyncing($0) != nil }, "syncing"),
+    ]
+    let marks: [(Int, String)] = [
+      (count { offVersion($0, server: server) }, "on another version"),
+      (count { identityGap($0) != nil }, "without a git identity"),
+      (count { !cliGapMarks($0).isEmpty }, "with a CLI missing or signed out"),
+    ]
+    func shown(_ counts: [(Int, String)]) -> [String] {
+      counts.filter { $0.0 > 0 }.map { "\($0.0)\(space)\($0.1)" }
+    }
+    return
+      (["\(connected)\(space)connected"] + shown(states)
+      + (server.map { ["server\(space)v\($0)"] } ?? [])
+      + shown(marks))
+      .joined(separator: "\(space)· ")
   }
 }
 

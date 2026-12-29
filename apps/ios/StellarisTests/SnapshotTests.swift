@@ -590,7 +590,7 @@ final class SnapshotTests: XCTestCase {
         ) { view in
           let list = try XCTUnwrap(
             self.collectionViews(in: view).first {
-              $0.numberOfSections == 2 && $0.numberOfItems(inSection: 0) == 4
+              $0.numberOfSections == 3 && $0.numberOfItems(inSection: 1) == 4
             }, "the view holds no list of the four runners")
           // The list sizes the rows it hasn't shown from an estimate, so where to scroll is found
           // again until the list's height settles.
@@ -598,7 +598,7 @@ final class SnapshotTests: XCTestCase {
             for _ in 0..<5 {
               let height = list.contentSize.height
               let row = try XCTUnwrap(
-                list.layoutAttributesForItem(at: IndexPath(item: step == 1 ? 0 : 2, section: 1)),
+                list.layoutAttributesForItem(at: IndexPath(item: step == 1 ? 0 : 2, section: 2)),
                 "the runners' list has no such row in Plan quota")
               // Clear of the bar and of the section's header, pinned under it.
               list.contentOffset.y = row.frame.minY - 180 - list.adjustedContentInset.top
@@ -618,12 +618,79 @@ final class SnapshotTests: XCTestCase {
               break
             }
           }
-          let last = IndexPath(item: list.numberOfItems(inSection: 1) - 1, section: 1)
+          let last = IndexPath(item: list.numberOfItems(inSection: 2) - 1, section: 2)
           XCTAssertTrue(
             list.indexPathsForVisibleItems.contains(last), "the list's last row isn't shown")
         }
         try Snapshot.keep(
           image, named: "board-runners-quota-\(Int(width))-largest-\(step)", in: self)
+      }
+    }
+  }
+
+  /// The runners' counts show whole, to the line's last word, breaking only at a plain space, never
+  /// inside a word or, at the default type size, after a number or `server` or before a dot: the
+  /// fake board's four runners, which give the line every count it can hold, and twelve times as
+  /// many on a longer release, at the width the list leaves a row at 320 and at 410 points beside
+  /// the side bar.
+  @MainActor func testTheRunnersCountsShowWhole() async throws {
+    let model = try await signedIn()
+    await model.store.loadRunners(using: model)
+    let runners = model.store.runners
+    let lines: [(runners: [Runner], server: String, words: String)] = [
+      (
+        runners, "test",
+        "3 connected · 1 away · 2 paused · 1 held by a limit · 1 syncing · server vtest"
+          + " · 1 on another version · 1 without a git identity"
+          + " · 1 with a CLI missing or signed out"
+      ),
+      (
+        Array(repeating: runners, count: 12).flatMap { $0 }, "0.10.12",
+        "36 connected · 12 away · 24 paused · 12 held by a limit · 12 syncing · server v0.10.12"
+          + " · 48 on another version · 12 without a git identity"
+          + " · 12 with a CLI missing or signed out"
+      ),
+    ]
+    let now = Date.now.epochMilliseconds
+    for (type, widths) in zip(
+      Snapshot.typeSizes, [[(320.0, 180.0), (410.0, 266.0)], [(320.0, 220.0), (410.0, 306.0)]])
+    {
+      for (width, row) in widths {
+        let read = LinesRead()
+        let column = VStack(alignment: .leading, spacing: 24) {
+          ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            RunnerCounts(runners: line.runners, server: line.server, now: now)
+              .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                let _ = read.keep(texts.first?.layout, at: index)
+                Color.clear
+              }
+          }
+        }
+        .frame(width: row, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(MessageColor.island)
+        let image = try await Snapshot.image(
+          of: column, size: CGSize(width: width, height: 2600), type: type)
+        try Snapshot.keep(image, named: "runner-counts-\(Int(width))-\(type.name)", in: self)
+        for (index, line) in lines.enumerated() {
+          // Held together by a space that never breaks, but at the accessibility sizes.
+          let words =
+            type.dynamic.isAccessibilitySize
+            ? line.words
+            : line.words.replacing(#/([0-9]) ([a-z])/#) { "\($0.output.1)\u{00A0}\($0.output.2)" }
+              .replacing("server v", with: "server\u{00A0}v").replacing(" ·", with: "\u{00A0}·")
+          let text = Array(words.utf16)
+          let laid = try XCTUnwrap(read.lines[index], "\(words) was never laid out")
+          XCTAssertEqual(laid.last?.upperBound, text.count - 1, "the counts aren't \(words)")
+          let shown = laid.map { line in
+            String(decoding: text[line.clamped(to: 0...text.count - 1)], as: UTF16.self)
+          }
+          print("the counts at \(Int(width)), \(type.name): \(shown)")
+          let whole = laid.dropFirst().allSatisfy { line in
+            line.lowerBound > 0 && text[line.lowerBound - 1] == UInt16(UInt8(ascii: " "))
+          }
+          XCTAssertTrue(whole, "a count breaks at \(Int(width)) points: \(shown)")
+        }
       }
     }
   }

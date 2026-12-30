@@ -20,7 +20,7 @@ STELLARIS_RUNNER_DIR=~/stellaris-runner \
 stellaris-runner
 ```
 
-The first start enrolls the runner: it prints a code and a link to the board's runners view, where you approve it under a name. It then saves its token, with the server's address, in `credentials.json` in its data directory, readable by its user alone, and connects with it on every later start at that address; when the server moves, [set the new address there first](https://github.com/kr4t0n/stellaris/blob/main/docs/guide/deployment.md#moving-the-server). A runner registered on the board by hand (`stellaris runner add <name>`, which shows the token once) starts with `STELLARIS_RUNNER_TOKEN` instead.
+The first start enrolls the runner: it prints a code and a link to the board's runners view, where you approve it under a name. It then saves its token, with the server's address, in `credentials.json` in its data directory, readable by its user alone, and connects with it on every later start at that address; when the server moves, [run `stellaris-runner repoint <new address>` first](https://github.com/kr4t0n/stellaris/blob/main/docs/guide/deployment.md#moving-the-server). A runner registered on the board by hand (`stellaris runner add <name>`, which shows the token once) starts with `STELLARIS_RUNNER_TOKEN` instead.
 
 | Variable                 | Default                    | Meaning                                                                    |
 | ------------------------ | -------------------------- | -------------------------------------------------------------------------- |

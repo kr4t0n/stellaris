@@ -11,25 +11,32 @@ One board server per society, and one runner on every machine that should run tu
 When the server gets another address (a new host, port, name, or scheme), every runner needs it as its `STELLARIS_SERVER_URL`, and a runner that [enrolled](running-a-society.md#starting-a-society) needs it in one more place first. Approving a runner saves its credentials for the board in `credentials.json` in its data directory (`STELLARIS_RUNNER_DIR`): the server's address, the runner's name, and its board token, which tells the board which runner is connecting. The runner uses that token only while the saved address is its `STELLARIS_SERVER_URL`, letter for letter but for a slash at the end, so even another name for the same server counts as a move. The file holds no agent login: Claude Code, Codex, and Antigravity each keep their own, and a move changes none of them.
 
 1. Stop the runners and the server, and start the server at the new address on the same data directory. `STELLARIS_PUBLIC_URL`, when it is set, takes the new address too, and so does the GitHub OAuth app's callback URL when you [sign in with GitHub](running-a-society.md#signing-in).
-2. On each runner that enrolled, open `credentials.json` and set `serverUrl` to the new address, exactly as you will give it to `STELLARIS_SERVER_URL`. Leave the other two fields alone:
+2. On each runner that enrolled, run `repoint` with the new address, as the runner's account and with the runner's own `STELLARIS_RUNNER_DIR`:
 
-   ```json
-   {
-     "serverUrl": "https://stellaris.example.com",
-     "name": "my-machine",
-     "token": "…"
-   }
+   ```bash
+   STELLARIS_RUNNER_DIR=~/stellaris-runner stellaris-runner repoint https://stellaris.example.com
    ```
 
-3. Start each runner with the new `STELLARIS_SERVER_URL`. It connects as the same runner with nothing to approve, still has its projects and its citizens, and their conversations resume. Its copies of the citizens' homes follow the new address by themselves.
+   ```text
+   my-machine now points at https://stellaris.example.com (was http://192.168.1.20:4700).
+   The board there knows this runner.
+   Restart it with STELLARIS_SERVER_URL=https://stellaris.example.com.
+   ```
 
-A runner started with `STELLARIS_RUNNER_TOKEN` saves no such file, so it needs only the restart with the new address. In the runner's image the file is `/home/stellaris/stellaris-runner/credentials.json`, on the volume; for the chart's pods, [its README](../../helm/stellaris/README.md#runners-in-the-cluster) has the command.
+3. Start each runner with the new `STELLARIS_SERVER_URL`, exactly as `repoint` printed it. It connects as the same runner with nothing to approve, still has its projects and its citizens, and their conversations resume. Its copies of the citizens' homes follow the new address by themselves.
+
+`repoint` asks the board at the new address whether it knows the runner, which sends the runner's token to the address you give and nowhere else, and then changes the saved address alone. It changes nothing, says why, and exits with 1 when that board doesn't know the token, when the address redirects, or when what answers is no board. When nothing answers in ten seconds, or the answer is a 5xx or a 429, it saves the address with a warning, so you can run it before the server is up there. It never prints the token. A running runner keeps its old address until it restarts, so `repoint` can come before you stop it.
+
+- **From the runner's image**, with the container stopped: `docker run --rm -v stellaris-runner-home:/home/stellaris $IMAGE stellaris-runner repoint https://stellaris.example.com`. For the chart's pods, [its README](../../helm/stellaris/README.md#runners-in-the-cluster) has the command.
+- **From a checkout**: `pnpm --filter @stellaris/runner start repoint https://stellaris.example.com`, with `STELLARIS_RUNNER_DIR` as an absolute path.
+- **A runner whose `stellaris-runner --help` doesn't name `repoint`** is from before it. Upgrade it first: it would ignore the word and start a second runner on the same folder.
+- **A runner started with `STELLARIS_RUNNER_TOKEN`** saves no such file, so it needs only the restart with the new address.
 
 Start a runner only at the board it enrolled with: one that doesn't know its token, as a society made anew at the new address, refuses it, and the runner then deletes `credentials.json` and asks to enroll.
 
 ### A runner that asks for approval after the move
 
-It was started without step 2, and waits under **Waiting for approval** in the runners view with its saved file untouched. Don't approve it: the board still has the runner, so it refuses the old name (`runner <name> already exists`), and a new name makes it another runner. Stop it, do step 2, and start it again, then **Deny** the request it left, or let it lapse after ten minutes.
+It was started without step 2, as its log says beside the code, and waits under **Waiting for approval** in the runners view with its saved file untouched. Don't approve it: the board still has the runner, so it refuses the old name (`runner <name> already exists`), and a new name makes it another runner. Stop it, do step 2, and start it again, then **Deny** the request it left, or let it lapse after ten minutes.
 
 If you have approved it under a new name, its old token is gone, and the board has two runners for one machine: the old one, away, where its projects still live, and the new one. The repositories and worktrees are still on the machine, in the data directory the two share:
 

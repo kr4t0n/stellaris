@@ -83,15 +83,13 @@ kubectl -n stellaris logs stellaris-runner-0 -c runner | grep approve
 
 Logging in first means no turn fails for want of a login, since a runner waiting for approval takes none. The git identity is what agents' own commits carry, since the runner gives them none, and without one git refuses them. A runner whose account lacks a name or an email when it starts or connects warns in its log, beside the code to approve on a first start, with the commands that set them, and the board's runners view marks it until it connects with both set, as after `kubectl -n stellaris delete pod stellaris-runner-0`. The logins and the token stay on the claim, so a pod restarted with the same server address connects as the same runner, logged in. An API key from a Secret in `runner.extraEnv`, such as `ANTHROPIC_API_KEY`, signs a CLI in instead; a `CLAUDE_CODE_*` variable does not, because the runner drops them before starting Claude Code. A runner registered by hand takes its token from `runner.existingSecret`, with one replica, since a token is one runner.
 
-A pod that enrolled uses its token only at the address it enrolled at, so one started with another asks to enroll again, as after an upgrade that changes `runner.serverUrl`, or `server.service.port` when the pods use the chart's Service. Right before such an upgrade, set the new address in each pod's saved credentials, and the pod starts as the same runner:
+A pod that enrolled uses its token only at the address it enrolled at, so one started with another asks to enroll again, as after an upgrade that changes `runner.serverUrl`, or `server.service.port` when the pods use the chart's Service. Right before such an upgrade, point each pod's saved credentials at the new address, and the pod starts as the same runner:
 
 ```bash
-kubectl -n stellaris exec stellaris-runner-0 -c runner -- \
-  sed -i 's|"serverUrl": ".*"|"serverUrl": "https://stellaris.example.com"|' \
-  /home/stellaris/stellaris-runner/credentials.json
+kubectl -n stellaris exec stellaris-runner-0 -c runner -- stellaris-runner repoint https://stellaris.example.com
 ```
 
-[Moving the server](https://github.com/kr4t0n/stellaris/blob/main/docs/guide/deployment.md#moving-the-server) says what that file holds. A pod that asks for approval already takes the same command, then `kubectl -n stellaris delete pod stellaris-runner-0`.
+[Moving the server](https://github.com/kr4t0n/stellaris/blob/main/docs/guide/deployment.md#moving-the-server) says what the command checks and what it changes. A pod that asks for approval already takes the same command, then `kubectl -n stellaris delete pod stellaris-runner-0`. A pod whose `stellaris-runner --help` doesn't name `repoint` runs an image from before it, which would ignore the word and start a second runner in the pod: upgrade the image first, or with the address, and run the command in the pod that then asks for approval.
 
 What a runner needs in its home before it starts, such as an SSH key for git over SSH, comes from a Secret in `runner.extraVolumes` and an init container in `runner.extraInitContainers` that copies it in, mounting the claim by its name, `home`, which no extra volume may take. `fsGroup` has made the home writable by the runner's user and given the Secret's files the same group before any container starts, so with `defaultMode: 0440` the init container needs no root; `values.yaml` shows one.
 

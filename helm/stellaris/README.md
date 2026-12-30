@@ -1,6 +1,6 @@
 # Stellaris Helm chart
 
-Deploys the Stellaris board server on Kubernetes: the board, the scheduler, the HTTP API, the MCP endpoint, and the web interface, all on one port. The server runs no turns; runners, on the machines where the Claude Code, Codex, and Antigravity CLIs and their logins are, connect to it over HTTP, and the chart can run them in the cluster as well.
+Deploys the Stellaris board server on Kubernetes: the board, the scheduler, the HTTP API, the MCP endpoint, and the web interface, all on one port. The server runs no turns; runners, on the machines where Claude Code, Codex, Antigravity, or Grok Build and its login are, connect to it over HTTP, and the chart can run them in the cluster as well.
 
 ## What this chart deploys
 
@@ -70,18 +70,20 @@ runner:
 
 runs a runner beside the server from the runner image, which brings Claude Code, Codex, Antigravity's `agy`, and the toolchains agents use. It is a StatefulSet: each pod is a runner of its own, with a name that stays and a claim of its own (`home-stellaris-runner-0`) as its home, which holds the CLIs' logins, the runner's token, the agents' homes, and the repositories and worktrees of the projects living on it, their only copy. The runners reach the server through the chart's Service, and their agents reach the board's MCP endpoint the same way. `runner.serverUrl` names another server; with `server.enabled: false` it is required, and the chart deploys runners alone, for a board elsewhere.
 
-A pod starts with its CLIs logged out and enrolls. Log its CLIs in, agy too unless `runner.config.clis` leaves `antigravity` out, and give the runner's account a git identity, then approve the code from its log on the board under runners, where the pod's name is the suggested one:
+A pod starts with its CLIs logged out and enrolls. Log its CLIs in, agy too unless `runner.config.clis` leaves `antigravity` out and Grok Build only where it names `grok`, and give the runner's account a git identity, then approve the code from its log on the board under runners, where the pod's name is the suggested one:
 
 ```bash
 kubectl -n stellaris exec -it stellaris-runner-0 -c runner -- claude auth login
 kubectl -n stellaris exec -it stellaris-runner-0 -c runner -- codex login --device-auth
 kubectl -n stellaris exec -it stellaris-runner-0 -c runner -- agy acp --login --disable-telemetry
+# Only where runner.config.clis names grok:
+kubectl -n stellaris exec -it stellaris-runner-0 -c runner -- stellaris-runner login grok
 kubectl -n stellaris exec stellaris-runner-0 -c runner -- git config --global user.name "Your Name"
 kubectl -n stellaris exec stellaris-runner-0 -c runner -- git config --global user.email you@example.com
 kubectl -n stellaris logs stellaris-runner-0 -c runner | grep approve
 ```
 
-Logging in first means no turn fails for want of a login, since a runner waiting for approval takes none. The git identity is what agents' own commits carry, since the runner gives them none, and without one git refuses them. A runner whose account lacks a name or an email when it starts or connects warns in its log, beside the code to approve on a first start, with the commands that set them, and the board's runners view marks it until it connects with both set, as after `kubectl -n stellaris delete pod stellaris-runner-0`. The logins and the token stay on the claim, so a pod restarted with the same server address connects as the same runner, logged in. An API key from a Secret in `runner.extraEnv`, such as `ANTHROPIC_API_KEY`, signs a CLI in instead; a `CLAUDE_CODE_*` variable does not, because the runner drops them before starting Claude Code. A runner registered by hand takes its token from `runner.existingSecret`, with one replica, since a token is one runner.
+Logging in first means no turn fails for want of a login, since a runner waiting for approval takes none. The git identity is what agents' own commits carry, since the runner gives them none, and without one git refuses them. A runner whose account lacks a name or an email when it starts or connects warns in its log, beside the code to approve on a first start, with the commands that set them, and the board's runners view marks it until it connects with both set, as after `kubectl -n stellaris delete pod stellaris-runner-0`. The logins and the token stay on the claim, so a pod restarted with the same server address connects as the same runner, logged in. An API key from a Secret in `runner.extraEnv`, such as `ANTHROPIC_API_KEY` or `GROK_BUILD_API_KEY`, signs a CLI in instead; a `CLAUDE_CODE_*` variable does not, because the runner drops them before starting Claude Code. A runner registered by hand takes its token from `runner.existingSecret`, with one replica, since a token is one runner.
 
 A pod that enrolled uses its token only at the address it enrolled at, so one started with another asks to enroll again, as after an upgrade that changes `runner.serverUrl`, or `server.service.port` when the pods use the chart's Service. Right before such an upgrade, point each pod's saved credentials at exactly what its `STELLARIS_SERVER_URL` will be, and the pod starts as the same runner:
 
@@ -286,7 +288,7 @@ From a chart before 0.3.24, upgrade to 0.3.24 first (`--version 0.3.24`) and let
 | `runner.existingSecret`, `Key`         | empty, `token`                                      | A Secret holding a token registered by hand, for one replica                     |
 | `runner.config.logLevel`               | `info`                                              | `STELLARIS_LOG_LEVEL`                                                            |
 | `runner.config.concurrency`            | empty, 2                                            | `STELLARIS_CONCURRENCY`, turns at once on each runner, or `unlimited`            |
-| `runner.config.clis`                   | empty, all three                                    | `STELLARIS_CLIS`, of `claude`, `codex`, and `antigravity`                        |
+| `runner.config.clis`                   | empty, the first three                              | `STELLARIS_CLIS`, of `claude`, `codex`, `antigravity`, and `grok`                |
 | `runner.config.capabilities`           | empty                                               | `STELLARIS_CAPABILITIES`, what the runners offer                                 |
 | `runner.config.codexSandbox`           | empty, none                                         | `STELLARIS_CODEX_SANDBOX`                                                        |
 | `runner.terminationGracePeriodSeconds` | `1200`                                              | How long a stopping runner may drain its turns                                   |

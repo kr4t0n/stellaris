@@ -1,0 +1,61 @@
+{"k":"open","v":{"id":true}}
+{"k":"run","v":{"id":true,"req":true}}
+{"k":"msg","v":{"type":"status","status":"RUNNING"}}
+{"k":"delta","v":{"type":"step-started","stepId":0}}
+{"k":"msg","v":{"type":"thinking","text":"The"}}
+{"k":"msg","v":{"type":"thinking","text":" user"}}
+{"k":"msg","v":{"type":"thinking","text":" wants"}}
+{"k":"msg","v":{"type":"thinking","text":" me"}}
+{"k":"msg","v":{"type":"thinking","text":" to"}}
+{"k":"msg","v":{"type":"thinking","text":" run"}}
+{"k":"msg","v":{"type":"thinking","text":" sleep"}}
+{"k":"msg","v":{"type":"thinking","text":" 97 in the foreground and wait for it, then reply done.\n\nI'll use the Shell tool with a high block_until_ms value, since 97 seconds exceeds the default 30-second timeout."}}
+{"k":"delta","v":{"type":"thinking-completed","thinkingDurationMs":685}}
+{"k":"msg","v":{"type":"thinking","text":"","thinking_duration_ms":685}}
+{"k":"delta","v":{"type":"tool-call-started","callId":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","toolCall":{"type":"shell","args":{"command":"sleep 97","timeout":110000}},"modelCallId":"00000000-0000-4000-8000-000000000003-0-bw6a"}}
+{"k":"msg","v":{"type":"tool_call","call_id":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","name":"shell","status":"running","args":{"command":"sleep 97","timeout":110000}}}
+{"k":"delta","v":{"type":"tool-requests-listed","callCount":1}}
+{"k":"msg","v":{"type":"status","status":"CANCELLED"}}
+{"k":"delta","v":{"type":"step-completed","stepId":0,"stepDurationMs":10718}}
+{"k":"cancelled","v":{"took":663}}
+{"k":"result","v":{"status":"cancelled","model":{"id":"grok-4.7","params":[{"id":"context","value":"256k"},{"id":"reasoning_effort","value":"low"},{"id":"fast","value":"false"}]},"dur":15099}}
+{"k":"run","v":{"id":true,"req":true}}
+{"k":"msg","v":{"type":"status","status":"RUNNING"}}
+{"k":"delta","v":{"type":"step-started","stepId":0}}
+{"k":"msg","v":{"type":"thinking","text":"The"}}
+{"k":"msg","v":{"type":"thinking","text":" user"}}
+{"k":"msg","v":{"type":"thinking","text":" wants"}}
+{"k":"msg","v":{"type":"thinking","text":" a short sentence answering what they asked me to run.\n\nRun `sleep 97` in the foreground and reply done."}}
+{"k":"delta","v":{"type":"thinking-completed","thinkingDurationMs":239}}
+{"k":"msg","v":{"type":"thinking","text":"","thinking_duration_ms":239}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"You"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" asked"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" me"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" to"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" run"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" `"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"sleep"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" "}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"97"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"`"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" in"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" the"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" foreground"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":","}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" wait"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" for"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" it"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" to"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" finish"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":","}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" and"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" then"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" reply"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" done"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"."}]}}}
+{"k":"delta","v":{"type":"model-call-completed","modelCallId":"00000000-0000-4000-8000-000000000004-0-qbjj","usage":{"inputTokens":13031,"outputTokens":61,"cacheReadTokens":12800,"cacheWriteTokens":0,"reasoningTokens":36}}}
+{"k":"delta","v":{"type":"step-completed","stepId":0,"stepDurationMs":14752}}
+{"k":"delta","v":{"type":"turn-ended","usage":{"inputTokens":13031,"outputTokens":61,"cacheReadTokens":12800,"cacheWriteTokens":0,"reasoningTokens":36}}}
+{"k":"msg","v":{"type":"usage","usage":{"inputTokens":13031,"outputTokens":61,"cacheReadTokens":12800,"cacheWriteTokens":0,"totalTokens":13092,"reasoningTokens":36}}}
+{"k":"msg","v":{"type":"status","status":"FINISHED"}}
+{"k":"result","v":{"status":"finished","result":"You asked me to run `sleep 97` in the foreground, wait for it to finish, and then reply done.","usage":{"inputTokens":13031,"outputTokens":61,"cacheReadTokens":12800,"cacheWriteTokens":0,"totalTokens":13092,"reasoningTokens":36},"model":{"id":"grok-4.7","params":[{"id":"context","value":"256k"},{"id":"reasoning_effort","value":"low"},{"id":"fast","value":"false"}]},"dur":18704}}

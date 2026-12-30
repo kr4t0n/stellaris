@@ -10,7 +10,11 @@ function failed(error: string | null, marks: Partial<FailedTurnEnd> = {}): Faile
  * The shapes of the failed turns on a live board, ids, paths, times, and runner names replaced,
  * with the CLI each came from and the reason it counts under.
  */
-const SHAPES: readonly (readonly ["claude" | "codex" | "antigravity", FailedTurnEnd, string])[] = [
+const SHAPES: readonly (readonly [
+  "claude" | "codex" | "antigravity" | "grok",
+  FailedTurnEnd,
+  string,
+])[] = [
   ["claude", { exitReason: "timeout", error: null }, "timeout"],
   ["codex", { exitReason: "timeout", error: null, resumeFailed: "retry" }, "timeout"],
   [
@@ -202,6 +206,18 @@ const SHAPES: readonly (readonly ["claude" | "codex" | "antigravity", FailedTurn
     ),
     "other",
   ],
+  // The Grok Build adapter's, for a board that did not answer its check before a prompt, and for a
+  // key the service refused and a plan used up, before the SDK's own words.
+  [
+    "grok",
+    failed(
+      "the board's MCP handshake failed before the prompt was sent, on each of 2 tries: no answer within 15000 ms",
+      { transient: true },
+    ),
+    "network",
+  ],
+  ["grok", failed("Not logged in to Grok Build: Invalid User API Key"), "auth"],
+  ["grok", failed("usage limit reached: Usage limit exceeded"), "limit"],
   [
     "claude",
     failed(

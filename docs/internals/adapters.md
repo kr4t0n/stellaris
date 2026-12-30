@@ -1,6 +1,6 @@
 # The adapters
 
-The `AgentBackend`s, `packages/adapter-claude` (Claude Code through the Agent SDK), `packages/adapter-codex` (Codex over `codex app-server`), and `packages/adapter-antigravity` (Antigravity over `agy acp`): how each runs, resumes, and steers a session, and how it reads what its CLI reports. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. What the runner and the server do with a turn's outcome is on [runners.md](runners.md).
+The `AgentBackend`s, `packages/adapter-claude` (Claude Code through the Agent SDK), `packages/adapter-codex` (Codex over `codex app-server`), `packages/adapter-antigravity` (Antigravity over `agy acp`), and `packages/adapter-grok` (Grok Build through Cursor's SDK, which no runner builds yet): how each runs, resumes, and steers a session, and how it reads what its CLI reports. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. What the runner and the server do with a turn's outcome is on [runners.md](runners.md).
 
 ## Permissions
 
@@ -173,17 +173,81 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 ## Grok Build
 
-`grok` is the kind for Grok Build, the product Cursor became, and no runner can run it yet: no package here drives it. The board, the interface, and the app know the kind all the same, so a citizen may be on it, and its turns wait in the queue. Until a runner can run it:
+`packages/adapter-grok` drives Grok Build, the product Cursor became, through Cursor's TypeScript SDK, `@cursor/sdk` 1.7.0. No runner can run it yet, since none builds the adapter. The board, the interface, and the app know the kind all the same, so a citizen may be on it, and its turns wait in the queue. Until a runner can run it:
 
 - **A runner refuses it.** `BUILDERS` in `apps/runner/src/backends.ts` holds null for it, so a runner whose `STELLARIS_CLIS` names it stops as it starts, before it registers, and names what to leave out. The chart refuses it in `runner.config.clis` and takes it as a citizen's `cli`.
 - **No citizen is switched to it.** `setAgentCli` refuses a CLI the citizen's runners don't offer ([switching](runners.md#a-citizens-cli-is-switched-only-by-the-user-where-its-runners-offer-it-and-every-conversation-starts-afresh)).
-- **`KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules file.** So its adapter must keep one path per session. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
+- **`KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules files.** So its adapter keeps their paths for a session's whole life. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
   - One session was resumed twice, each time in a new process. On a rules file in another folder, the model wrote, before any tool call, that the first file had been replaced by the second, then read the second itself and answered its word. Back on the first path, whose text had changed since, it answered the word it began with.
   - The other was kept open while its rules file changed in place, and answered the word it began with to its second prompt too.
 
   So a change that comes with a new path can reach the model by itself, and a second time in the host's block.
 
 A server from before the kind doesn't start while any citizen's record names it, a retired one's included: it exits with `Invalid option: expected one of "claude"|"codex"|"antigravity"`. So update the server before putting a citizen on it, and before rolling back, switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, which leaves only editing `cli` by hand in its `agents/<name>/agent.json`.
+
+What the next sections say was seen comes from runs of SDK 1.7.0 on `grok-4.7` and `composer-2.5` on 2026-12-30, against a stand-in board, unless it names a test. Cursor's published changelog stopped at 1.5.4 that day, so what the SDK's types and code say of 1.7.0 is the only other source.
+
+### The SDK is loaded where it was installed, never shipped
+
+The SDK's licence reserves all rights, so nothing published here may carry it. It is a development dependency of the package, for its types and the tests, which the runner's image and the npm runner leave out, and the package's own code only ever imports its types. The adapter's `sdkDir` names a folder where `npm install` put the one version it runs (`SDK_VERSION`), and `checkSetup` says `missing` where that folder holds none or another. A new version changes the constant and the development dependency together, which a test holds equal.
+
+### Each session has a process of its own
+
+The SDK runs in the process that imports it and writes its log to stdout. So each session gets a process (`child.ts`), forked in the turn's workspace, that loads the SDK and holds that one session. The adapter and the process talk over Node's message channel (`protocol.ts`), where the board's token travels too. Its environment is the runner's without the runner's token and Claude Code's markers, and by the SDK's code the commands the agent runs start from it. A cold turn's process ends with the turn and a warm session's with the session, the SDK's session closed first, which ends the commands the turns left running. A runner that dies closes the channel, on which the process ends by itself.
+
+`child.ts` is started as a file, not imported. It imports only types from the package, so a build that bundles the package must bundle it as an entry of its own and name it in `childPath`. The tests run its source as it is, which works only while its syntax is one Node can strip.
+
+### A session is a folder that holds the SDK's store and its rules files
+
+The adapter chooses a session's id, and keeps the session under `<stateDir>/<id>`: the SDK's store in `store/`, and the instructions in `rules/AGENTS.md`, a folder passed as one of the session's `dirs`. The service refused a system prompt for the account the runs used, which is why they come as a rules file. It is written as the session begins and stays as it was, whatever the instructions are later, for the reason above. The workspace's own rules and settings load beside it, and neither a parent folder's nor the account's do (`loadParentRules: false`, `settingSources: ["project"]`).
+
+- **The SDK cuts any rules file at 102,400 bytes**, by its code, and tells the model so but not its caller. So what of the instructions doesn't fit goes on in `rules-2/AGENTS.md`, then `rules-3`, each a folder of `dirs` too. The first prompt can't carry it: one the service refuses is never seen again, while the host counts a new session's instructions as given. `real-sdk.test.ts` has a local server ask the SDK for the rules, and gets them whole and in order, of a session resumed after a refused first prompt too. A project's own `AGENTS.md` past that size is cut.
+- **A session is found only from the working folder it began in.** From another, as for an id it doesn't know, the SDK answers `agent_not_found`, which fails the resume as `lost`, and so does a session whose folder is gone. Any other refusal of the SDK's own is a `retry`, while one for a sign-in or a service out of reach says nothing of the session, which stays.
+- **A session that doesn't open within a minute fails its turn for now**, since a turn's own time limit starts only once its session is open.
+- **The first prompt after a resume is forced** (`local.force`), which ends a run that a killed process left open and that would otherwise refuse the prompt.
+- **Nothing prunes `stateDir`.** A new session that never started removes its folder; every other one stays.
+
+### The board is asked before every turn, since the SDK runs one without it
+
+With the board out of reach, a run finished as any other, without the board's tools and with nothing in its events to say so. So before every turn, a warm session's included, the adapter asks the board for its tools itself, with the turn's token (`checkBoard`): `initialize` and `tools/list`, 15 s a try and two tries, under the 30 s the SDK gives a server. A board out of reach, silent, or answering 401, 429, or 5xx throws `TransientError` before any prompt, so the wake goes again; one that answers otherwise, or lists no tools, fails the turn for good.
+
+A board call shows as a call of the SDK's `mcp` tool, the server and the tool in fields of its own, from which its step is named `mcp__board__<verb>`. One the board refused comes back as a success holding `isError`, and a command that failed as a success holding its exit code; the steps say both failed.
+
+### A turn ends with the status object, by schema where the model takes one
+
+On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. Composer refuses a prompt that has one, before any model call, so there the prompt asks for the object in words. Either way a turn that ended without a valid one is asked once more.
+
+### A steer is taken at once and shown once the model has it
+
+`run.steer` settles only when the model has the text, after the request or the command that is running, which can outlast the board's wait for an answer. So the adapter takes a steer at once and emits `steered` when the SDK says it was delivered; one the prompt ended without shows no step, and its posts stay unread for the next turn. A stop cancels the run, and kills the process if the turn has not ended within 15 s.
+
+### Four models are offered, and a sub-agent on any other stops the turn
+
+The SDK lists every model the account may use, 45 in the runs. The adapter offers `grok-4.7`, `grok-4.6`, `grok-4.5`, and `composer-2.5`, and refuses a turn on any other. By Cursor's pricing page, read on 2026-12-30, those four are in every paid plan's included use, and other companies' models, which most of the rest are, always cost extra on the X Subscription. Every prompt sets `fast` off and, on `grok-4.7`, the 256k context, since the service's defaults are the other way.
+
+The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the account's home, or the machine's own configuration, and one in the session's rules folder didn't run. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which. What that leaves:
+
+- **Its first request may have been sent by then**, and charged.
+- **A sub-agent that a sub-agent starts is not seen.**
+- **One the project defines may run on the model its file names.** The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. Against a local server that called such a one on its file's model, the call the adapter saw named none, the SDK sent the sub-agent's request on that model, and the turn ended as any other. Whether Cursor's service also runs it on the file's model, and whether it names the model in the call, which would stop the turn, is not known.
+
+### A turn's use comes from the service's record, which counts sub-agents
+
+A run's own `usage` leaves out its sub-agents, and some 6,100 to 6,500 input tokens of a new session that the service's record of the session (`getUsage`) holds: one run with a sub-agent reported 41,634 tokens of input, and its record 69,570. So a turn is what the record grew by since the session's last turn, as `usageSoFar` and `costSoFarUsd` gave it, and its cost what the record's `chargedCents` grew by. Cursor's docs say that is 0 for use the plan includes. Yet the live runs of 2026-12-30, all on included models, were reported as charged, and they counted in the plan's own usage. So a turn's `costUsd` is what it drew, which need not be billed on top. The record's input counts hold the cached tokens, which the adapter takes out.
+
+The record can lag. The adapter reads it again for up to 5 s, until it holds at least what the turn's own prompts reported, and otherwise counts those, so that the next turn counts what was missing. `contextTokens` is the input of the last request the session's own thread made.
+
+### A plan used up holds the turns that wait, and a service that is away brings them back
+
+`failures.ts` sorts a failure by the SDK's code. A usage limit, or a spending limit the account set, ends the turn as `usage limit reached: …` with a quota that is limited and has no reset, since the SDK gives none, so the board lets one turn try each half hour ([the hold](runners.md#a-limited-clis-turns-wait-on-its-runner-until-the-limit-lifts)). So does a code that asks for a paid plan, as the SDK answers those too with a call to upgrade. Requests too close together, and a service or a model's provider that is away, are `transient`: so are a stream cut each time the SDK tries it (`aborted`, after some 400 s), one that goes silent (`canceled`, after some 250 s), and an answer with no code of its own, as an HTTP 500 or 408 (`unknown`). Any other 4xx but a 429 is not, though the SDK gives most of them the same code, or `internal`: the status is in the words (`HTTP 402`, `API key exchange failed with status 403`), and the turn fails.
+
+`RATE_LIMITED` is `transient` too, unless its words tell of a plan used up. It is in the SDK's group for an upgrade, but it is also a limit of minutes, which the SDK waits out when the service says for how long, up to five minutes in all. Past that, the adapter gets the code and the words, not the wait.
+
+No live run has met a limit. `real-sdk.test.ts` has the real SDK refused by a local server in the service's own form, and `failures.test.ts` sorts the refusals that Cursor's docs and its forum quote. One of them stays unclear: a bare `resource_exhausted` was [a plan used up](https://forum.cursor.com/t/164248/12) in one of Cursor's answers and [a model at capacity](https://forum.cursor.com/t/173940/9) in another. The SDK itself goes on trying it, so it is `transient`: a plan used up that comes that way is tried again three times and then at each heartbeat, and doesn't hold the CLI.
+
+Cursor also [limits an account](https://forum.cursor.com/t/173940/9) to 30 reads of its model list a minute, and creating a session in a new process makes one. Past that, a session doesn't open and its turn is `transient` too.
+
+A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSetup` finds it by asking the service who the key is, which calls no model.
 
 ## Antigravity
 
@@ -411,7 +475,7 @@ With the default model, observed Claude turns cost between a tenth and a third o
 
 ### A turn the model service turned away or cut off is transient
 
-Each adapter marks a turn `transient` when it failed on the model service's side after the CLI's own retries ran out, or its request was cut off on the way, and the Antigravity adapter one whose relay could not do the board's handshake before agy opened the session ([the relay](#agy-reaches-the-board-through-a-relay-of-its-sessions-own-which-has-done-the-boards-handshake-first)), and the scheduler sends its wake again within minutes (see [wakes](conversations.md#a-turn-that-failed-for-now-goes-again-within-minutes)). A plan's usage limit is not transient: the CLI, or on Antigravity the pool of models the refusal names, is held off until the window resets (see [plan quota](runners.md#a-clis-quota-is-what-its-login-reported-kept-on-its-runners-record)). Nor is a refusal for the context window, a failed compaction included, a policy, the content filter, a sign-in, or any other 4xx, which a minute does not cure. The runner keeps the mark only on a turn that ended `error`, and the turn record and `turn.failed` carry it.
+Each adapter marks a turn `transient` when it failed on the model service's side after the CLI's own retries ran out, or its request was cut off on the way. So does the Antigravity adapter for one whose relay could not do the board's handshake before agy opened the session ([the relay](#agy-reaches-the-board-through-a-relay-of-its-sessions-own-which-has-done-the-boards-handshake-first)), and the Grok Build adapter for one whose check could not reach the board ([the check](#the-board-is-asked-before-every-turn-since-the-sdk-runs-one-without-it)). The scheduler sends the wake of each again within minutes (see [wakes](conversations.md#a-turn-that-failed-for-now-goes-again-within-minutes)). A plan's usage limit is not transient: the CLI, or on Antigravity the pool of models the refusal names, is held off until the window resets (see [plan quota](runners.md#a-clis-quota-is-what-its-login-reported-kept-on-its-runners-record)). Nor is a refusal for the context window, a failed compaction included, a policy, the content filter, a sign-in, or any other 4xx, which a minute does not cure. The runner keeps the mark only on a turn that ended `error`, and the turn record and `turn.failed` carry it.
 
 Codex names the failure in `codexErrorInfo`, on the `error` notification it sends without `willRetry` and on `turn/completed`. "Selected model is at capacity. Please try a different model." is Codex's own words for `serverOverloaded`, which it gives a 503 or a failed stream with the code `server_is_overloaded`; it retries that only at the HTTP layer, four times by default, unless the service sent `Retry-After`. Transient are `serverOverloaded`, `policyCapacityUnavailable`, `internalServerError`, `rateLimitExceeded`, `flexUnavailable`, and the four codes that carry `httpStatusCode` when it is 429 or 5xx, or when it is absent, as for a request that got no answer, but for `httpConnectionFailed`, which is transient with no status only in Codex's words for that, "Connection failed: …", and `other` in Codex's words for a stream it gave up on, "stream disconnected before completion: …", but for the content filter's (`isTransient`). Against a stub on codex-cli 0.162.1: a 503 overload failed the turn after five requests in 3 s, a 500 after thirty in 25 s as `internalServerError`, and a 429 at once as `responseTooManyFailedAttempts` with its status.
 

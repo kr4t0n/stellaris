@@ -1,0 +1,5 @@
+{"k":"open","v":{"id":true}}
+{"k":"run","v":{"id":true,"req":true}}
+{"k":"msg","v":{"type":"status","status":"RUNNING"}}
+{"k":"msg","v":{"type":"status","status":"ERROR","message":"Request blocked We are unable to complete this request because it was blocked under the model provider's usage guidelines. Try a less sensitive prompt."}}
+{"k":"result","v":{"status":"error","error":{"message":"Request blocked We are unable to complete this request because it was blocked under the model provider's usage guidelines. Try a less sensitive prompt.","code":"OPENAI"},"model":{"id":"grok-4.7","params":[{"id":"context","value":"256k"},{"id":"reasoning_effort","value":"low"},{"id":"fast","value":"false"}]},"dur":9293}}

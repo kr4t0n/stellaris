@@ -38,8 +38,9 @@ const RUNNER_FAILED = /^the runner could not run the turn: /;
 const UNREACHABLE = /fetch failed|terminated|answered (5\d\d|429):/;
 
 /**
- * The Antigravity adapter's words for a turn whose relay could not do the board's handshake
- * before agy opened the session, which it marks `transient` when the board was out of its reach.
+ * An adapter's words for a turn it ended since the board did not do its handshake, Antigravity's
+ * relay before agy opens the session and Grok Build's check before a prompt, which each marks
+ * `transient` when the board was out of its reach.
  */
 const HANDSHAKE_FAILED = /^the board's MCP handshake failed before /;
 
@@ -81,8 +82,9 @@ const WORDS: readonly (readonly [FailureReason, RegExp])[] = [
  * the CLI's words. A turn the runner could not run is `network` when the runner marked it
  * `transient` (`unreachable`) or its words say so, before any other words, which a board's answer
  * may hold, and so is one whose adapter could not reach the board before its CLI opened the
- * session and marked it `transient`. Then the error's words decide. A `transient` mark they leave is the adapters', the model
- * service's (the hub's own marks are on words of `runner_dropped`); anything else is `other`.
+ * session, or before a prompt, and marked it `transient`. Then the error's words decide. A
+ * `transient` mark they leave is the adapters', the model service's (the hub's own marks are on
+ * words of `runner_dropped`); anything else is `other`.
  */
 export function failureReason(end: FailedTurnEnd): FailureReason {
   if (end.exitReason === "timeout") {

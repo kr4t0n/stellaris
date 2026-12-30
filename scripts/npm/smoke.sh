@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs the packed npm packages in a scratch prefix and uses them as a user would: the CLI
 # creates a society, the server serves the interface, a runner enrolls and is approved through the
-# API, connects, connects again after a restart with what it saved, and follows the server to
-# another address with `repoint`. Usage: smoke.sh <directory holding the .tgz files>
+# API, connects, connects again after a restart with what it saved, follows the server to another
+# address with `repoint`, and starts Grok Build's session process on an SDK it installs itself, then
+# again with no registry in reach. Usage: smoke.sh <directory holding the .tgz files>
 set -euo pipefail
 
 tarballs=$(cd "$1" && pwd)
@@ -76,10 +77,33 @@ printf '%s\n' "smoke now points at $url (was $old)." "The board there knows this
   "Restart it with STELLARIS_SERVER_URL=$url." | diff - "$work/repoint"
 [ "$(stat -c %a "$work/runner/credentials.json")" = 600 ] || { echo "the repointed credentials are readable by others"; exit 1; }
 runner runner-moved.log
+moved=$!
 for _ in $(seq 1 100); do grep -q '"msg":"runner connected"' "$work/runner-moved.log" && break; sleep 0.2; done
 grep -q '"msg":"runner connected"' "$work/runner-moved.log" ||
   { echo "the runner did not connect at the server's new address"; cat "$work/runner-moved.log"; exit 1; }
 [ "$(api "$url/api/enrollments")" = "[]" ] || { echo "the moved runner asked to enroll again"; exit 1; }
 runners=$(api "$url/api/runners" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).map((r) => r.name).join(" "))')
 [ "$runners" = smoke ] || { echo "the board lists the runners $runners after the move, not smoke alone"; exit 1; }
-echo "smoke passed: a society, the server with its interface, and a runner enrolled, connected, back, and moved with its server"
+
+# Grok Build's SDK is in none of the packages: a runner that lists grok installs it from npm's
+# registry, at the versions and hashes it pins. Only the SDK itself, in the session process, says
+# there is no sign-in. The second start has the SDK already, and a registry nobody answers at.
+[ -z "$(find "$work/prefix" -path '*@cursor*' -print -quit)" ] || { echo "a package brought Cursor's SDK"; exit 1; }
+last=$moved
+grok_runner() {
+  kill "$last"
+  wait "$last" || true
+  STELLARIS_CLIS=grok runner "$1"
+  last=$!
+  for _ in $(seq 1 300); do grep -qs '"msg":"runner connected"' "$work/$1" && break; sleep 0.2; done
+  grep -q '"msg":"runner connected"' "$work/$1" ||
+    { echo "the runner did not start with grok"; cat "$work/$1"; exit 1; }
+  grep -q '"cli":"grok","gap":"signed_out"' "$work/$1" ||
+    { echo "Grok Build's session process did not load the SDK"; cat "$work/$1"; exit 1; }
+}
+grok_runner runner-grok.log
+grep -q "installing Grok Build's SDK" "$work/runner-grok.log" || { echo "the runner installed no SDK"; exit 1; }
+export npm_config_registry=http://127.0.0.1:9
+grok_runner runner-grok-offline.log
+! grep -q "installing Grok Build's SDK" "$work/runner-grok-offline.log" || { echo "the runner installed the SDK twice"; exit 1; }
+echo "smoke passed: a society, the server with its interface, and a runner enrolled, connected, back, moved with its server, and started with Grok Build"

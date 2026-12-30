@@ -1,11 +1,12 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { RunnerLayout } from "@stellaris/runner-core";
 import { CliKindSchema, loadRunnerConfig } from "@stellaris/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBackends } from "./backends.js";
 
-const settings = { env: {}, stderr: () => undefined };
+const settings = { env: {}, layout: new RunnerLayout("runner-data"), stderr: () => undefined };
 
 describe("the runner's backends", () => {
   afterEach(() => {
@@ -13,26 +14,25 @@ describe("the runner's backends", () => {
   });
 
   it("builds a backend for every CLI it is configured with, and for no other", () => {
-    const runnable = CliKindSchema.exclude(["grok"]).options;
-    for (const cli of runnable) {
+    const kinds = CliKindSchema.options;
+    for (const cli of kinds) {
       const backends = buildBackends([cli], settings);
       expect(Object.keys(backends)).toEqual([cli]);
       expect(backends[cli]?.kind).toBe(cli);
     }
-    const all = buildBackends(runnable, settings);
-    expect(Object.values(all).map((backend) => backend.kind)).toEqual(runnable);
+    const all = buildBackends(kinds, settings);
+    expect(Object.values(all).map((backend) => backend.kind)).toEqual(kinds);
   });
 
-  it("refuses a CLI no runner can run yet, alone or beside others", () => {
+  it("runs Grok Build only where STELLARIS_CLIS names it, alone or beside others", () => {
     for (const named of ["grok", "claude,grok"]) {
       const { clis } = loadRunnerConfig({ STELLARIS_CLIS: named });
-      expect(() => buildBackends(clis, settings)).toThrow(
-        "no runner can run grok yet: leave grok out of STELLARIS_CLIS",
-      );
+      expect(Object.keys(buildBackends(clis, settings))).toEqual(named.split(","));
     }
+    expect(buildBackends(loadRunnerConfig({}).clis, settings)).not.toHaveProperty("grok");
   });
 
-  it("runs all three CLIs where STELLARIS_CLIS is unset, and only those it names otherwise", () => {
+  it("runs Claude Code, Codex, and Antigravity where STELLARIS_CLIS is unset, and only those it names otherwise", () => {
     const unset = buildBackends(loadRunnerConfig({}).clis, settings);
     expect(Object.keys(unset)).toEqual(["claude", "codex", "antigravity"]);
     expect(Object.values(unset).map((backend) => backend.kind)).toEqual([

@@ -15,6 +15,7 @@
     "@stellaris/adapter-antigravity": "workspace:*",
     "@stellaris/adapter-claude": "workspace:*",
     "@stellaris/adapter-codex": "workspace:*",
+    "@stellaris/adapter-grok": "workspace:*",
     "@stellaris/runner-core": "workspace:*",
     "@stellaris/shared": "workspace:*",
     "pino": "10.3.1"

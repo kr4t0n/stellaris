@@ -60,6 +60,19 @@ export class RunnerLayout {
     return path.join(this.root, "credentials.json");
   }
 
+  /**
+   * What Grok Build keeps: the SDK the runner installs, the home folder the SDK has in place of
+   * the account's, with its sign-in, and the sessions.
+   */
+  get grok(): { readonly sdkDir: string; readonly homeDir: string; readonly stateDir: string } {
+    const kept = path.join(this.root, "grok");
+    return {
+      sdkDir: path.join(kept, "sdk"),
+      homeDir: path.join(kept, "home"),
+      stateDir: path.join(kept, "sessions"),
+    };
+  }
+
   /** The hashes a copied tree last agreed on with the server. */
   syncState(tree: string): string {
     return path.join(this.root, "sync", `${tree}.json`);

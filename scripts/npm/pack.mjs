@@ -45,9 +45,22 @@ const PACKAGES = [
     dir: "stellaris-runner",
     name: "@kubitnodes/stellaris-runner",
     description:
-      "The Stellaris runner: runs a society's turns with Claude Code, Codex, and Antigravity on the machine it is started on",
-    keywords: ["stellaris", "agents", "claude-code", "codex", "antigravity", "runner"],
-    entries: [{ app: "apps/runner", out: "dist/index.js", bin: "stellaris-runner" }],
+      "The Stellaris runner: runs a society's turns with Claude Code, Codex, Antigravity, and Grok Build on the machine it is started on",
+    keywords: [
+      "stellaris",
+      "agents",
+      "claude-code",
+      "codex",
+      "antigravity",
+      "grok-build",
+      "runner",
+    ],
+    // The process that holds a Grok Build session is a file of its own, which the adapter looks for
+    // beside the one it is in.
+    entries: [
+      { app: "apps/runner", out: "dist/index.js", bin: "stellaris-runner" },
+      { app: "packages/adapter-grok", file: "child.js", out: "dist/child.js" },
+    ],
     web: false,
   },
 ];
@@ -105,7 +118,7 @@ for (const pkg of PACKAGES) {
   const imported = new Set();
   for (const entry of pkg.entries) {
     const result = await build({
-      entryPoints: [path.join(root, entry.app, "dist/index.js")],
+      entryPoints: [path.join(root, entry.app, "dist", entry.file ?? "index.js")],
       outfile: path.join(out, entry.out),
       bundle: true,
       platform: "node",
@@ -144,7 +157,11 @@ for (const pkg of PACKAGES) {
         description: pkg.description,
         keywords: pkg.keywords,
         ...common,
-        bin: Object.fromEntries(pkg.entries.map((entry) => [entry.bin, entry.out])),
+        bin: Object.fromEntries(
+          pkg.entries
+            .filter(({ bin }) => bin !== undefined)
+            .map(({ bin, out: file }) => [bin, file]),
+        ),
         files: ["dist", ...(pkg.web ? ["web"] : [])],
         dependencies,
       },

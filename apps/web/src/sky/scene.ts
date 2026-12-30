@@ -193,6 +193,7 @@ export class SkyScene {
   private insetRight = 0;
   private centerX = 0;
   private frameId: number | null = null;
+  private held = false;
   private last = 0;
 
   constructor(
@@ -456,6 +457,26 @@ export class SkyScene {
     }
   }
 
+  /**
+   * Holds the picture still, once the camera has come to rest, until let go: behind the ask box's
+   * glass, whose blur the browser makes again for every frame drawn under it.
+   */
+  setHeld(held: boolean): void {
+    this.held = held;
+    if (!held) {
+      this.start();
+    }
+  }
+
+  private atRest(): boolean {
+    return (
+      Math.abs(this.target.scale / this.scale - 1) < 0.002 &&
+      Math.abs(this.target.x - this.camX) * this.scale < 0.5 &&
+      Math.abs(this.target.y - this.camY) * this.scale < 0.5 &&
+      Math.abs(viewCenter(this.view()).x - this.centerX) < 0.5
+    );
+  }
+
   private readonly frame = (now: number): void => {
     const t = now / 1000;
     this.clock = t;
@@ -463,7 +484,7 @@ export class SkyScene {
     this.last = t;
     this.step(dt);
     this.draw(this.options.reducedMotion ? 0 : t);
-    this.frameId = requestAnimationFrame(this.frame);
+    this.frameId = this.held && this.atRest() ? null : requestAnimationFrame(this.frame);
   };
 
   private step(dt: number): void {

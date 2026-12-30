@@ -573,23 +573,26 @@ function play(sequence: Sequence) {
   };
 }
 
+/** What the scene needs of a browser: nothing drawn, and frames only as a test hands them out. */
+function stubCanvas(): void {
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  // The marks' paths, which the recording canvas never fills.
+  vi.stubGlobal(
+    "Path2D",
+    class {
+      readonly data: string;
+      constructor(data = "") {
+        this.data = data;
+      }
+    },
+  );
+  // The glows' sprites are drawn once on canvases of their own, which record nothing.
+  vi.stubGlobal("document", { createElement: () => canvas(recordingContext(new Set()).context) });
+}
+
 describe("the scene's table for BoardKit", () => {
-  beforeEach(() => {
-    vi.stubGlobal("requestAnimationFrame", () => 0);
-    vi.stubGlobal("cancelAnimationFrame", () => {});
-    // The marks' paths, which the recording canvas never fills.
-    vi.stubGlobal(
-      "Path2D",
-      class {
-        readonly data: string;
-        constructor(data = "") {
-          this.data = data;
-        }
-      },
-    );
-    // The glows' sprites are drawn once on canvases of their own, which record nothing.
-    vi.stubGlobal("document", { createElement: () => canvas(recordingContext(new Set()).context) });
-  });
+  beforeEach(stubCanvas);
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -610,5 +613,64 @@ describe("the scene's table for BoardKit", () => {
     await expect(tableText({ models, sequences: played })).toMatchFileSnapshot(
       "../../../ios/fixtures/sky/scene.json",
     );
+  });
+});
+
+describe("a held scene", () => {
+  beforeEach(stubCanvas);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("comes to rest and then draws nothing, but for a new size, until it is let go", () => {
+    let next: ((now: number) => void) | null = null;
+    let now = START;
+    vi.stubGlobal("requestAnimationFrame", (frame: (now: number) => void) => {
+      next = frame;
+      return 1;
+    });
+    vi.stubGlobal("performance", { now: () => now });
+    /** Runs the frames the scene asks for, at most `most`, and counts them. */
+    const draws = (most: number): number => {
+      let count = 0;
+      while (next !== null && count < most) {
+        const frame: (now: number) => void = next;
+        next = null;
+        now += FRAME;
+        frame(now);
+        count += 1;
+      }
+      return count;
+    };
+    const { context } = recordingContext(new Set());
+    const scene = new SkyScene(canvas(context), {
+      reducedMotion: false,
+      onHoverPosition: () => {},
+    });
+    const centerX = () => field(scene, "centerX", z.number());
+    scene.setModel(working);
+    scene.resize(1440, 900, 1);
+    scene.start();
+    expect(draws(300)).toBe(300);
+
+    // Held as the camera glides beside a board that just opened, it glides on to its place first.
+    scene.setInsets(864, 0);
+    scene.setHeld(true);
+    const glide = draws(300);
+    expect(glide).toBeGreaterThan(10);
+    expect(glide).toBeLessThan(300);
+    expect(Math.abs(centerX() - (864 + 576 / 2))).toBeLessThan(0.5);
+    expect(draws(300)).toBe(0);
+
+    // A new size empties the canvas, so the scene is started again and comes to rest there.
+    scene.resize(1240, 900, 1);
+    scene.start();
+    expect(draws(300)).toBeLessThan(300);
+    expect(Math.abs(centerX() - (864 + 376 / 2))).toBeLessThan(0.5);
+    expect(draws(300)).toBe(0);
+
+    scene.setHeld(false);
+    expect(draws(300)).toBe(300);
   });
 });

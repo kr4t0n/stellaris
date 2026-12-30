@@ -9,11 +9,6 @@ export const NAVIGATOR_WIDTH = 256;
 export const RAIL_WIDTH = 44;
 /** The narrowest the content island goes, which still holds a plan, a composer, and a header. */
 export const CONTENT_MIN = 420;
-/** The ask box's widest, and its narrowest, which still holds the composer's row. */
-export const ASK_WIDEST = 560;
-export const ASK_NARROWEST = 280;
-/** The sky's room below which, around the sky, the ask box leaves it for the window's middle. */
-const ASK_ROOM = 460;
 /**
  * The sky's room, right of the panel beside the sky or between the islands around it, that holds
  * the ask hint in its middle, clear of the camera's buttons at its right foot: 32 px and 15.5 root
@@ -154,29 +149,6 @@ export function skyHolds(
         ? sky >= CAMERA_ROOM_EMS * rootPx
         : sky >= ISLAND_MARGIN + CAMERA_EMS * rootPx,
   };
-}
-
-/**
- * Where the ask box floats: in the middle of the sky's room. Around the sky, a room too narrow
- * for it sends it to the middle of the window; beside the sky, it narrows to fit the room, and
- * once it can narrow no further it keeps to the window's right margin, over as little of the
- * panel as it can.
- */
-export function askBoxPlacement(
-  window: number,
-  room: SkyRoom,
-  layout: BoardLayout,
-): { left: number; width: number } {
-  const sky = window - room.left - room.right;
-  if (layout === "beside") {
-    const width = Math.max(ASK_NARROWEST, Math.min(ASK_WIDEST, sky - 2 * ISLAND_MARGIN));
-    const centred = room.left + (sky - width) / 2;
-    return { left: Math.max(0, Math.min(centred, window - ISLAND_MARGIN - width)), width };
-  }
-  const roomy = sky >= ASK_ROOM;
-  const across = roomy ? sky : window;
-  const width = Math.min(ASK_WIDEST, across - 2 * ISLAND_MARGIN);
-  return { left: (roomy ? room.left : 0) + (across - width) / 2, width };
 }
 
 /** The width this browser chose, if any. */

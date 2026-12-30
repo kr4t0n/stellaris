@@ -1,6 +1,6 @@
 # The adapters
 
-The `AgentBackend`s, `packages/adapter-claude` (Claude Code through the Agent SDK), `packages/adapter-codex` (Codex over `codex app-server`), `packages/adapter-antigravity` (Antigravity over `agy acp`), and `packages/adapter-grok` (Grok Build through Cursor's SDK, which no runner builds yet): how each runs, resumes, and steers a session, and how it reads what its CLI reports. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. What the runner and the server do with a turn's outcome is on [runners.md](runners.md).
+The `AgentBackend`s, `packages/adapter-claude` (Claude Code through the Agent SDK), `packages/adapter-codex` (Codex over `codex app-server`), `packages/adapter-antigravity` (Antigravity over `agy acp`), and `packages/adapter-grok` (Grok Build through Cursor's SDK): how each runs, resumes, and steers a session, and how it reads what its CLI reports. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. What the runner and the server do with a turn's outcome is on [runners.md](runners.md).
 
 ## Permissions
 
@@ -173,39 +173,82 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 ## Grok Build
 
-`packages/adapter-grok` drives Grok Build, the product Cursor became, through Cursor's TypeScript SDK, `@cursor/sdk` 1.7.0. No runner can run it yet, since none builds the adapter. The board, the interface, and the app know the kind all the same, so a citizen may be on it, and its turns wait in the queue. Until a runner can run it:
+`packages/adapter-grok` drives Grok Build, the product Cursor became, through Cursor's TypeScript SDK, `@cursor/sdk` 1.7.0. A runner builds it only where `STELLARIS_CLIS` names `grok`: unset, it names the other three.
 
-- **A runner refuses it.** `BUILDERS` in `apps/runner/src/backends.ts` holds null for it, so a runner whose `STELLARIS_CLIS` names it stops as it starts, before it registers, and names what to leave out. The chart refuses it in `runner.config.clis` and takes it as a citizen's `cli`.
-- **No citizen is switched to it.** `setAgentCli` refuses a CLI the citizen's runners don't offer ([switching](runners.md#a-citizens-cli-is-switched-only-by-the-user-where-its-runners-offer-it-and-every-conversation-starts-afresh)).
-- **`KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules files.** So its adapter keeps their paths for a session's whole life. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
-  - One session was resumed twice, each time in a new process. On a rules file in another folder, the model wrote, before any tool call, that the first file had been replaced by the second, then read the second itself and answered its word. Back on the first path, whose text had changed since, it answered the word it began with.
-  - The other was kept open while its rules file changed in place, and answered the word it began with to its second prompt too.
+**No turn has run on a real sign-in through a runner yet.** The runs below drove the SDK by itself, and everything since has been offline: against the SDK's stand-in in the tests, or the real SDK refused by a local server. These have to pass on a real sign-in before a citizen moves to it:
 
-  So a change that comes with a new path can reach the model by itself, and a second time in the host's block.
+1. A short turn, with the plan's usage read before and after it, against the charge the SDK reports.
+2. The instructions at their full size and the real status format, on Grok and on Composer.
+3. A steer and a stop on Composer, and a second turn in a session kept open.
+4. How long the usage record lags behind a turn.
+5. Which model a sub-agent the project defines runs on, and whether the adapter sees it.
+6. A commit made in a turn, which should carry no credit line of Cursor's.
 
-A server from before the kind doesn't start while any citizen's record names it, a retired one's included: it exits with `Invalid option: expected one of "claude"|"codex"|"antigravity"`. So update the server before putting a citizen on it, and before rolling back, switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, which leaves only editing `cli` by hand in its `agents/<name>/agent.json`.
+`KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules files. So its adapter keeps their paths for a session's whole life. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
+
+- One session was resumed twice, each time in a new process. On a rules file in another folder, the model wrote, before any tool call, that the first file had been replaced by the second, then read the second itself and answered its word. Back on the first path, whose text had changed since, it answered the word it began with.
+- The other was kept open while its rules file changed in place, and answered the word it began with to its second prompt too.
+
+So a change that comes with a new path can reach the model by itself, and a second time in the host's block.
 
 What the next sections say was seen comes from runs of SDK 1.7.0 on `grok-4.7` and `composer-2.5` on 2026-12-30, against a stand-in board, unless it names a test. Cursor's published changelog stopped at 1.5.4 that day, so what the SDK's types and code say of 1.7.0 is the only other source.
 
+### A server from before the kind starts on no record that names it
+
+Release 0.5.5 and earlier don't know the kind, and refuse it wherever their schemas read a CLI. Each case here was run on 2026-12-30, a 0.5.5 server on data this build had written, the `quotas` and `pausedClis` entries put in by hand:
+
+| What names `grok`                                          | A 0.5.5 server                                                                           |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A citizen's `cli`, a retired one's included                | exits with 1: `Invalid option: expected one of "claude"\|"codex"\|"antigravity"`         |
+| A runner's `clis`, which `listRunners` reads as it starts  | exits with 1, in the same words                                                          |
+| A `grok` entry left in a runner's `quotas` or `pausedClis` | exits with 1: `Unrecognized key: "grok"`                                                 |
+| A turn's record, its steps, or an event                    | starts, and answers for its runners, citizens, turns, tokens, signals, and metrics       |
+| A running runner's hello, or its enrollment                | answers 400, so the runner never connects, and the other CLIs it offers are away with it |
+
+So update the server before a runner offers it or a citizen is put on it. To go back to such a release:
+
+1. Switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, which leaves only editing `cli` by hand in its `agents/<name>/agent.json`.
+2. Resume `grok` on every runner where it is paused by itself.
+3. Take `grok` out of each runner's `STELLARIS_CLIS`, and let the runner connect once.
+4. Stop the server, and take a `grok` entry out of `quotas` in each `board/society/runners/<name>.md`. A turn refused for the plan's limit leaves one, and nothing else removes it.
+
 ### The SDK is loaded where it was installed, never shipped
 
-The SDK's licence reserves all rights, so nothing published here may carry it. It is a development dependency of the package, for its types and the tests, which the runner's image and the npm runner leave out, and the package's own code only ever imports its types. The adapter's `sdkDir` names a folder where `npm install` put the one version it runs (`SDK_VERSION`), and `checkSetup` says `missing` where that folder holds none or another. A new version changes the constant and the development dependency together, which a test holds equal.
+The SDK's licence reserves all rights, so nothing published here may carry it. It is a development dependency of the package, for its types and the tests, which the runner's image and the npm runner leave out, and the package's own code only ever imports its types. The adapter's `sdkDir` names a folder that holds the one version it runs (`SDK_VERSION`), and `checkSetup` says `missing` where that folder holds none or another.
+
+A runner that offers it installs it there itself (`installSdk`), in `grok/sdk` in its data directory, before it registers:
+
+- **Everything is pinned by hash.** `sdk-lock.ts` names each package an install takes, nine with the native half of every platform, with its version and its tarball's sha512. The installer writes npm a lockfile of them and runs `npm ci`, which installs those and nothing else and refuses a tarball with another hash (`EINTEGRITY`). None of their scripts run (`--ignore-scripts`). `sdk-lock.test.ts` holds the list to `pnpm-lock.yaml` and to what the installed packages ask for, so a new version changes the list and the development dependency together.
+- **The native half is asked for by name.** The SDK has it as an optional package, and npm goes on without an optional one it can't install, one with another hash included.
+- **It comes whole or not at all.** npm works in a folder beside `sdkDir`, which takes its place only once the SDK is in it.
+- **A failed install stops the runner**, before it registers, with npm's words in its log. With no network and nothing installed that took 71 s, npm's own retries.
+- **An install that is there asks nobody for anything**, so a runner starts with no network. It counts as there when its lockfile is the one the installer would write, which names the platform too, so a volume moved to another kind of machine is installed again.
+
+### The SDK has a home folder of its own, which holds the sign-in
+
+`child.ts` answers the SDK's question for the account's home folder (`os.homedir`) with `homeDir`, `grok/home` in the runner's data directory, before it loads the SDK, which takes no option for it. The commands an agent runs keep the account's `HOME`, so git finds its identity.
+
+- **It turns Cursor's credit lines off.** The SDK tells the model to credit Cursor in commits and pull requests unless the user's `cli-config.json` says otherwise, and reads that file only where `settingSources` names `user`. The adapter writes it, with `attributeCommitsToAgent` and `attributePRsToAgent` off. By `real-sdk.test.ts`, what the SDK then sends the service holds neither `commit_attribution_message` nor `pr_attribution_message`, each `enabled` before.
+- **It keeps the account's own settings out.** `user` also loads what the account's `~/.cursor` holds, its skills and hooks among it. With the account's home in place, a planted skill was sent to the model and a planted hook ran; with ours, neither.
+- **The sign-in lands there**, in `.cursor/sdk/auth.json`, readable by the account alone. `stellaris-runner login grok` (`GrokBackend.signIn`) has the SDK make it: a link the user opens in any browser, then a key that lasts 90 days, the SDK's default, and that nothing in its code renews. The runner is given the date and never the key. A key in the environment (`GROK_BUILD_API_KEY`, `CURSOR_API_KEY`, `CURSOR_API_KEY_FILE`, or `CURSOR_SERVICE_ACCOUNT_KEY`) comes before it, by the SDK's code.
 
 ### Each session has a process of its own
 
 The SDK runs in the process that imports it and writes its log to stdout. So each session gets a process (`child.ts`), forked in the turn's workspace, that loads the SDK and holds that one session. The adapter and the process talk over Node's message channel (`protocol.ts`), where the board's token travels too. Its environment is the runner's without the runner's token and Claude Code's markers, and by the SDK's code the commands the agent runs start from it. A cold turn's process ends with the turn and a warm session's with the session, the SDK's session closed first, which ends the commands the turns left running. A runner that dies closes the channel, on which the process ends by itself.
 
-`child.ts` is started as a file, not imported. It imports only types from the package, so a build that bundles the package must bundle it as an entry of its own and name it in `childPath`. The tests run its source as it is, which works only while its syntax is one Node can strip.
+`child.ts` is started as a file, not imported. It imports only types from the package, so a build that bundles the package must bundle it as an entry of its own: `scripts/npm/pack.mjs` puts it beside the runner's file, where the adapter looks unless `childPath` names another place. Both smoke tests start it from what is shipped. The tests run its source as it is, which works only while its syntax is one Node can strip.
+
+A process held 127 MiB once its session was open, before any prompt (Node 24.24.0, 2026-12-30).
 
 ### A session is a folder that holds the SDK's store and its rules files
 
-The adapter chooses a session's id, and keeps the session under `<stateDir>/<id>`: the SDK's store in `store/`, and the instructions in `rules/AGENTS.md`, a folder passed as one of the session's `dirs`. The service refused a system prompt for the account the runs used, which is why they come as a rules file. It is written as the session begins and stays as it was, whatever the instructions are later, for the reason above. The workspace's own rules and settings load beside it, and neither a parent folder's nor the account's do (`loadParentRules: false`, `settingSources: ["project"]`).
+The adapter chooses a session's id, and keeps the session under `<stateDir>/<id>`: the SDK's store in `store/`, and the instructions in `rules/AGENTS.md`, a folder passed as one of the session's `dirs`. The service refused a system prompt for the account the runs used, which is why they come as a rules file. It is written as the session begins and stays as it was, whatever the instructions are later, for the reason above. The workspace's own rules and settings load beside it, and neither a parent folder's nor the account's do (`loadParentRules: false`, and [a home folder of the SDK's own](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in)).
 
 - **The SDK cuts any rules file at 102,400 bytes**, by its code, and tells the model so but not its caller. So what of the instructions doesn't fit goes on in `rules-2/AGENTS.md`, then `rules-3`, each a folder of `dirs` too. The first prompt can't carry it: one the service refuses is never seen again, while the host counts a new session's instructions as given. `real-sdk.test.ts` has a local server ask the SDK for the rules, and gets them whole and in order, of a session resumed after a refused first prompt too. A project's own `AGENTS.md` past that size is cut.
 - **A session is found only from the working folder it began in.** From another, as for an id it doesn't know, the SDK answers `agent_not_found`, which fails the resume as `lost`, and so does a session whose folder is gone. Any other refusal of the SDK's own is a `retry`, while one for a sign-in or a service out of reach says nothing of the session, which stays.
 - **A session that doesn't open within a minute fails its turn for now**, since a turn's own time limit starts only once its session is open.
 - **The first prompt after a resume is forced** (`local.force`), which ends a run that a killed process left open and that would otherwise refuse the prompt.
-- **Nothing prunes `stateDir`.** A new session that never started removes its folder; every other one stays.
+- **Nothing prunes `stateDir`**, `grok/sessions` in the runner's data directory. A new session that never started removes its folder; every other one stays. With 150 KB of instructions, about a citizen's, a session left those 150 KB and some 2 KB more for each prompt that was refused; what a finished turn adds has not been measured. The other CLIs' stores aren't pruned by the runner either: on one runner on 2026-12-30 Claude Code's held 3.2 GB in 1,050 transcript files, the oldest 44 days old, agy's 1.3 GB, and Codex's 110 MB.
 
 ### The board is asked before every turn, since the SDK runs one without it
 
@@ -225,7 +268,7 @@ On the Grok models each prompt carries the status schema (`outputSchema`), and t
 
 The SDK lists every model the account may use, 45 in the runs. The adapter offers `grok-4.7`, `grok-4.6`, `grok-4.5`, and `composer-2.5`, and refuses a turn on any other. By Cursor's pricing page, read on 2026-12-30, those four are in every paid plan's included use, and other companies' models, which most of the rest are, always cost extra on the X Subscription. Every prompt sets `fast` off and, on `grok-4.7`, the 256k context, since the service's defaults are the other way.
 
-The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the account's home, or the machine's own configuration, and one in the session's rules folder didn't run. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which. What that leaves:
+The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in) now, and it writes no hook there yet. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which. What that leaves:
 
 - **Its first request may have been sent by then**, and charged.
 - **A sub-agent that a sub-agent starts is not seen.**
@@ -251,7 +294,7 @@ A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSe
 
 ## Antigravity
 
-`packages/adapter-antigravity` drives Google's Antigravity CLI, `agy`, over the Agent Client Protocol. A runner builds it unless `STELLARIS_CLIS` leaves `antigravity` out (unset, it names all three CLIs), and starts the `agy` on its `PATH` with no `--gemini-dir`, so its turns keep their state in agy's own `~/.gemini`, where print mode, which reads the quota and takes no such flag, looks too. The adapter's `geminiDir` option, which the runner doesn't set, moves both, to a folder that must be called `.gemini`. Everything below was measured on agy 1.5.14 and 1.5.15, from the release tarballs checked against their published sha256, what names 1.5.29 on that release, its tarball checked against the sha512 climage 0.7.3 pins, and what names 1.6.2 on that release, its tarball checked against the sha512 climage 0.7.4 pins, against a local stub of the Gemini API with a dummy key (`GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`, and `{"modelProvider":"gemini"}` in agy's settings), a temp `HOME`, and a proxy that refused every host but 127.0.0.1.
+`packages/adapter-antigravity` drives Google's Antigravity CLI, `agy`, over the Agent Client Protocol. A runner builds it unless `STELLARIS_CLIS` leaves `antigravity` out (unset, it names Claude Code, Codex, and Antigravity), and starts the `agy` on its `PATH` with no `--gemini-dir`, so its turns keep their state in agy's own `~/.gemini`, where print mode, which reads the quota and takes no such flag, looks too. The adapter's `geminiDir` option, which the runner doesn't set, moves both, to a folder that must be called `.gemini`. Everything below was measured on agy 1.5.14 and 1.5.15, from the release tarballs checked against their published sha256, what names 1.5.29 on that release, its tarball checked against the sha512 climage 0.7.3 pins, and what names 1.6.2 on that release, its tarball checked against the sha512 climage 0.7.4 pins, against a local stub of the Gemini API with a dummy key (`GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`, and `{"modelProvider":"gemini"}` in agy's settings), a temp `HOME`, and a proxy that refused every host but 127.0.0.1.
 
 ### agy speaks ACP over stdio, one session per process
 
@@ -259,7 +302,7 @@ A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSe
 
 - **The client is written by hand**, against the ACP types in `@agentclientprotocol/sdk` 2.9.1, which is no dependency: the stable v1 schema, plus the unstable `PromptResponse.usage`.
 - **What agy asks of the client.** A `session/request_permission` is answered `allow_once`, never `allow_always`, which would save a rule into the account's settings. `--dangerously-skip-permissions` leaves none to answer unless the account's agy `settings.json` saves a `permissions` rule, which acp applies since 1.5.30: on 2026-12-22, with `command(*)` saved under `ask`, agy 1.6.2 sent one `session/request_permission` and ran the command once it was allowed, and with it under `deny` it refused the command ("Matches user-configured deny rule"), while 1.5.29 asked nothing and ran it under both. Every other request is refused, since the client offers no file system or terminal.
-- **One session per process** (`--process-per-session`) keeps each session's MCP servers its own. The board's server goes in `session/new`'s and `session/resume`'s `mcpServers` as `http`, at the address of the session's relay on 127.0.0.1, with an `Authorization` header holding the relay's secret ([the relay](#agy-reaches-the-board-through-a-relay-of-its-sessions-own-which-has-done-the-boards-handshake-first)). The turn's token stays with the relay, and the process gets it as `STELLARIS_AGENT_TOKEN`, as the other CLIs do.
+- **One session per process** (`--process-per-session`) keeps each session's MCP servers its own. The board's server goes in `session/new`'s and `session/resume`'s `mcpServers` as `http`, at the address of the session's relay on 127.0.0.1, with an `Authorization` header holding the relay's secret ([the relay](#agy-reaches-the-board-through-a-relay-of-its-sessions-own-which-has-done-the-boards-handshake-first)). The turn's token stays with the relay, and the process gets it as `STELLARIS_AGENT_TOKEN`, as Claude Code and Codex do.
 - **The header holds a secret itself, which agy keeps.** agy expands no variable in a header: given `Bearer ${STELLARIS_AGENT_TOKEN}` or `Bearer $STELLARIS_AGENT_TOKEN`, with the variable set, 1.5.15 sent both to the MCP server as written, and the server refused them. So Claude's and Codex's way, a header that names the variable, is closed here.
   - agy stores the header with the session, in `antigravity-cli/conversations/<session>.db` (mode 0600) under its gemini dir, and in no log. Up to 0.5.1 that was the turn's token, the one place one was written to disk; since the relay it is the relay's secret, 32 random bytes of the session's own, which opens nothing once the relay has closed with the session. 1.5.29 still keeps it, in the `executor_metadata` and `gen_metadata` rows, though agy's changelog says 1.5.26 stopped keeping a client's MCP headers.
 - **No telemetry.** With `--disable-telemetry`, agy sent nothing through a proxy that refused every host but 127.0.0.1, on 1.5.15 and on 1.5.29. Such a proxy sees only what goes through it: in a network namespace with nothing but loopback, both versions looked up `github.com` at some starts, for a reason not traced (2026-12-12). Without the flag, agy called `play.googleapis.com`. `agy models` and `agy -p` take no such flag, and both called `play.googleapis.com` too. So the adapter never runs `agy models`, and runs `agy -p` only for the quota, behind a proxy that refuses that host ([the quota](#the-plan-quota-comes-from-print-modes-usage-behind-a-proxy-that-refuses-telemetry)).

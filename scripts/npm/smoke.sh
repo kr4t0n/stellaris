@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs the packed npm packages in a scratch prefix and uses them as a user would: the CLI
 # creates a society, the server serves the interface, a runner enrolls and is approved through the
-# API, connects, and connects again after a restart with what it saved. Usage: smoke.sh <directory
-# holding the .tgz files>
+# API, connects, connects again after a restart with what it saved, and follows the server to
+# another address with `repoint`. Usage: smoke.sh <directory holding the .tgz files>
 set -euo pipefail
 
 tarballs=$(cd "$1" && pwd)
@@ -25,6 +25,7 @@ user_token=$(stellaris --json user token --rotate | json userToken)
 port=$((40000 + RANDOM % 20000))
 url="http://127.0.0.1:$port"
 STELLARIS_PORT=$port stellaris-server > "$work/server.log" 2>&1 &
+server=$!
 for _ in $(seq 1 100); do curl -fs "$url/health" > /dev/null && break; sleep 0.2; done
 curl -fs "$url/health" > /dev/null || { cat "$work/server.log"; exit 1; }
 curl -fs "$url/" | grep -q "<title>Stellaris</title>" || { echo "the server does not serve the interface"; exit 1; }
@@ -55,8 +56,30 @@ curl -fs -H "Authorization: Bearer $user_token" "$url/api/runners" | grep -q '"s
 kill "$first"
 wait "$first" || true
 runner runner-again.log
+again=$!
 for _ in $(seq 1 100); do grep -q '"msg":"runner connected"' "$work/runner-again.log" && break; sleep 0.2; done
 grep -q '"msg":"runner connected"' "$work/runner-again.log" ||
   { echo "the runner did not connect again with its saved token"; cat "$work/runner-again.log"; exit 1; }
 [ "$(api "$url/api/enrollments")" = "[]" ] || { echo "the restarted runner asked to enroll again"; exit 1; }
-echo "smoke passed: a society, the server with its interface, and a runner enrolled, connected, and back"
+
+# The server moves to another port; the runner is pointed there and connects as itself.
+kill "$again" "$server"
+wait "$again" "$server" || true
+old=$url
+url="http://127.0.0.1:$((port + 1))"
+STELLARIS_PORT=$((port + 1)) stellaris-server > "$work/server-moved.log" 2>&1 &
+for _ in $(seq 1 100); do curl -fs "$url/health" > /dev/null && break; sleep 0.2; done
+curl -fs "$url/health" > /dev/null || { cat "$work/server-moved.log"; exit 1; }
+STELLARIS_RUNNER_DIR="$work/runner" stellaris-runner repoint "$url" > "$work/repoint" ||
+  { echo "repoint failed"; cat "$work/repoint"; exit 1; }
+printf '%s\n' "smoke now points at $url (was $old)." "The board there knows this runner." \
+  "Restart it with STELLARIS_SERVER_URL=$url." | diff - "$work/repoint"
+[ "$(stat -c %a "$work/runner/credentials.json")" = 600 ] || { echo "the repointed credentials are readable by others"; exit 1; }
+runner runner-moved.log
+for _ in $(seq 1 100); do grep -q '"msg":"runner connected"' "$work/runner-moved.log" && break; sleep 0.2; done
+grep -q '"msg":"runner connected"' "$work/runner-moved.log" ||
+  { echo "the runner did not connect at the server's new address"; cat "$work/runner-moved.log"; exit 1; }
+[ "$(api "$url/api/enrollments")" = "[]" ] || { echo "the moved runner asked to enroll again"; exit 1; }
+runners=$(api "$url/api/runners" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).map((r) => r.name).join(" "))')
+[ "$runners" = smoke ] || { echo "the board lists the runners $runners after the move, not smoke alone"; exit 1; }
+echo "smoke passed: a society, the server with its interface, and a runner enrolled, connected, back, and moved with its server"

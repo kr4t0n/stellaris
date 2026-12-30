@@ -283,7 +283,7 @@ agent
   .command("add <name>")
   .description("Add an agent and print its board token once")
   .requiredOption("--role <role>", "role charter name")
-  .option("--cli <cli>", "claude, codex, or antigravity")
+  .option("--cli <cli>", "claude, codex, antigravity, or grok")
   .option("--model <model>", "model to run the CLI with; the CLI's own default otherwise")
   .option("--runner <name>", "runner preferred for its turns; any with its CLI otherwise")
   .option("-p, --project <slug...>", "project memberships")
@@ -387,7 +387,7 @@ agent
 agent
   .command("cli <name> <cli>")
   .description(
-    "Switch the CLI a member's turns run on, claude, codex, or antigravity, from its next turn, where every conversation starts a new session; the model and effort it had go back to the new CLI's defaults unless given",
+    "Switch the CLI a member's turns run on, claude, codex, antigravity, or grok, from its next turn, where every conversation starts a new session; the model and effort it had go back to the new CLI's defaults unless given",
   )
   .option("--model <model>", "the model to run on the new CLI")
   .option("--effort <effort>", "the reasoning effort to run with, such as high")

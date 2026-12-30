@@ -1,3 +1,4 @@
+import { CliKindSchema } from "@stellaris/shared";
 import { describe, expect, it } from "vitest";
 import { instructionsHash, renderInstructions, renderOnboardingPreamble } from "./render.js";
 
@@ -157,6 +158,11 @@ describe("config-home rendering", () => {
       "- release (society): no summary. File: /data/board/society/skills/release/SKILL.md",
     );
     expect(full).toContain('skill: {"name", "summary"}: the folder skills/<name>/');
+    // A member's charter names every CLI a citizen may be on.
+    const member = full.split("\n").find((line) => line.startsWith("  - member: "));
+    for (const cli of CliKindSchema.options) {
+      expect(member).toContain(`"${cli}"`);
+    }
     // The skills CLI writes only under an agent folder, so a citizen installs aside and copies in.
     expect(full).toContain("-a universal --copy -y");
     expect(full).toContain("copy that skill folder to skills/<name>/ in your home");

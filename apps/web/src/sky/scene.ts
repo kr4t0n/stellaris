@@ -209,6 +209,7 @@ export class SkyScene {
       claude: new Path2D(CLI_MARKS.claude.path),
       codex: new Path2D(CLI_MARKS.codex.path),
       antigravity: new Path2D(CLI_MARKS.antigravity.path),
+      grok: new Path2D(CLI_MARKS.grok.path),
     };
     const random = mulberry32(7);
     this.specks = Array.from({ length: SPECKS }, () => ({

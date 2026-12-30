@@ -41,6 +41,9 @@ cases=(
   "an antigravity citizen|--set society.citizens[0].name=desk --set society.citizens[0].role=concierge \
 --set society.citizens[0].cli=antigravity\
 |              stellaris agent add desk --role concierge --cli antigravity > /dev/null"
+  "a grok citizen|--set society.citizens[0].name=desk --set society.citizens[0].role=concierge \
+--set society.citizens[0].cli=grok\
+|              stellaris agent add desk --role concierge --cli grok > /dev/null"
   "antigravity runners|--set runner.enabled=true --set runner.config.clis={claude,antigravity}\
 |            - name: STELLARIS_CLIS|              value: \"claude,antigravity\""
   "runner pools|--set runner.enabled=true --set runner.networkPolicy.enabled=true --set runner.config.concurrency=4 \
@@ -56,10 +59,12 @@ refusals=(
 --set server.metrics.port=4700"
   "runner.extraVolumes: home is the runner's claim|--set runner.enabled=true --set runner.extraVolumes[0].name=home \
 --set runner.extraVolumes[0].emptyDir.medium=Memory"
-  "desk's cli must be claude, codex, or antigravity, not \"gemini\"|--set society.citizens[0].name=desk \
+  "desk's cli must be claude, codex, antigravity, or grok, not \"gemini\"|--set society.citizens[0].name=desk \
 --set society.citizens[0].role=concierge --set society.citizens[0].cli=gemini"
   "runner.config.clis: \"gemini\" is not claude, codex, or antigravity|--set runner.enabled=true \
 --set runner.config.clis={antigravity,gemini}"
+  "runner.config.clis: \"grok\" is not claude, codex, or antigravity|--set runner.enabled=true \
+--set runner.config.clis={claude,grok}"
   "auth.github.clientId is required|--set auth.github.enabled=true"
   "auth.github.appleAppId needs GitHub sign-in|--set auth.github.appleAppId=ABCDE12345.com.example.app"
   "is not <team id>.<bundle id>|--set auth.github.enabled=true --set auth.github.clientId=client-1 \

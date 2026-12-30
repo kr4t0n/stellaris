@@ -271,6 +271,7 @@ export const SessionsFileSchema = z.object({
   claude: z.string().optional(),
   codex: z.string().optional(),
   antigravity: z.string().optional(),
+  grok: z.string().optional(),
   runner: NameSchema.optional(),
 });
 export type SessionsFile = z.infer<typeof SessionsFileSchema>;

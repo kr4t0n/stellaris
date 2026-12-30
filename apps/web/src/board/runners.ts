@@ -52,6 +52,7 @@ const PROGRAMS: Readonly<Record<CliKind, string>> = {
   claude: "claude",
   codex: "codex",
   antigravity: "agy",
+  grok: "grok",
 };
 
 /**

@@ -36,6 +36,9 @@ async function settled<T>(read: Promise<T>): Promise<T | { refused: string }> {
   }
 }
 
+/** Takes a step of the writes without comparing the reads after it. */
+const unchecked = () => Promise.resolve();
+
 /**
  * Every read the read index answers, over every thread, channel, task, and conversation the board
  * has: with the index seeded these come from it, and from a board that never seeds from the files,
@@ -192,10 +195,18 @@ describe("the read index", () => {
     };
   }
 
-  it("answers every read as the files do, from its seed and after every kind of write", async () => {
-    const { board, task, ids } = await society();
-    await board.indexReads();
-    const files = await Board.open(dir, { now });
+  describe("after each kind of write", () => {
+    let board: Board;
+    let files: Board;
+    let task: Ulid;
+    let ids: { threads: Ulid[]; tasks: Ulid[] };
+
+    beforeEach(async () => {
+      ({ board, task, ids } = await society());
+      await board.indexReads();
+      files = await Board.open(dir, { now });
+    });
+
     const same = async (step: string) => {
       // The step names itself in a failure's diff.
       expect({ step, reads: await reads(board, ids) }).toEqual({
@@ -203,73 +214,104 @@ describe("the read index", () => {
         reads: await reads(files, ids),
       });
     };
-    await same("seeded");
 
-    await board.postMessage(REV, { channel: "lab/general", body: "@user and another" });
-    await same("a post asking the user");
-    await board.postMessage(USER, { channel: "lab/general", body: "Answered." });
-    await same("the user's answer");
-    // Turns read their digests, so each conversation's next digest starts at a cursor.
-    for (const actor of [ENG, REV]) {
-      await board.readDigest({ ...actor, scope: "lab" }, { advance: true });
-      await board.readDigest({ ...actor, scope: "lab", thread: task }, { advance: true });
-      await board.readDigest({ ...actor, scope: "lab", channel: "dev" }, { advance: true });
+    // The writes by kind, each naming the steps it has made to `after`. A test makes the kinds
+    // before its own with `unchecked`, so its steps are compared over the history those leave.
+
+    async function posts(after: typeof same) {
+      await board.postMessage(REV, { channel: "lab/general", body: "@user and another" });
+      await after("a post asking the user");
+      await board.postMessage(USER, { channel: "lab/general", body: "Answered." });
+      await after("the user's answer");
+      // Turns read their digests, so each conversation's next digest starts at a cursor.
+      for (const actor of [ENG, REV]) {
+        await board.readDigest({ ...actor, scope: "lab" }, { advance: true });
+        await board.readDigest({ ...actor, scope: "lab", thread: task }, { advance: true });
+        await board.readDigest({ ...actor, scope: "lab", channel: "dev" }, { advance: true });
+      }
+      await board.postMessage(USER, { thread_id: task, body: "@eng-1 @rev-1 after your turns" });
+      await board.postMessage(USER, { channel: "lab/dev", body: "@eng-1 and here" });
+      await board.postMessage(REV, { channel: "lab/general", body: "@eng-1 and at home" });
+      await after("turns read their digests, and more posts came");
+      const topic = await board.openThread(REV, { channel: "lab/general", title: "Late" });
+      ids.threads.push(topic.id);
+      await after("a thread opened");
+      await board.postMessage(USER, { thread_id: topic.id, body: "@eng-1 over to you" });
+      await board.closeThread(REV, { thread_id: topic.id, summary: "Done." });
+      await after("a thread closed");
+      const ask = await board.openThread(USER, { channel: "asks", title: "A look" });
+      ids.threads.push(ask.id);
+      await board.postMessage(USER, { thread_id: ask.id, body: "@eng-1 a look?" });
+      await board.postMessage(USER, { thread_id: ask.id, body: "@eng-1 and this" });
+      await after("an ask opened naming a member, and a reply");
     }
-    await board.postMessage(USER, { thread_id: task, body: "@eng-1 @rev-1 after your turns" });
-    await board.postMessage(USER, { channel: "lab/dev", body: "@eng-1 and here" });
-    await board.postMessage(REV, { channel: "lab/general", body: "@eng-1 and at home" });
-    await same("turns read their digests, and more posts came");
-    const topic = await board.openThread(REV, { channel: "lab/general", title: "Late" });
-    ids.threads.push(topic.id);
-    await same("a thread opened");
-    await board.postMessage(USER, { thread_id: topic.id, body: "@eng-1 over to you" });
-    await board.closeThread(REV, { thread_id: topic.id, summary: "Done." });
-    await same("a thread closed");
-    const ask = await board.openThread(USER, { channel: "asks", title: "A look" });
-    ids.threads.push(ask.id);
-    await board.postMessage(USER, { thread_id: ask.id, body: "@eng-1 a look?" });
-    await board.postMessage(USER, { thread_id: ask.id, body: "@eng-1 and this" });
-    await same("an ask opened naming a member, and a reply");
 
-    await board.claimTask(ENG, { task_id: task });
-    await same("a task claimed");
-    await board.advanceTask(ENG, { task_id: task, note: "Built, @user." });
-    await same("a task advanced");
-    await board.claimTask(REV, { task_id: task });
-    await board.updateTask(REV, { task_id: task, stage: "s1", note: "Not yet." });
-    await same("a task sent back");
-    const done = await board.createTask(USER, { project: "lab", title: "Small" });
-    ids.tasks.push(done.id);
-    ids.threads.push(done.id);
-    await board.claimTask(ENG, { task_id: done.id });
-    await board.advanceTask(ENG, { task_id: done.id, note: "Done." });
-    await same("a task finished");
+    async function taskSteps(after: typeof same) {
+      await board.claimTask(ENG, { task_id: task });
+      await after("a task claimed");
+      await board.advanceTask(ENG, { task_id: task, note: "Built, @user." });
+      await after("a task advanced");
+      await board.claimTask(REV, { task_id: task });
+      await board.updateTask(REV, { task_id: task, stage: "s1", note: "Not yet." });
+      await after("a task sent back");
+      const done = await board.createTask(USER, { project: "lab", title: "Small" });
+      ids.tasks.push(done.id);
+      ids.threads.push(done.id);
+      await board.claimTask(ENG, { task_id: done.id });
+      await board.advanceTask(ENG, { task_id: done.id, note: "Done." });
+      await after("a task finished");
+    }
 
-    const proposal = await board.propose(ENG, {
-      kind: "channel",
-      charter: { project: "lab", name: "rel", purpose: "Releases." },
+    async function proposedChannel(after: typeof same) {
+      const proposal = await board.propose(ENG, {
+        kind: "channel",
+        charter: { project: "lab", name: "rel", purpose: "Releases." },
+      });
+      ids.threads.push(proposal.id);
+      await board.postMessage(ENG, { thread_id: proposal.id, body: "@user for the release" });
+      await after("a proposal opened");
+      await board.approve(USER, { proposal_id: proposal.id });
+      await after("a proposal decided");
+      const rel = await board.openThread(ENG, { channel: "lab/rel", title: "Cut it" });
+      ids.threads.push(rel.id);
+      await board.postMessage(ENG, { channel: "lab/rel", body: "@user tagged" });
+      await board.archiveChannel(USER, { channel: "lab/rel", reason: "Released." });
+      await after("a channel archived, its open thread closed");
+    }
+
+    it("answers every read as the files do from its seed, and after posts, digests, threads, and an ask", async () => {
+      expect.assertions(7);
+      await same("seeded");
+      await posts(same);
     });
-    ids.threads.push(proposal.id);
-    await board.postMessage(ENG, { thread_id: proposal.id, body: "@user for the release" });
-    await same("a proposal opened");
-    await board.approve(USER, { proposal_id: proposal.id });
-    await same("a proposal decided");
 
-    const rel = await board.openThread(ENG, { channel: "lab/rel", title: "Cut it" });
-    ids.threads.push(rel.id);
-    await board.postMessage(ENG, { channel: "lab/rel", body: "@user tagged" });
-    await board.archiveChannel(USER, { channel: "lab/rel", reason: "Released." });
-    await same("a channel archived, its open thread closed");
+    it("answers every read as the files do after each step of a task", async () => {
+      expect.assertions(4);
+      await posts(unchecked);
+      await taskSteps(same);
+    });
 
-    await board.updateTask(USER, { task_id: task, status: "abandoned" });
-    await same("a task abandoned");
-    await board.archiveProject(USER, { project: "lab", reason: "Finished." });
-    await same("a project archived");
+    it("answers every read as the files do after a channel is proposed, approved, and archived", async () => {
+      expect.assertions(3);
+      await posts(unchecked);
+      await taskSteps(unchecked);
+      await proposedChannel(same);
+    });
 
-    // A board that seeds from the files the writes left holds what this one built from them.
-    const again = await Board.open(dir, { now });
-    await again.indexReads();
-    expect(await reads(again, ids)).toEqual(await reads(board, ids));
+    it("answers every read as the files do after a task is abandoned and its project archived, as does a new seed", async () => {
+      expect.assertions(3);
+      await posts(unchecked);
+      await taskSteps(unchecked);
+      await proposedChannel(unchecked);
+      await board.updateTask(USER, { task_id: task, status: "abandoned" });
+      await same("a task abandoned");
+      await board.archiveProject(USER, { project: "lab", reason: "Finished." });
+      await same("a project archived");
+      // A board that seeds from the files the writes left holds what this one built from them.
+      const again = await Board.open(dir, { now });
+      await again.indexReads();
+      expect(await reads(again, ids)).toEqual(await reads(board, ids));
+    });
   });
 
   it("counts a citizen in a thread by its own name, never by one that ends in it", async () => {

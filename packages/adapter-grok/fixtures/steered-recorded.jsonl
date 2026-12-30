@@ -1,0 +1,73 @@
+{"k":"open","v":{"id":true}}
+{"k":"run","v":{"id":true,"req":true}}
+{"k":"msg","v":{"type":"status","status":"RUNNING"}}
+{"k":"delta","v":{"type":"step-started","stepId":0}}
+{"k":"msg","v":{"type":"thinking","text":"The"}}
+{"k":"msg","v":{"type":"thinking","text":" user"}}
+{"k":"msg","v":{"type":"thinking","text":" wants"}}
+{"k":"msg","v":{"type":"thinking","text":" me to run `sleep 12` in the foreground and then reply with one short sentence."}}
+{"k":"delta","v":{"type":"thinking-completed","thinkingDurationMs":320}}
+{"k":"msg","v":{"type":"thinking","text":"","thinking_duration_ms":320}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I'll"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" run"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" `"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"sleep"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" "}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"12"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"`"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" in"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" the"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" foreground"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" and"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" then"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" reply"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"."}]}}}
+{"k":"delta","v":{"type":"tool-call-started","callId":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","toolCall":{"type":"shell","args":{"command":"sleep 12","timeout":30000}},"modelCallId":"00000000-0000-4000-8000-000000000003-0-vq30"}}
+{"k":"msg","v":{"type":"tool_call","call_id":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","name":"shell","status":"running","args":{"command":"sleep 12","timeout":30000}}}
+{"k":"delta","v":{"type":"tool-requests-listed","callCount":1}}
+{"k":"delta","v":{"type":"tool-call-completed","callId":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","toolCall":{"type":"shell","args":{"command":"sleep 12","timeout":30000},"result":{"status":"success","value":{"exitCode":0,"signal":"","stdout":"","stderr":"","executionTime":5260}}},"modelCallId":"00000000-0000-4000-8000-000000000003-0-vq30"}}
+{"k":"msg","v":{"type":"tool_call","call_id":"call-00000000-0000-4000-8000-000000000001-0\nfc_00000000-0000-4000-8000-000000000002_0","name":"shell","status":"completed","args":{"command":"sleep 12","timeout":30000},"result":{"status":"success","value":{"exitCode":0,"signal":"","stdout":"","stderr":"","executionTime":5260}}}}
+{"k":"delta","v":{"type":"model-call-completed","modelCallId":"00000000-0000-4000-8000-000000000003-0-vq30","usage":{"inputTokens":12862,"outputTokens":70,"cacheReadTokens":2688,"cacheWriteTokens":0,"reasoningTokens":35}}}
+{"k":"delta","v":{"type":"step-completed","stepId":0,"stepDurationMs":19799}}
+{"k":"steer","v":"complete_delivered"}
+{"k":"delta","v":{"type":"user-message-appended","userMessage":{"type":"user_message","session_id":"agent-00000000-0000-4000-8000-000000000004","text":"Also include the word BANANA in your final reply."}}}
+{"k":"msg","v":{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Also include the word BANANA in your final reply."}]}}}
+{"k":"delta","v":{"type":"step-started","stepId":1}}
+{"k":"msg","v":{"type":"thinking","text":"The"}}
+{"k":"msg","v":{"type":"thinking","text":" user"}}
+{"k":"msg","v":{"type":"thinking","text":" wants"}}
+{"k":"msg","v":{"type":"thinking","text":" me"}}
+{"k":"msg","v":{"type":"thinking","text":" to"}}
+{"k":"msg","v":{"type":"thinking","text":" include"}}
+{"k":"msg","v":{"type":"thinking","text":" BANANA"}}
+{"k":"msg","v":{"type":"thinking","text":" in"}}
+{"k":"msg","v":{"type":"thinking","text":" my"}}
+{"k":"msg","v":{"type":"thinking","text":" final"}}
+{"k":"msg","v":{"type":"thinking","text":" reply.\n\nThe previous turn "}}
+{"k":"msg","v":{"type":"thinking","text":"involved running sleep"}}
+{"k":"msg","v":{"type":"thinking","text":" 12 in the foreground"}}
+{"k":"msg","v":{"type":"thinking","text":" and replying with one short sentence."}}
+{"k":"msg","v":{"type":"thinking","text":"\n\nThe sleep command was backgrounded. I will reply with a short sentence containing BANANA."}}
+{"k":"delta","v":{"type":"thinking-completed","thinkingDurationMs":1194}}
+{"k":"msg","v":{"type":"thinking","text":"","thinking_duration_ms":1194}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" sleep"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" command"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" was"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" started"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":","}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" and"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" BAN"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ANA"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" is"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" included"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" in"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" this"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":" reply"}]}}}
+{"k":"msg","v":{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"."}]}}}
+{"k":"delta","v":{"type":"model-call-completed","modelCallId":"00000000-0000-4000-8000-000000000003-1-e3di","usage":{"inputTokens":13134,"outputTokens":156,"cacheReadTokens":12800,"cacheWriteTokens":0,"reasoningTokens":141}}}
+{"k":"delta","v":{"type":"step-completed","stepId":1,"stepDurationMs":9035}}
+{"k":"delta","v":{"type":"turn-ended","usage":{"inputTokens":25996,"outputTokens":226,"cacheReadTokens":15488,"cacheWriteTokens":0,"reasoningTokens":176}}}
+{"k":"msg","v":{"type":"usage","usage":{"inputTokens":25996,"outputTokens":226,"cacheReadTokens":15488,"cacheWriteTokens":0,"totalTokens":26222,"reasoningTokens":176}}}
+{"k":"msg","v":{"type":"status","status":"FINISHED"}}
+{"k":"result","v":{"status":"finished","result":"The sleep command was started, and BANANA is included in this reply.","usage":{"inputTokens":25996,"outputTokens":226,"cacheReadTokens":15488,"cacheWriteTokens":0,"totalTokens":26222,"reasoningTokens":176},"model":{"id":"grok-4.7","params":[{"id":"context","value":"256k"},{"id":"reasoning_effort","value":"low"},{"id":"fast","value":"false"}]},"dur":33769}}

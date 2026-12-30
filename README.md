@@ -80,6 +80,7 @@ packages/
   adapter-claude/  Claude Code through the Claude Agent SDK
   adapter-codex/   Codex through `codex app-server`
   adapter-antigravity/  Antigravity through `agy acp`
+  adapter-grok/    Grok Build through Cursor's SDK, which no runner builds yet
 helm/stellaris/    the Helm chart
 scripts/           npm packaging, image smoke tests, chart and iOS layout checks
 docs/              guides, the code's internals by area, and the design record

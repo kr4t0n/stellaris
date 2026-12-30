@@ -1,0 +1,197 @@
+import type { ModelListItem, Run, SDKAgent } from "@cursor/sdk";
+import type {
+  Answer,
+  FromSdk,
+  ListedModel,
+  NumberedRequest,
+  OpenRequest,
+  PromptEnd,
+  PromptRequest,
+  SdkFailure,
+  SessionRecord,
+} from "./protocol.js";
+
+/**
+ * The process that holds one session's SDK. The SDK writes its log to stdout and takes a key from
+ * the environment, so it runs apart from the runner: requests and answers go over Node's message
+ * channel, and so does the board's token, which no environment or command line shows. It imports
+ * nothing of the package as it runs, since it is started as a file of its own.
+ */
+
+type Sdk = typeof import("@cursor/sdk");
+
+let sdk: Sdk | undefined;
+let agent: SDKAgent | undefined;
+/** The prompt in flight, from the moment it is sent; a steer or a cancel waits for its run. */
+let running: Promise<Run> | undefined;
+/** Whether the next prompt is the first since the session was resumed. */
+let resumed = false;
+
+function tell(message: FromSdk): void {
+  if (process.connected) {
+    process.send?.(message);
+  }
+}
+
+function failureOf(error: unknown): SdkFailure {
+  if (!(error instanceof Error)) {
+    return { message: String(error) };
+  }
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  return { message: error.message, name: error.name, ...(code === undefined ? {} : { code }) };
+}
+
+function loaded(): Sdk {
+  if (sdk === undefined) {
+    throw new Error("the SDK is not loaded");
+  }
+  return sdk;
+}
+
+function opened(): SDKAgent {
+  if (agent === undefined) {
+    throw new Error("no session is open");
+  }
+  return agent;
+}
+
+async function open(request: OpenRequest): Promise<void> {
+  const { Agent, JsonlLocalAgentStore } = loaded();
+  const options = {
+    model: { id: request.model.id, params: request.model.params.map((each) => ({ ...each })) },
+    mcpServers: {
+      board: {
+        type: "http" as const,
+        url: request.mcp.url,
+        headers: { Authorization: `Bearer ${request.mcp.token}` },
+      },
+    },
+    local: {
+      cwd: request.cwd,
+      dirs: [request.rulesDir],
+      // The workspace's own rules and settings and our folder's: neither a parent folder's nor
+      // the account's.
+      loadParentRules: false,
+      settingSources: ["project" as const],
+      store: new JsonlLocalAgentStore(request.storeDir),
+    },
+  };
+  agent = request.newSession
+    ? await Agent.create({ ...options, agentId: request.session })
+    : await Agent.resume(request.session, options);
+  resumed = !request.newSession;
+}
+
+async function prompt(request: PromptRequest): Promise<PromptEnd> {
+  // A run that a killed process left open would refuse the session's next prompt; forced, the
+  // prompt ends that run first.
+  const local = resumed ? { local: { force: true } } : {};
+  resumed = false;
+  running = opened().send(request.text, {
+    ...local,
+    ...(request.outputSchema === undefined ? {} : { outputSchema: request.outputSchema }),
+    onDelta: ({ update }) => {
+      if (update.type === "model-call-completed" && update.usage !== undefined) {
+        tell({ type: "model-call", inputTokens: update.usage.inputTokens });
+      }
+    },
+  });
+  try {
+    const run = await running;
+    try {
+      for await (const message of run.stream()) {
+        tell({ type: "message", message });
+      }
+    } catch {
+      // The run's end below says what cut its stream off.
+    }
+    const end = await run.wait();
+    return {
+      status: end.status,
+      ...(end.result === undefined ? {} : { result: end.result }),
+      ...(end.structuredOutput === undefined ? {} : { structured: end.structuredOutput }),
+      ...(end.error === undefined ? {} : { error: end.error }),
+      ...(end.usage === undefined ? {} : { usage: end.usage }),
+    };
+  } finally {
+    running = undefined;
+  }
+}
+
+async function usage(): Promise<SessionRecord> {
+  const record = await opened().getUsage();
+  return {
+    usage: record.usage,
+    ...(record.cost === undefined ? {} : { chargedCents: record.cost.chargedCents }),
+  };
+}
+
+function listed(model: ModelListItem): ListedModel {
+  return {
+    id: model.id,
+    name: model.displayName,
+    params: (model.parameters ?? []).map(({ id, values }) => ({
+      id,
+      values: values.map(({ value }) => value),
+    })),
+    defaults: model.variants?.find(({ isDefault }) => isDefault === true)?.params ?? [],
+  };
+}
+
+async function act(request: NumberedRequest): Promise<Answer> {
+  switch (request.op) {
+    case "prompt":
+      return { to: "prompt", value: await prompt(request) };
+    case "steer": {
+      const run = await running;
+      const outcome = await run?.steer?.(request.text);
+      return { to: "steer", value: outcome === "complete_delivered" };
+    }
+    case "usage":
+      return { to: "usage", value: await usage() };
+    case "models":
+      return { to: "models", value: (await loaded().Cursor.models.list()).map(listed) };
+    case "load":
+      sdk = await import(request.entry);
+      break;
+    case "open":
+      await open(request);
+      break;
+    case "cancel":
+      await (await running)?.cancel();
+      break;
+    case "check":
+      await loaded().Cursor.me();
+      break;
+    case "close":
+      // Ends the commands the session's turns left running, too.
+      await agent?.[Symbol.asyncDispose]();
+      agent = undefined;
+      break;
+  }
+  return { to: "done" };
+}
+
+process.on("message", (request: NumberedRequest) => {
+  void (async () => {
+    const { id } = request;
+    try {
+      tell({ type: "answer", id, answer: await act(request) });
+    } catch (error) {
+      tell({ type: "refusal", id, failure: failureOf(error) });
+    }
+  })();
+});
+
+/** How long the SDK may take to let go of its session once the runner is gone. */
+const LET_GO_MS = 5_000;
+
+// The runner closes the channel once it is done with the session, and a runner that died closes it
+// too, so nothing of the session outlives either.
+process.on("disconnect", () => {
+  setTimeout(() => process.exit(0), LET_GO_MS).unref();
+  void (async () => {
+    await agent?.[Symbol.asyncDispose]().catch(() => undefined);
+    process.exit(0);
+  })();
+});

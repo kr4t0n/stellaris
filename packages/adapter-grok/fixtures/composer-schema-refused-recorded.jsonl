@@ -1,0 +1,5 @@
+{"k":"open","v":{"id":true}}
+{"k":"run","v":{"id":true,"req":true}}
+{"k":"msg","v":{"type":"status","status":"RUNNING"}}
+{"k":"msg","v":{"type":"status","status":"ERROR","message":"outputSchema is not supported for model composer-2.5. Use a Claude, GPT or Grok model."}}
+{"k":"result","v":{"status":"error","error":{"message":"outputSchema is not supported for model composer-2.5. Use a Claude, GPT or Grok model.","code":"invalid_argument"},"model":{"id":"composer-2.5","params":[{"id":"fast","value":"false"}]},"dur":19592}}

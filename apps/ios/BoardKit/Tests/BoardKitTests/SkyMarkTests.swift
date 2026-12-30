@@ -31,6 +31,7 @@ import Testing
     let marks = try SkyMarkTests.web("lib/marks.ts")
     for (cli, mark) in [
       ("claude", CliMark.claude), ("codex", CliMark.codex), ("antigravity", CliMark.antigravity),
+      ("grok", CliMark.grok),
     ] {
       let block = "  \(cli): {"
       #expect(try SkyMarkTests.value("label", in: marks, after: block) == mark.label)
@@ -64,7 +65,9 @@ import Testing
   /// A curve's control points may lie outside the grid, as Antigravity's do, so its drawn points
   /// are sampled.
   @Test func theMarksReadWhole() {
-    for (mark, subpaths) in [(CliMark.claude, 3), (CliMark.codex, 3), (CliMark.antigravity, 1)] {
+    for (mark, subpaths) in [
+      (CliMark.claude, 3), (CliMark.codex, 3), (CliMark.antigravity, 1), (CliMark.grok, 2),
+    ] {
       let elements = skyPath(mark.path)
       #expect(elements.filter { $0 == .close }.count == subpaths, "\(mark.label)")
       var points: [SkyPoint] = []

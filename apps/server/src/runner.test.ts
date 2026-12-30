@@ -3233,16 +3233,17 @@ describe("turns on a runner over the runner protocol", () => {
     expect(changedIn((await turn()).prompt)).toEqual(UNCHANGED);
   });
 
-  it("carries changed instructions into a resumed Claude Code or Codex session's prompt, and never into agy's, which takes them on every resume", async () => {
+  it("carries changed instructions into a resumed Claude Code, Codex, or Grok Build session's prompt, and never into agy's, which takes them on every resume", async () => {
     const { board } = await Board.init(dir, { name: "instructions" });
     const backends = {
       claude: new InstructionsBackend("claude"),
       codex: new InstructionsBackend("codex"),
       antigravity: new InstructionsBackend("antigravity"),
+      grok: new InstructionsBackend("grok"),
     };
     society = await startTestSociety({ board, backends: () => backends });
     const { run } = society;
-    for (const cli of ["claude", "codex", "antigravity"] as const) {
+    for (const cli of ["claude", "codex", "antigravity", "grok"] as const) {
       const name = `steward-${cli}`;
       await board.addAgent(USER, { name, role: "steward", cli });
       const backend = backends[cli];

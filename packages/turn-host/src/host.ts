@@ -73,6 +73,7 @@ const KEEPS_FIRST_INSTRUCTIONS: Readonly<Record<CliKind, boolean>> = {
   claude: true,
   codex: true,
   antigravity: false,
+  grok: true,
 };
 
 /** What the host needs to know of the runner a turn goes to. */

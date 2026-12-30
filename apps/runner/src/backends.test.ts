@@ -13,13 +13,23 @@ describe("the runner's backends", () => {
   });
 
   it("builds a backend for every CLI it is configured with, and for no other", () => {
-    for (const cli of CliKindSchema.options) {
+    const runnable = CliKindSchema.exclude(["grok"]).options;
+    for (const cli of runnable) {
       const backends = buildBackends([cli], settings);
       expect(Object.keys(backends)).toEqual([cli]);
       expect(backends[cli]?.kind).toBe(cli);
     }
-    const all = buildBackends(CliKindSchema.options, settings);
-    expect(Object.values(all).map((backend) => backend.kind)).toEqual(CliKindSchema.options);
+    const all = buildBackends(runnable, settings);
+    expect(Object.values(all).map((backend) => backend.kind)).toEqual(runnable);
+  });
+
+  it("refuses a CLI no runner can run yet, alone or beside others", () => {
+    for (const named of ["grok", "claude,grok"]) {
+      const { clis } = loadRunnerConfig({ STELLARIS_CLIS: named });
+      expect(() => buildBackends(clis, settings)).toThrow(
+        "no runner can run grok yet: leave grok out of STELLARIS_CLIS",
+      );
+    }
   });
 
   it("runs all three CLIs where STELLARIS_CLIS is unset, and only those it names otherwise", () => {

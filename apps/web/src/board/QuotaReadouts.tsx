@@ -28,6 +28,7 @@ const FILL: Record<CliKind, string> = {
   claude: "bg-claude",
   codex: "bg-codex",
   antigravity: "bg-antigravity",
+  grok: "bg-grok",
 };
 
 /**

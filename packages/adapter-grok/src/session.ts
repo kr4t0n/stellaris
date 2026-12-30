@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -41,7 +42,7 @@ import {
 } from "./usage.js";
 
 export interface GrokSessionOptions extends SdkProcessOptions {
-  /** Where the adapter keeps each session: the SDK's own store of it, and its rules file. */
+  /** Where the adapter keeps each session: the SDK's own store of it, and its rules files. */
   readonly stateDir: string;
   /** How long each try of the board's check before a turn may take; tests shorten it. */
   readonly boardCheckMs?: number | undefined;
@@ -78,7 +79,7 @@ export function newSessionId(): SessionId {
   return `agent-${randomUUID()}`;
 }
 
-/** What a session's rules file holds: the instructions, and which models its sub-agents may run. */
+/** What a session's rules files hold: the instructions, and which models its sub-agents may run. */
 function rulesOf(instructions: string): string {
   return [
     instructions.trimEnd(),
@@ -90,18 +91,29 @@ function rulesOf(instructions: string): string {
   ].join("\n");
 }
 
-/** The rules as far as the SDK reads a rules file, cut between lines, and what is left of them. */
-export function splitRules(rules: string): { file: string; rest: string } {
-  const bytes = Buffer.from(rules, "utf8");
-  if (bytes.length <= RULES_LIMIT_BYTES) {
-    return { file: rules, rest: "" };
+/** How a rules file that goes on from the one before begins. */
+const CONTINUED = "# Your instructions, continued\n\n";
+
+/** The rules in as many files as the SDK reads whole, cut between lines where one is in reach. */
+export function splitRules(rules: string): string[] {
+  const files: string[] = [];
+  let head = "";
+  let rest = Buffer.from(rules, "utf8");
+  while (head.length + rest.length > RULES_LIMIT_BYTES) {
+    const room = RULES_LIMIT_BYTES - head.length;
+    let at = rest.lastIndexOf("\n", room - 1) + 1;
+    if (at === 0) {
+      // A line longer than a file is cut before a character, never inside one.
+      at = room;
+      while (((rest[at] ?? 0) & 0xc0) === 0x80) {
+        at -= 1;
+      }
+    }
+    files.push(head + rest.subarray(0, at).toString("utf8"));
+    rest = rest.subarray(at);
+    head = CONTINUED;
   }
-  const line = bytes.lastIndexOf("\n", RULES_LIMIT_BYTES - 1);
-  const at = line === -1 ? 0 : line + 1;
-  return {
-    file: bytes.subarray(0, at).toString("utf8"),
-    rest: bytes.subarray(at).toString("utf8"),
-  };
+  return [...files, head + rest.toString("utf8")];
 }
 
 /** How the turn must end, for a model that takes no schema for its last message. */
@@ -148,8 +160,8 @@ interface TurnRun {
 /**
  * A Grok Build session on Cursor's SDK, in a process of its own that starts with it and ends with
  * it: for one cold turn, or for a resident session's lifetime. The SDK keeps the session in a
- * folder of the adapter's, beside the rules file its instructions came in, which stays as it was
- * written and where it was for the session's whole life, since the model takes a file at another
+ * folder of the adapter's, beside the rules files its instructions came in, which stay as they were
+ * written and where they were for the session's whole life, since the model takes a file at another
  * path for new rules.
  */
 export class GrokSession implements ResidentSession {
@@ -157,8 +169,6 @@ export class GrokSession implements ResidentSession {
   private closed = false;
   /** Whether the board answered as the session started, which the first turn needn't ask again. */
   private boardAnswered = true;
-  /** The instructions past what the rules file takes, for a new session's first prompt. */
-  private unsent = "";
   /** What the session had used after its last turn, where that is known. */
   private total: SessionTotal | undefined;
   private sdk: SdkProcess | undefined;
@@ -248,7 +258,7 @@ export class GrokSession implements ResidentSession {
     if (!start.newSession && !(await isFolder(this.storeDir))) {
       throw new ResumeError("lost", `nothing is kept of session ${start.session}`);
     }
-    const rulesDir = await this.writeRules();
+    const rulesDirs = await this.rulesFolders();
     this.sdk = await SdkProcess.start(this.options, spec.cwd, {
       message: (message) => {
         this.record("msg", message);
@@ -270,7 +280,7 @@ export class GrokSession implements ResidentSession {
       newSession: start.newSession,
       model: this.model,
       cwd: spec.cwd,
-      rulesDir,
+      rulesDirs,
       storeDir: this.storeDir,
       mcp: start.mcp,
     });
@@ -290,23 +300,30 @@ export class GrokSession implements ResidentSession {
   }
 
   /**
-   * Writes the session's rules file as the session begins. A resumed session's stays as it was,
-   * whatever the instructions are now, since the model keeps the ones it began with and the
-   * prompt brings it any change; only one that is gone is written again.
+   * The folders of the session's rules files, one each, written as the session begins. A resumed
+   * session's stay as they were, whatever the instructions are now, since the model keeps the ones
+   * it began with and the prompt brings it any change; only with the first one gone are they
+   * written again.
    */
-  private async writeRules(): Promise<string> {
-    const folder = path.join(this.folder, "rules");
-    const { file, rest } = splitRules(rulesOf(this.start.instructions));
-    await mkdir(folder, { recursive: true });
-    try {
-      await writeFile(path.join(folder, "AGENTS.md"), file, { flag: "wx" });
-      this.unsent = rest;
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
-        throw error;
-      }
+  private async rulesFolders(): Promise<string[]> {
+    const folderAt = (at: number): string =>
+      path.join(this.folder, at === 0 ? "rules" : `rules-${at + 1}`);
+    const fileAt = (at: number): string => path.join(folderAt(at), "AGENTS.md");
+    const kept: string[] = [];
+    while (existsSync(fileAt(kept.length))) {
+      kept.push(folderAt(kept.length));
     }
-    return folder;
+    if (kept.length > 0) {
+      return kept;
+    }
+    const files = splitRules(rulesOf(this.start.instructions));
+    return Promise.all(
+      files.map(async (file, at) => {
+        await mkdir(folderAt(at), { recursive: true });
+        await writeFile(fileAt(at), file);
+        return folderAt(at);
+      }),
+    );
   }
 
   /** Keeps a line for the turn's recording, in the form the tests replay. */
@@ -526,14 +543,8 @@ export class GrokSession implements ResidentSession {
     };
     // A stop handed over as the turn attached has ended it already, so the model gets no request.
     if (turn.cut === undefined) {
-      const rest = this.unsent;
-      this.unsent = "";
       await ask(
-        [
-          ...(rest === "" ? [] : ["## Your instructions, continued", "", rest, ""]),
-          prompt,
-          ...(takesOutputSchema(this.model.id) ? [] : ["", statusRequest(statusSchema)]),
-        ].join("\n"),
+        takesOutputSchema(this.model.id) ? prompt : `${prompt}\n\n${statusRequest(statusSchema)}`,
       );
     }
     if (status === null && turn.cut === undefined && ended(end)) {

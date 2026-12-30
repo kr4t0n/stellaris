@@ -21,8 +21,8 @@ export interface OpenRequest {
   readonly model: ModelChoice;
   /** The turn's workspace, whose project settings and rules load. */
   readonly cwd: string;
-  /** The folder of ours that holds the session's rules file. */
-  readonly rulesDir: string;
+  /** The folders of ours that hold the session's rules files, one each. */
+  readonly rulesDirs: readonly string[];
   /** Where the SDK keeps this session. */
   readonly storeDir: string;
   readonly mcp: { readonly url: string; readonly token: string };

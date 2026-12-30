@@ -10,20 +10,27 @@ export type FailureKind =
   | "transient"
   | "other";
 
-/** The service's codes for a plan or a spending limit used up, from the SDK's own table of codes. */
+/**
+ * The service's codes for a plan or a spending limit used up, or for a plan that is needed: those
+ * the SDK answers with a call to upgrade or to pay, none of which it tries again.
+ */
 const LIMIT_CODES = new Set([
   "FREE_USER_USAGE_LIMIT",
   "PRO_USER_USAGE_LIMIT",
   "FREE_USER_RATE_LIMIT_EXCEEDED",
   "PRO_USER_RATE_LIMIT_EXCEEDED",
+  "GENERIC_RATE_LIMIT_EXCEEDED",
+  "RATE_LIMITED",
+  "RATE_LIMITED_CHANGEABLE",
+  "PRO_USER_ONLY",
+  "FREE_TIER_UPGRADE_REQUIRED",
   "USAGE_PRICING_REQUIRED",
   "USAGE_PRICING_REQUIRED_CHANGEABLE",
-  // A limit the account's owner can change, as by a subscription. The SDK doesn't try it again.
-  "RATE_LIMITED_CHANGEABLE",
 ]);
 
 /** The words of a limit under any other code, as Cursor's docs and its forum quote them. */
-const LIMIT_WORDS = /\b(?:usage|spend(?:ing)?|monthly|weekly) limits?\b|\bbuy (?:more )?credits\b/i;
+const LIMIT_WORDS =
+  /\b(?:usage|spend(?:ing)?|monthly|weekly) limits?\b|\bincrease limits\b|\bout of usage\b|\bbuy (?:more )?credits\b/i;
 
 const AUTH_CODES = new Set([
   "unauthenticated",
@@ -41,10 +48,8 @@ const TRANSIENT_CODES = new Set([
   // Requests too close together.
   "resource_exhausted",
   "RESOURCE_EXHAUSTED",
-  "GENERIC_RATE_LIMIT_EXCEEDED",
   "OPENAI_RATE_LIMIT_EXCEEDED",
   "API_KEY_RATE_LIMIT",
-  "RATE_LIMITED",
   // The service, the model's provider, or the way to either.
   "unavailable",
   "deadline_exceeded",
@@ -54,6 +59,13 @@ const TRANSIENT_CODES = new Set([
   "NETWORK_ERROR",
   "PROVIDER_ERROR",
   "connection_stalled",
+  // A stream that was cut, or that the SDK cut once nothing came over it. A stop of ours ends the
+  // turn as stopped before its failure is read.
+  "aborted",
+  "canceled",
+  "ABORT_ERR",
+  // An answer that gives no code, as an HTTP 500 or a proxy's page, which the SDK tries again too.
+  "unknown",
 ]);
 
 /** What the service says of a failure that passes, whatever code it comes under. */

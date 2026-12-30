@@ -4,8 +4,9 @@ import type { SdkFailure } from "./protocol.js";
 
 /**
  * What the service says of a failure, the title and the text joined as the SDK joins them, under a
- * code of the SDK's table: from Cursor's docs, reports on its forum, and the recorded runs. The two
- * under `CUSTOM_MESSAGE` are written from the docs, which name such messages without quoting them.
+ * code of the SDK's table: from Cursor's docs, reports on its forum, the recorded runs, and what the
+ * real SDK reported of a local server. Where a source gives only the words or only the code, the
+ * other is made up to go with it.
  */
 const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
   ["limit", { code: "PRO_USER_USAGE_LIMIT", message: "You've hit your usage limit" }],
@@ -21,6 +22,32 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
         "Cursor Subscription Required Agent and Edit rely on custom models that require a paid subscription.",
     },
   ],
+  [
+    "limit",
+    {
+      code: "RATE_LIMITED",
+      message:
+        "Increase limits for faster responses Claude Opus 4.5 is not available in the slow pool. Please switch to Auto.",
+    },
+  ],
+  [
+    "limit",
+    {
+      code: "resource_exhausted",
+      message:
+        "Increase limits for faster responses You're out of usage. Switch to Auto, or ask your admin to increase your limit to continue.",
+    },
+  ],
+  ["limit", { code: "GENERIC_RATE_LIMIT_EXCEEDED", message: "Rate limit exceeded" }],
+  [
+    "limit",
+    {
+      code: "PRO_USER_ONLY",
+      message:
+        "Request Allowed for Pro Users Only. Agent and Edit rely on custom models that require a Pro or Business subscription.",
+    },
+  ],
+  ["limit", { code: "FREE_TIER_UPGRADE_REQUIRED", message: "Upgrade required" }],
   // Said of a plan used up and of a model at capacity alike, so it is tried again.
   ["transient", { code: "resource_exhausted", message: "Error" }],
   [
@@ -41,6 +68,17 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
   ],
   ["transient", { code: "PROVIDER_ERROR", message: "Provider Error" }],
   ["transient", { code: "NETWORK_ERROR", message: "Network Error" }],
+  // A connection cut each time the SDK tried it, one that went silent, and an HTTP 500.
+  ["transient", { code: "aborted", message: "aborted" }],
+  [
+    "transient",
+    {
+      code: "canceled",
+      message: "the stall detector cut the stream: no activity for 30000 ms",
+    },
+  ],
+  ["transient", { code: "ABORT_ERR", message: "This operation was aborted" }],
+  ["transient", { code: "unknown", message: "HTTP 500" }],
   [
     "transient",
     {

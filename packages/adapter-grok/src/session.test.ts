@@ -5,6 +5,7 @@ import path from "node:path";
 import { ResumeError, TransientError, TurnControl, type TurnRequest } from "@stellaris/runner-core";
 import { RUNNER_TOKEN_ENV, type AgentEvent } from "@stellaris/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { splitRules } from "./session.js";
 import { closedUrl, startStubBoard, type StubBoard } from "./testing/board.js";
 import type { Line } from "./testing/fake-sdk.js";
 import {
@@ -324,24 +325,40 @@ describe("a session", () => {
     ]);
   });
 
-  it("puts what a rules file can't hold at the head of the first prompt alone", async () => {
-    const instructions = Array.from({ length: 5_000 }, (_, at) => `Rule ${at}: à la carte.`);
-    const backend = await place.backend({ lines: reports() });
-    const { session = "" } = await backend.runTurn(
-      await place.request({ instructions: instructions.join("\n") }),
-    );
-    const file = await readFile(place.rules(session));
-    expect(file.length).toBeLessThanOrEqual(102_400);
-    const text = String((await place.calls())[1]?.["text"]);
-    expect(text).toMatch(/^## Your instructions, continued\n\n/);
-    expect(text).toMatch(/\n\nDo the work\.$/);
-    const whole = file.toString("utf8") + text.slice(text.indexOf("Rule"));
-    expect(whole.split("\n").filter((line) => line.startsWith("Rule"))).toEqual(instructions);
+  it("keeps what one rules file can't hold in further ones, though the first prompt was refused", async () => {
+    const instructions = Array.from({ length: 9_000 }, (_, at) => `Rule ${at}: à la carte.`);
+    const refused = { status: "error", error: { code: "resource_exhausted", message: "Error" } };
+    const first = await place.backend({ lines: [{ k: "run" }, { k: "result", v: refused }] });
+    const request = await place.request({ instructions: instructions.join("\n") });
+    expect(await first.runTurn(request)).toMatchObject({ exitReason: "error" });
+    await (await place.backend({ lines: reports() })).runTurn(await place.request(later));
 
-    const again = await place.backend({ lines: reports() });
-    await again.runTurn(await place.request(later));
-    const sends = (await place.calls()).filter(({ call: name }) => name === "send");
-    expect(sends.at(-1)?.["text"]).toBe("Do the work.");
+    const calls = await place.calls();
+    const [created, resumed] = calls.filter(({ local, id }) => local && id);
+    const began = path.dirname(place.rules(request.session));
+    expect(created?.["local"]).toMatchObject({ dirs: [began, `${began}-2`, `${began}-3`] });
+    expect(resumed?.["local"]).toEqual(created?.["local"]);
+    const files = await Promise.all(
+      [began, `${began}-2`, `${began}-3`].map((folder) => readFile(path.join(folder, "AGENTS.md"))),
+    );
+    expect(files.every(({ length }) => length <= 102_400)).toBe(true);
+    const held = files.map((file) => file.toString("utf8"));
+    expect(
+      held.slice(1).every((file) => file.startsWith("# Your instructions, continued\n\nRule")),
+    ).toBe(true);
+    expect(
+      held.flatMap((file) => file.split("\n")).filter((line) => line.startsWith("Rule")),
+    ).toEqual(instructions);
+    const sent = calls.filter(({ call: name }) => name === "send").map(({ text }) => text);
+    expect(sent).toEqual(["Do the work.", "Do the work."]);
+  });
+
+  it("cuts a line no rules file can hold between two characters", () => {
+    const files = splitRules(`x${"à".repeat(120_000)}`);
+    expect(files.map((file) => Buffer.byteLength(file) <= 102_400)).toEqual([true, true, true]);
+    expect(files.join("").replaceAll("# Your instructions, continued\n\n", "")).toBe(
+      `x${"à".repeat(120_000)}`,
+    );
   });
 
   it("fails as lost when nothing is kept of it, or the SDK doesn't know it", async () => {

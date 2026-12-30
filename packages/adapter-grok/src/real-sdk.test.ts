@@ -1,7 +1,8 @@
 import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -12,7 +13,8 @@ import { CHILD, society, type Society } from "./testing/harness.js";
 /**
  * The real `@cursor/sdk`, with no key and a local server in its service's place: what the SDK does
  * by itself, with no model and nothing sent out. The server refuses every request, as the service
- * does one with no key, unless a test has it take the sign-in and refuse the prompt.
+ * does one with no key, unless a test has it take the sign-in, ask for what goes with the prompt,
+ * and then refuse the prompt.
  */
 
 const packageDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,11 +25,15 @@ let backend: GrokBackend;
 let service: Server;
 /** What the service refuses a prompt with, once it takes the sign-in. */
 let refusal: object | undefined;
+/** What the SDK sent of the workspace and the rules with each prompt, which the service asks for. */
+let contexts: string[];
 
 beforeEach(async () => {
   board = await startStubBoard("turn-token");
   place = await society(board);
   refusal = undefined;
+  contexts = [];
+  let run: ServerResponse | undefined;
   service = createServer((request, response) => {
     const answer = (status: number, type: string, body: string | Buffer): void => {
       response.writeHead(status, { "content-type": type }).end(body);
@@ -37,7 +43,17 @@ beforeEach(async () => {
     } else if (request.url === "/auth/exchange_user_api_key") {
       answer(200, "application/json", JSON.stringify({ accessToken: "a", refreshToken: "b" }));
     } else if (request.url === "/agent.v1.AgentService/RunSSE") {
-      answer(200, "application/connect+proto", lastFrame({ error: refusal }));
+      run = response.writeHead(200, { "content-type": "application/connect+proto" });
+      run.write(frame(0, CONTEXT_REQUEST));
+    } else if (request.url === "/aiserver.v1.BidiService/BidiAppend") {
+      void (async () => {
+        const sent = appended(await buffer(request));
+        answer(200, "application/proto", "");
+        if (sent.includes("AGENTS.md")) {
+          contexts.push(sent);
+          run?.end(frame(2, Buffer.from(JSON.stringify({ error: refusal }))));
+        }
+      })();
     } else {
       answer(200, "application/proto", "");
     }
@@ -73,13 +89,24 @@ afterEach(async () => {
   await board.close();
 });
 
-/** The frame that ends a Connect stream: its flag, its length, and its JSON. */
-function lastFrame(end: object): Buffer {
-  const body = Buffer.from(JSON.stringify(end));
+/** A frame of a Connect stream: its flag, which is 2 for the last one, its length, and its body. */
+function frame(flag: number, body: Buffer): Buffer {
   const head = Buffer.alloc(5);
-  head.writeUInt8(2, 0);
+  head.writeUInt8(flag, 0);
   head.writeUInt32BE(body.length, 1);
   return Buffer.concat([head, body]);
+}
+
+/** The service's `ExecServerMessage` with `request_context_args`, empty, in protobuf. */
+const CONTEXT_REQUEST = Buffer.from([0x12, 4, 8, 1, 0x52, 0]);
+
+/** What a `BidiAppendRequest` holds in its first field, which is in hex, as text. */
+function appended(body: Buffer): string {
+  const start = body.findIndex((byte, at) => at > 0 && byte < 0x80) + 1;
+  const end = body.findIndex(
+    (byte, at) => at >= start && !/[0-9a-f]/.test(String.fromCharCode(byte)),
+  );
+  return Buffer.from(body.toString("latin1", start, end), "hex").toString("utf8");
 }
 
 /** A protobuf field that holds bytes, shorter than 128 as its one-byte length needs. */
@@ -134,6 +161,17 @@ it("reads a plan used up from the service's refusal, and holds the turns that wa
     error: "usage limit reached: You've hit your usage limit Upgrade to continue.",
     quota: { source: "turn", status: "limited", limitedUntil: null },
   });
+});
+
+it("sends instructions no rules file can hold whole, and again after a first prompt that was refused", async () => {
+  const instructions = Array.from({ length: 5_000 }, (_, at) => `Rule ${at}: à la carte.`);
+  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  await backend.runTurn(await place.request({ instructions: instructions.join("\n") }));
+  await backend.runTurn(await place.request({ newSession: false, instructions: "Changed." }));
+  expect(contexts).toHaveLength(2);
+  for (const context of contexts) {
+    expect(context.match(/Rule \d+: à la carte\./g)).toEqual(instructions);
+  }
 });
 
 it("is told there is no sign-in without a key", async () => {

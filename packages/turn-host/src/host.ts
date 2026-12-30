@@ -67,7 +67,7 @@ export interface HostLog {
 /**
  * Whether a CLI keeps the instructions a session began with when it resumes the session, so that a
  * change must ride in the prompt. Claude Code and Codex keep them whatever they are given then, and
- * Grok Build while they come in the same rules file, so its adapter must keep one path per session.
+ * Grok Build while they come in the same rules files, so its adapter must keep their paths.
  * agy keeps none: every `session/new` and `session/resume` carries the current ones as the system
  * prompt's append.
  */

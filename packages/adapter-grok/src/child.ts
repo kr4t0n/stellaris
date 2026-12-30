@@ -68,8 +68,8 @@ async function open(request: OpenRequest): Promise<void> {
     },
     local: {
       cwd: request.cwd,
-      dirs: [request.rulesDir],
-      // The workspace's own rules and settings and our folder's: neither a parent folder's nor
+      dirs: [...request.rulesDirs],
+      // The workspace's own rules and settings and our folders': neither a parent folder's nor
       // the account's.
       loadParentRules: false,
       settingSources: ["project" as const],

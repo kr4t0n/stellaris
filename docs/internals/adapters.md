@@ -177,9 +177,13 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 - **A runner refuses it.** `BUILDERS` in `apps/runner/src/backends.ts` holds null for it, so a runner whose `STELLARIS_CLIS` names it stops as it starts, before it registers, and names what to leave out. The chart refuses it in `runner.config.clis` and takes it as a citizen's `cli`.
 - **No citizen is switched to it.** `setAgentCli` refuses a CLI the citizen's runners don't offer ([switching](runners.md#a-citizens-cli-is-switched-only-by-the-user-where-its-runners-offer-it-and-every-conversation-starts-afresh)).
-- **`KEEPS_FIRST_INSTRUCTIONS` is true for it.** On 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, a session resumed in a new process, and one kept open for a second prompt, still held the instructions they began with after the rules file that carried them had changed.
+- **`KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules file.** So its adapter must keep one path per session. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
+  - One session was resumed twice, each time in a new process. On a rules file in another folder, the model wrote, before any tool call, that the first file had been replaced by the second, then read the second itself and answered its word. Back on the first path, whose text had changed since, it answered the word it began with.
+  - The other was kept open while its rules file changed in place, and answered the word it began with to its second prompt too.
 
-A server from before the kind can't read a citizen's record that names it, so update the server before putting a citizen on it.
+  So a change that comes with a new path can reach the model by itself, and a second time in the host's block.
+
+A server from before the kind doesn't start while any citizen's record names it, a retired one's included: it exits with `Invalid option: expected one of "claude"|"codex"|"antigravity"`. So update the server before putting a citizen on it, and before rolling back, switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, which leaves only editing `cli` by hand in its `agents/<name>/agent.json`.
 
 ## Antigravity
 
@@ -233,7 +237,7 @@ So every `session/new` and `session/resume` names the board in `_meta.antigravit
 
 - **Behaviour (1.5.14, and 1.5.15 for a resume).** A resume runs on the append it is given, never the one the session began with: a resume given another used the other, and one given none had none (1.5.14). On 1.5.15 the resumed request's system prompt held the new append's marker and no part of it the old one's. agy does keep each append's text in the conversation's database (`antigravity-cli/conversations/<session>.db`, where both markers were after the pair), but a resume doesn't send it. A 59,033-byte append reached the model whole, so the rule files' 24,000-byte limit doesn't apply. The append was still in the system prompt after `/compact`.
 - **ACP v1's own `systemPrompt`** needs `sessionCapabilities.systemPrompt`, which agy 1.5.15 doesn't advertise.
-- **So a resumed agy session always runs the current instructions.** That differs from the other two CLIs, so the host gives an agy session no "Your instructions changed" block ([the rule](#a-resumed-session-keeps-its-first-instructions-so-a-change-rides-in-the-prompt)). A warm agy process is still started afresh on a changed hash, as every CLI's is ([residency](runners.md#residency-is-a-runner-mechanism)), and its resume carries the new text.
+- **So a resumed agy session always runs the current instructions.** That differs from the other CLIs, so the host gives an agy session no "Your instructions changed" block ([the rule](#a-resumed-session-keeps-its-first-instructions-so-a-change-rides-in-the-prompt)). A warm agy process is still started afresh on a changed hash, as every CLI's is ([residency](runners.md#residency-is-a-runner-mechanism)), and its resume carries the new text.
 
 ACP takes no output schema. So the append ends with a section asking for the status object as the turn's last message, with the schema (`systemAppend`). A turn whose last message holds no valid status is asked once more in the same session (`statusReask`), and both prompts count in the turn. A turn that failed, was stopped, or timed out is not asked.
 

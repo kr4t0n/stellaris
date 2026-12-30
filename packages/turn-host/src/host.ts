@@ -65,9 +65,11 @@ export interface HostLog {
 }
 
 /**
- * Whether a CLI keeps the instructions a session began with when it resumes the session, whatever it
- * is given then, so that a change must ride in the prompt. agy keeps none: every `session/new` and
- * `session/resume` carries the current ones as the system prompt's append.
+ * Whether a CLI keeps the instructions a session began with when it resumes the session, so that a
+ * change must ride in the prompt. Claude Code and Codex keep them whatever they are given then, and
+ * Grok Build while they come in the same rules file, so its adapter must keep one path per session.
+ * agy keeps none: every `session/new` and `session/resume` carries the current ones as the system
+ * prompt's append.
  */
 const KEEPS_FIRST_INSTRUCTIONS: Readonly<Record<CliKind, boolean>> = {
   claude: true,
@@ -482,7 +484,7 @@ export class TurnHost {
     };
     const instructions = renderInstructions(rendered);
     // Claude Code, Codex, and Grok Build keep the instructions a session began with when they
-    // resume it, whatever they are given then, so a resumed session of theirs whose instructions
+    // resume it (`KEEPS_FIRST_INSTRUCTIONS`), so a resumed session of theirs whose instructions
     // changed since it last received them gets them in the prompt, as does one the board knows
     // nothing of, as from before it kept them. agy takes the current ones on every resume.
     const instructionsNow = instructionsHash(rendered);

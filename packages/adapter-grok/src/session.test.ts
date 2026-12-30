@@ -136,10 +136,26 @@ describe("a turn", () => {
       mcpServers: {
         board: { type: "http", url: board.url, headers: { Authorization: "Bearer turn-token" } },
       },
-      local: { cwd: place.cwd, loadParentRules: false, settingSources: ["project"] },
+      local: { cwd: place.cwd, loadParentRules: false, settingSources: ["project", "user"] },
     });
     expect(sent).toMatchObject({ call: "send", text: "Do the work.", outputSchema: {} });
     expect(rest.map(({ call: name }) => name)).toEqual(["getUsage", "dispose"]);
+  });
+
+  it("gives the SDK a home folder of its own, and the commands it runs the account's", async () => {
+    vi.stubEnv("CURSOR_CONFIG_DIR", "/etc/cursor");
+    const homeDir = path.join(place.dir, "own");
+    const backend = await place.backend({ lines: reports() }, { homeDir });
+    await backend.runTurn(await place.request());
+    const [created] = await place.calls();
+    expect(created).toMatchObject({
+      home: homeDir,
+      env: { HOME: process.env["HOME"], CURSOR_CONFIG_DIR: path.join(homeDir, ".cursor") },
+    });
+    const settings = await readFile(path.join(homeDir, ".cursor", "cli-config.json"), "utf8");
+    expect(JSON.parse(settings)).toEqual({
+      attribution: { attributeCommitsToAgent: false, attributePRsToAgent: false },
+    });
   });
 
   it("keeps the runner's token out of the process, and the turn's off its command line and environment", async () => {

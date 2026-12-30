@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,9 +20,7 @@ import type {
   SdkRequest,
   SessionRecord,
 } from "./protocol.js";
-
-/** The one version of `@cursor/sdk` the adapter runs, whose types and answers it was written to. */
-export const SDK_VERSION = "1.7.0";
+import { SDK_VERSION } from "./sdk-lock.js";
 
 /** How long the process may take to let its session go, and then to end, before it is killed. */
 const CLOSE_LIMIT_MS = 5_000;
@@ -35,6 +34,11 @@ const STDERR_TAIL = 20;
 export interface SdkProcessOptions {
   /** The folder `@cursor/sdk` was installed in, the one that holds `node_modules`. */
   readonly sdkDir: string;
+  /**
+   * The home folder the SDK has in place of the account's, whose settings, hooks, and skills it
+   * would load: it holds the sign-in and the one setting of ours. Commands keep the account's.
+   */
+  readonly homeDir: string;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   /** Every line the process writes, the SDK's log included. */
   readonly stderr?: ((line: string) => void) | undefined;
@@ -49,6 +53,8 @@ export interface SdkProcessHandlers {
   readonly modelCall: (inputTokens: number) => void;
   /** The process ended, for this reason in words. */
   readonly exit: (words: string) => void;
+  /** Where the user signs in, for a process asked to. */
+  readonly loginUrl?: ((url: string) => void) | undefined;
 }
 
 /** What takes a request's answer, as it arrives in its order among the SDK's messages. */
@@ -82,11 +88,35 @@ function sdkRoot(sdkDir: string): string {
   return path.join(sdkDir, "node_modules", "@cursor", "sdk");
 }
 
+/** Cursor's credit lines for commits and pull requests, off: they carry a citizen's own alone. */
+const SETTINGS = JSON.stringify({
+  attribution: { attributeCommitsToAgent: false, attributePRsToAgent: false },
+});
+
+/** Where the SDK keeps its settings and its sign-in, in the home folder it is given. */
+function configDir(homeDir: string): string {
+  return path.join(homeDir, ".cursor");
+}
+
+/** Writes our settings where the SDK reads them, at once whole, since other sessions may read. */
+async function writeSettings(homeDir: string): Promise<void> {
+  const file = path.join(configDir(homeDir), "cli-config.json");
+  if ((await readFile(file, "utf8").catch(() => null)) === SETTINGS) {
+    return;
+  }
+  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const staged = `${file}.${randomUUID()}`;
+  await writeFile(staged, SETTINGS);
+  await rename(staged, file);
+}
+
 /**
- * The runner's environment for the process, which the commands the agent runs inherit: without the
- * runner's own token or a Claude Code session's markers.
+ * The runner's environment for a process it starts, which the commands an agent runs there
+ * inherit: without the runner's own token or a Claude Code session's markers.
  */
-function childEnv(options: SdkProcessOptions): NodeJS.ProcessEnv {
+export function cliEnv(
+  more: Readonly<Record<string, string | undefined>> | undefined,
+): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
@@ -94,7 +124,7 @@ function childEnv(options: SdkProcessOptions): NodeJS.ProcessEnv {
           key !== RUNNER_TOKEN_ENV && key !== "CLAUDECODE" && !key.startsWith("CLAUDE_CODE_"),
       ),
     ),
-    ...options.env,
+    ...more,
     ...CLI_ENV,
   };
 }
@@ -153,17 +183,23 @@ export class SdkProcess {
     if (gap !== null) {
       throw new Error(gap);
     }
+    await writeSettings(options.homeDir);
     const script = options.childPath ?? fileURLToPath(new URL("./child.js", import.meta.url));
     const child = fork(script, [], {
       cwd,
-      env: childEnv(options),
+      // The SDK looks for its settings here before its home folder.
+      env: { ...cliEnv(options.env), CURSOR_CONFIG_DIR: configDir(options.homeDir) },
       execArgv: [],
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     });
     const started = new SdkProcess(child, options, handlers);
     const entry = path.join(sdkRoot(options.sdkDir), "dist", "esm", "index.js");
     try {
-      await started.ask({ op: "load", entry: pathToFileURL(entry).href });
+      await started.ask({
+        op: "load",
+        entry: pathToFileURL(entry).href,
+        homeDir: options.homeDir,
+      });
     } catch (error) {
       await started.close();
       throw error;
@@ -215,6 +251,12 @@ export class SdkProcess {
   /** Has the service take the sign-in, or refuse it. */
   async check(): Promise<void> {
     await this.ask({ op: "check" });
+  }
+
+  /** Signs in through a link the handler is given, and answers when the key it keeps expires. */
+  async login(): Promise<number> {
+    const answer = await this.ask({ op: "login" });
+    return answer.to === "login" ? answer.value : unexpected(answer);
   }
 
   private ask(request: SdkRequest): Promise<Answer> {
@@ -283,6 +325,9 @@ export class SdkProcess {
         return;
       case "model-call":
         this.handlers.modelCall(message.inputTokens);
+        return;
+      case "login-url":
+        this.handlers.loginUrl?.(message.url);
         return;
       case "answer":
         this.pending.get(message.id)?.resolve(message.answer);

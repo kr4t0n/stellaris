@@ -1,3 +1,5 @@
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
 import type { ModelListItem, Run, SDKAgent } from "@cursor/sdk";
 import type {
   Answer,
@@ -55,6 +57,24 @@ function opened(): SDKAgent {
   return agent;
 }
 
+/**
+ * Gives the SDK a home folder of its own. It asks Node for the account's, with no option to name
+ * another, and the commands the agent runs, git among them, need the account's in `HOME`.
+ */
+async function load(entry: string, homeDir: string): Promise<void> {
+  Object.assign(os, { homedir: () => homeDir });
+  syncBuiltinESMExports();
+  sdk = await import(entry);
+}
+
+async function login(): Promise<number> {
+  const { apiKeyExpiresAtMs } = await loaded().Cursor.auth.login({
+    openBrowser: false,
+    onLoginUrl: (url) => tell({ type: "login-url", url }),
+  });
+  return apiKeyExpiresAtMs;
+}
+
 async function open(request: OpenRequest): Promise<void> {
   const { Agent, JsonlLocalAgentStore } = loaded();
   const options = {
@@ -69,10 +89,10 @@ async function open(request: OpenRequest): Promise<void> {
     local: {
       cwd: request.cwd,
       dirs: [...request.rulesDirs],
-      // The workspace's own rules and settings and our folders': neither a parent folder's nor
-      // the account's.
+      // The workspace's own rules and settings and our folders', none of a parent folder's, and
+      // the user's from the home folder of our own, the only source the SDK's attribution has.
       loadParentRules: false,
-      settingSources: ["project" as const],
+      settingSources: ["project" as const, "user" as const],
       store: new JsonlLocalAgentStore(request.storeDir),
     },
   };
@@ -151,8 +171,10 @@ async function act(request: NumberedRequest): Promise<Answer> {
       return { to: "usage", value: await usage() };
     case "models":
       return { to: "models", value: (await loaded().Cursor.models.list()).map(listed) };
+    case "login":
+      return { to: "login", value: await login() };
     case "load":
-      sdk = await import(request.entry);
+      await load(request.entry, request.homeDir);
       break;
     case "open":
       await open(request);

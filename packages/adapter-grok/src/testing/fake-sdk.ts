@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
 /**
@@ -30,6 +31,8 @@ export interface Script {
   /** What `Cursor.me` throws. */
   readonly me?: Failure | undefined;
   readonly models?: readonly unknown[] | undefined;
+  /** What a sign-in throws once it has given its link; without it, the user approves it. */
+  readonly login?: Failure | undefined;
 }
 
 interface Failure {
@@ -61,6 +64,11 @@ interface AgentOptions {
   readonly model?: unknown;
   readonly mcpServers?: unknown;
   readonly local: { readonly cwd: string; readonly store: JsonlLocalAgentStore };
+}
+
+interface LoginOptions {
+  readonly openBrowser: boolean;
+  readonly onLoginUrl: (url: string) => void;
 }
 
 const script: Script = JSON.parse(readFileSync(process.env["FAKE_SDK_SCRIPT"] ?? "", "utf8"));
@@ -209,6 +217,7 @@ function opened(call: string, id: string, options: AgentOptions): FakeAgent {
     local: { ...local, store: store.root },
     argv: process.argv,
     env: process.env,
+    home: homedir(),
   });
   pass("open");
   return new FakeAgent(id);
@@ -245,5 +254,20 @@ export const Cursor = {
   },
   models: {
     list: (): Promise<unknown> => Promise.resolve(script.models ?? []),
+  },
+  auth: {
+    /** Keeps the key in the home folder and answers with it, as the SDK does. */
+    async login(options: LoginOptions): Promise<unknown> {
+      log({ call: "login", openBrowser: options.openBrowser });
+      options.onLoginUrl("https://cursor.com/loginDeepControl?challenge=c");
+      if (script.login !== undefined) {
+        throw thrown(script.login);
+      }
+      const apiKeyExpiresAtMs = Date.parse("2027-03-30T00:00:00.000Z");
+      const kept = path.join(homedir(), ".cursor", "sdk");
+      mkdirSync(kept, { recursive: true });
+      writeFileSync(path.join(kept, "auth.json"), "a-key");
+      return { apiKey: "a-key", apiKeyExpiresAtMs };
+    },
   },
 };

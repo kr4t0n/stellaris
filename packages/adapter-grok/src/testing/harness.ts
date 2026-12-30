@@ -116,6 +116,7 @@ export async function society(board: StubBoard): Promise<Society> {
       await writeFile(file, JSON.stringify(script));
       return new GrokBackend({
         sdkDir: dir,
+        homeDir: path.join(dir, "home"),
         stateDir,
         childPath: CHILD,
         recordWaitsMs: [1],

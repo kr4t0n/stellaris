@@ -10,10 +10,7 @@ export type FailureKind =
   | "transient"
   | "other";
 
-/**
- * The service's codes for a plan or a spending limit used up. They come from the SDK's own table of
- * codes; no run has met one, so its words are unknown.
- */
+/** The service's codes for a plan or a spending limit used up, from the SDK's own table of codes. */
 const LIMIT_CODES = new Set([
   "FREE_USER_USAGE_LIMIT",
   "PRO_USER_USAGE_LIMIT",
@@ -21,10 +18,12 @@ const LIMIT_CODES = new Set([
   "PRO_USER_RATE_LIMIT_EXCEEDED",
   "USAGE_PRICING_REQUIRED",
   "USAGE_PRICING_REQUIRED_CHANGEABLE",
+  // A limit the account's owner can change, as by a subscription. The SDK doesn't try it again.
+  "RATE_LIMITED_CHANGEABLE",
 ]);
 
-/** The words of a limit that comes under a code of requests too close together. */
-const LIMIT_WORDS = /\b(?:usage|spend(?:ing)?) limit\b/i;
+/** The words of a limit under any other code, as Cursor's docs and its forum quote them. */
+const LIMIT_WORDS = /\b(?:usage|spend(?:ing)?|monthly|weekly) limits?\b|\bbuy (?:more )?credits\b/i;
 
 const AUTH_CODES = new Set([
   "unauthenticated",
@@ -46,14 +45,19 @@ const TRANSIENT_CODES = new Set([
   "OPENAI_RATE_LIMIT_EXCEEDED",
   "API_KEY_RATE_LIMIT",
   "RATE_LIMITED",
-  "RATE_LIMITED_CHANGEABLE",
-  // The service, or the way to it.
+  // The service, the model's provider, or the way to either.
   "unavailable",
   "deadline_exceeded",
   "internal",
   "TIMEOUT",
+  "INTERNAL",
+  "NETWORK_ERROR",
+  "PROVIDER_ERROR",
   "connection_stalled",
 ]);
+
+/** What the service says of a failure that passes, whatever code it comes under. */
+const TRANSIENT_WORDS = /\btry again in a (?:few )?moments?\b/i;
 
 export function kindOf(failure: SdkFailure): FailureKind {
   const code = failure.code ?? "";
@@ -65,6 +69,7 @@ export function kindOf(failure: SdkFailure): FailureKind {
   }
   if (
     TRANSIENT_CODES.has(code) ||
+    TRANSIENT_WORDS.test(failure.message) ||
     failure.name === "NetworkError" ||
     failure.name === "RateLimitError"
   ) {

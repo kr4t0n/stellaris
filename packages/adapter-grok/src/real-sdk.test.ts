@@ -10,9 +10,9 @@ import { startStubBoard, type StubBoard } from "./testing/board.js";
 import { CHILD, society, type Society } from "./testing/harness.js";
 
 /**
- * The real `@cursor/sdk`, with no key and a local server in its service's place that refuses every
- * request, as the service does one with no key: what the SDK does by itself, with no model and
- * nothing sent out.
+ * The real `@cursor/sdk`, with no key and a local server in its service's place: what the SDK does
+ * by itself, with no model and nothing sent out. The server refuses every request, as the service
+ * does one with no key, unless a test has it take the sign-in and refuse the prompt.
  */
 
 const packageDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,14 +21,26 @@ let board: StubBoard;
 let place: Society;
 let backend: GrokBackend;
 let service: Server;
+/** What the service refuses a prompt with, once it takes the sign-in. */
+let refusal: object | undefined;
 
 beforeEach(async () => {
   board = await startStubBoard("turn-token");
   place = await society(board);
-  service = createServer((_, response) => {
-    response
-      .writeHead(401, { "content-type": "application/json" })
-      .end(JSON.stringify({ code: "unauthenticated", message: "no key" }));
+  refusal = undefined;
+  service = createServer((request, response) => {
+    const answer = (status: number, type: string, body: string | Buffer): void => {
+      response.writeHead(status, { "content-type": type }).end(body);
+    };
+    if (refusal === undefined) {
+      answer(401, "application/json", JSON.stringify({ code: "unauthenticated", message: "" }));
+    } else if (request.url === "/auth/exchange_user_api_key") {
+      answer(200, "application/json", JSON.stringify({ accessToken: "a", refreshToken: "b" }));
+    } else if (request.url === "/agent.v1.AgentService/RunSSE") {
+      answer(200, "application/connect+proto", lastFrame({ error: refusal }));
+    } else {
+      answer(200, "application/proto", "");
+    }
   });
   service.listen(0, "127.0.0.1");
   await once(service, "listening");
@@ -61,6 +73,30 @@ afterEach(async () => {
   await board.close();
 });
 
+/** The frame that ends a Connect stream: its flag, its length, and its JSON. */
+function lastFrame(end: object): Buffer {
+  const body = Buffer.from(JSON.stringify(end));
+  const head = Buffer.alloc(5);
+  head.writeUInt8(2, 0);
+  head.writeUInt32BE(body.length, 1);
+  return Buffer.concat([head, body]);
+}
+
+/** A protobuf field that holds bytes, shorter than 128 as its one-byte length needs. */
+function bytesField(number: number, value: Buffer): Buffer {
+  return Buffer.concat([Buffer.from([number * 8 + 2, value.length]), value]);
+}
+
+/** The service's `ErrorDetails` in protobuf: its error code, then the title and text of it. */
+function errorDetails(code: number, title: string, detail: string): object {
+  const texts = Buffer.concat([
+    bytesField(1, Buffer.from(title)),
+    bytesField(2, Buffer.from(detail)),
+  ]);
+  const value = Buffer.concat([Buffer.from([8, code]), bytesField(2, texts)]);
+  return { type: "aiserver.v1.ErrorDetails", value: value.toString("base64").replace(/=+$/, "") };
+}
+
 it("starts a session with the board's tools, resumes it in another process, and finds it from no other folder", async () => {
   const started = await backend.runTurn(await place.request());
   // It gets as far as asking for the model.
@@ -87,6 +123,17 @@ it("starts a session with the board's tools, resumes it in another process, and 
     await expect(missing).rejects.toBeInstanceOf(ResumeError);
     await expect(missing).rejects.toMatchObject({ failure: "lost" });
   }
+});
+
+it("reads a plan used up from the service's refusal, and holds the turns that wait", async () => {
+  // PRO_USER_USAGE_LIMIT, 10 in the SDK's table of codes.
+  const details = [errorDetails(10, "You've hit your usage limit", "Upgrade to continue.")];
+  refusal = { code: "resource_exhausted", message: "Error", details };
+  expect(await backend.runTurn(await place.request())).toMatchObject({
+    exitReason: "error",
+    error: "usage limit reached: You've hit your usage limit Upgrade to continue.",
+    quota: { source: "turn", status: "limited", limitedUntil: null },
+  });
 });
 
 it("is told there is no sign-in without a key", async () => {

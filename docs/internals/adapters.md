@@ -229,13 +229,19 @@ The model names the model of a sub-agent it starts, and may name any the account
 
 ### A turn's use comes from the service's record, which counts sub-agents
 
-A run's own `usage` leaves out its sub-agents, and some 6,100 to 6,500 input tokens of a new session that the service's record of the session (`getUsage`) holds: one run with a sub-agent reported 41,634 tokens of input, and its record 69,570. So a turn is what the record grew by since the session's last turn, as `usageSoFar` and `costSoFarUsd` gave it, and its cost what the record's `chargedCents` grew by. By the SDK's types that is 0 for use the plan includes. Its input counts hold the cached tokens, which the adapter takes out.
+A run's own `usage` leaves out its sub-agents, and some 6,100 to 6,500 input tokens of a new session that the service's record of the session (`getUsage`) holds: one run with a sub-agent reported 41,634 tokens of input, and its record 69,570. So a turn is what the record grew by since the session's last turn, as `usageSoFar` and `costSoFarUsd` gave it, and its cost what the record's `chargedCents` grew by. Cursor's docs say that is 0 for use the plan includes. Yet the live runs of 2026-12-30, all on included models, were reported as charged, and they counted in the plan's own usage. So a turn's `costUsd` is what it drew, which need not be billed on top. The record's input counts hold the cached tokens, which the adapter takes out.
 
 The record can lag. The adapter reads it again for up to 5 s, until it holds at least what the turn's own prompts reported, and otherwise counts those, so that the next turn counts what was missing. `contextTokens` is the input of the last request the session's own thread made.
 
 ### A plan used up holds the turns that wait, and a service that is away brings them back
 
-`failures.ts` sorts a failure by the SDK's code. A usage limit, or a spending limit the account set, ends the turn as `usage limit reached: …` with a quota that is limited and has no reset, since the SDK gives none, so the board lets one turn try each half hour ([the hold](runners.md#a-limited-clis-turns-wait-on-its-runner-until-the-limit-lifts)). No run has met one: its codes come from the SDK's code, and its words are unknown. Requests too close together, and a service that is away, are `transient`. A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSetup` finds it by asking the service who the key is, which calls no model.
+`failures.ts` sorts a failure by the SDK's code. A usage limit, or a spending limit the account set, ends the turn as `usage limit reached: …` with a quota that is limited and has no reset, since the SDK gives none, so the board lets one turn try each half hour ([the hold](runners.md#a-limited-clis-turns-wait-on-its-runner-until-the-limit-lifts)). Requests too close together, and a service or a model's provider that is away, are `transient`.
+
+No live run has met a limit. `real-sdk.test.ts` has the real SDK refused by a local server in the service's own form, and `failures.test.ts` sorts the refusals that Cursor's docs and its forum quote. One of them stays unclear: a bare `resource_exhausted` was [a plan used up](https://forum.cursor.com/t/164248/12) in one of Cursor's answers and [a model at capacity](https://forum.cursor.com/t/173940/9) in another. The SDK itself goes on trying it, so it is `transient`: a plan used up that comes that way is tried again three times and then at each heartbeat, and doesn't hold the CLI.
+
+Cursor also [limits an account](https://forum.cursor.com/t/173940/9) to 30 reads of its model list a minute, and creating a session in a new process makes one. Past that, a session doesn't open and its turn is `transient` too.
+
+A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSetup` finds it by asking the service who the key is, which calls no model.
 
 ## Antigravity
 

@@ -183,6 +183,31 @@ for (const by of ["click", "Enter"] as const) {
   });
 }
 
+for (const by of ["Control-click", "Shift-click", "Control+Enter"] as const) {
+  test(`an ask opened in a page of its own, by ${by}, leaves the box open with its draft`, async ({
+    page,
+    context,
+  }) => {
+    await fakeBoard(page, { asks: true });
+    // The page it opens in has no fake board behind it, so it gets nothing to run.
+    await context.route(`**/thread/${ANSWERED_ASK}`, (route) => route.fulfill({ body: "" }));
+    await page.goto("/");
+    const box = await openAsk(page);
+    const field = box.getByRole("textbox", { name: "Ask the front desk" });
+    await field.fill("Should lab fix");
+    const link = box.getByRole("link", { name: /Who reviews the survey/ });
+    if (by === "Control+Enter") {
+      await link.press(by);
+    } else {
+      await link.click({ modifiers: [by === "Shift-click" ? "Shift" : "Control"] });
+    }
+    await expect(field).toHaveValue("Should lab fix");
+    await field.pressSequentially(" a seed policy?");
+    await expect(field).toHaveValue("Should lab fix a seed policy?");
+    await expect(page).toHaveURL("/");
+  });
+}
+
 test("after an ask is followed from the sky, the box stays away once the board closes", async ({
   page,
 }) => {

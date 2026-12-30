@@ -98,8 +98,13 @@ export function AskBox({ onClose }: { onClose: () => void }) {
                     <Link
                       to="/thread/$threadId"
                       params={{ threadId: ask.id }}
-                      // The thread may be the one already open, whose address closes nothing.
-                      onClick={onClose}
+                      // The thread may be the one already open, whose address closes nothing. With a
+                      // key held the browser takes the press, as to open a tab, and the draft stays.
+                      onClick={({ metaKey, ctrlKey, shiftKey, altKey }) => {
+                        if (!(metaKey || ctrlKey || shiftKey || altKey)) {
+                          onClose();
+                        }
+                      }}
                       className="block px-4 py-2 transition-colors hover:bg-surface-2/50"
                     >
                       <span className="flex items-center gap-2">

@@ -481,10 +481,10 @@ export class TurnHost {
         : { channelPostWaitMs: this.channelPostWaitMs }),
     };
     const instructions = renderInstructions(rendered);
-    // Claude Code and Codex keep the instructions a session began with when they resume it,
-    // whatever they are given then, so a resumed session of theirs whose instructions changed since
-    // it last received them gets them in the prompt, as does one the board knows nothing of, as
-    // from before it kept them. agy takes the current ones on every resume.
+    // Claude Code, Codex, and Grok Build keep the instructions a session began with when they
+    // resume it, whatever they are given then, so a resumed session of theirs whose instructions
+    // changed since it last received them gets them in the prompt, as does one the board knows
+    // nothing of, as from before it kept them. agy takes the current ones on every resume.
     const instructionsNow = instructionsHash(rendered);
     const instructionsHeld =
       !newSession && lastTurn?.session === recorded ? lastTurn.sessionInstructionsHash : undefined;

@@ -139,6 +139,18 @@ test("behind the ask box the page is frosted, and a click there only closes the 
   await page.mouse.click(asks.x + asks.width / 2, asks.y - 4);
   await expect(box).toBeVisible();
 
+  // Nor does a press on the glass that is no click there, which leaves what is typed next in the field.
+  const field = box.getByRole("textbox", { name: "Ask the front desk" });
+  await field.pressSequentially("one ");
+  await page.mouse.click(...at, { button: "right" });
+  await page.keyboard.type("two ");
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await page.mouse.move(asks.x + asks.width / 2, asks.y + 10);
+  await page.mouse.up();
+  await page.keyboard.type("three");
+  await expect(field).toHaveValue("one two three");
+
   // Over the board's Close, a click closes the box and leaves the board; the next one reaches it.
   await page.mouse.click(...at);
   await expect(box).toHaveCount(0);
@@ -147,7 +159,55 @@ test("behind the ask box the page is frosted, and a click there only closes the 
   await expect(page).toHaveURL("/");
 });
 
+for (const by of ["click", "Enter"] as const) {
+  test(`choosing the ask whose thread is already open, by ${by}, closes the box onto it`, async ({
+    page,
+  }) => {
+    await fakeBoard(page, { asks: true });
+    await page.goto(`/thread/${ANSWERED_ASK}`);
+    await expect(page.getByRole("region", { name: "Board content" })).toContainText(
+      "ada reviews it.",
+    );
+    await page.evaluate(() => Reflect.set(window, "kept", 42));
+    const box = await openAsk(page);
+    const link = box.getByRole("link", { name: /Who reviews the survey/ });
+    if (by === "click") {
+      await link.click();
+    } else {
+      await link.press("Enter");
+    }
+    await expect(box).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/thread/${ANSWERED_ASK}$`));
+    // Inside the page: a load would have dropped this.
+    expect(await page.evaluate(() => Reflect.get(window, "kept"))).toBe(42);
+  });
+}
+
+test("after an ask is followed from the sky, the box stays away once the board closes", async ({
+  page,
+}) => {
+  await fakeBoard(page, { asks: true });
+  await page.goto("/");
+  const hint = page.getByRole("button", { name: /to ask$/ });
+  await expect(hint).toBeVisible();
+  await page.evaluate(() => Reflect.set(window, "kept", 42));
+  const box = await openAsk(page);
+  await box.getByRole("link", { name: /Who reviews the survey/ }).click();
+  await expect(page.getByRole("region", { name: "Board content" })).toContainText(
+    "ada reviews it.",
+  );
+  await page.getByRole("link", { name: "Close the board" }).click();
+  await expect(page).toHaveURL("/");
+  // The hint shows only while the box doesn't.
+  await expect(hint).toBeVisible();
+  await expect(box).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "kept"))).toBe(42);
+});
+
 test("Tab stays in the ask box, and nothing behind it moves until it is away", async ({ page }) => {
+  // With less motion the camera arrives at once. Its glide after a load counts at most 50 ms a
+  // frame, so slow frames stretch it, and the sky holds still only once it ends.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   // Counts the sky's frames, which each start by setting the canvas's scale.
   await page.addInitScript(() => {
     const draw: unknown = Reflect.get(CanvasRenderingContext2D.prototype, "setTransform");

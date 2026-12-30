@@ -66,6 +66,8 @@ export function AskBox({ onClose }: { onClose: () => void }) {
     <>
       <div
         role="presentation"
+        // A press that isn't a click on the glass closes nothing, so it leaves the focus in the box.
+        onMouseDown={(event) => event.preventDefault()}
         onClick={onClose}
         className={`absolute inset-0 z-30 motion-safe:animate-[ask-glass_150ms_ease-out] ${GLASS}`}
       />
@@ -96,6 +98,8 @@ export function AskBox({ onClose }: { onClose: () => void }) {
                     <Link
                       to="/thread/$threadId"
                       params={{ threadId: ask.id }}
+                      // The thread may be the one already open, whose address closes nothing.
+                      onClick={onClose}
                       className="block px-4 py-2 transition-colors hover:bg-surface-2/50"
                     >
                       <span className="flex items-center gap-2">

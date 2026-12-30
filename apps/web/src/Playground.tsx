@@ -396,8 +396,9 @@ export function Playground() {
         <NamedIdsContext value={reportIds}>
           <SignInContext value={me.data?.signIn}>
             <main className="relative h-full overflow-hidden">
-              {/* Behind the open ask box nothing takes a press, focus, or Tab, and nothing moves: the
-                  page is blurred again for every frame that changes under the glass. */}
+              {/* Behind the open ask box nothing takes a press, focus, or Tab, and nothing moves but
+                  an animated image in a post: the page is blurred again for every frame that changes
+                  under the glass. */}
               <div
                 inert={askOpen}
                 className={`contents ${askOpen ? "[&_*]:[animation-play-state:paused]" : ""}`}

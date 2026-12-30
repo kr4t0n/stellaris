@@ -37,10 +37,12 @@ export { createRunner, RunnerDaemon } from "./daemon.js";
 export {
   EnrollmentDeniedError,
   enrollRunner,
-  forgetCredentials,
   readCredentials,
+  replaceCredentials,
   runnerOs,
   saveCredentials,
+  savedCredentials,
 } from "./enroll.js";
 export type { EnrollRunnerOptions, RunnerCredentials } from "./enroll.js";
+export { repointCredentials, type Repointed } from "./repoint.js";
 export type { CreateRunnerOptions, RunnerDaemonOptions } from "./daemon.js";

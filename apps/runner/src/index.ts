@@ -6,22 +6,25 @@ import {
   RunnerLayout,
   createRunner,
   enrollRunner,
-  forgetCredentials,
   readCredentials,
+  replaceCredentials,
   saveCredentials,
+  savedCredentials,
   type RunnerDaemon,
 } from "@stellaris/runner-core";
 import { STELLARIS_VERSION, loadRunnerConfig } from "@stellaris/shared";
 import pino from "pino";
 import { buildBackends } from "./backends.js";
+import { repoint } from "./repoint.js";
 
 const VERSION = STELLARIS_VERSION;
 
-if (process.argv.includes("--version")) {
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
   console.log(VERSION);
   process.exit(0);
 }
-if (process.argv.includes("--help")) {
+if (args.includes("--help")) {
   console.log(
     [
       "stellaris-runner: runs a Stellaris society's turns on this machine with the CLIs that",
@@ -32,9 +35,24 @@ if (process.argv.includes("--help")) {
       "STELLARIS_RUNNER_TOKEN takes a token registered on the board instead. Every setting is a",
       "STELLARIS_* variable:",
       "https://github.com/kr4t0n/stellaris#environment-variables",
+      "",
+      "stellaris-runner repoint <new address>: once the board server has moved, points what approval",
+      "returned at its new address, so the runner connects there as itself instead of asking to be",
+      "approved again. Run it as the runner's account with the runner's STELLARIS_RUNNER_DIR, then",
+      "restart the runner with STELLARIS_SERVER_URL set to the same address.",
     ].join("\n"),
   );
   process.exit(0);
+}
+if (args[0] === "repoint") {
+  process.exit(await repoint(args.slice(1), process.env));
+}
+if (args.length > 0) {
+  // Not quoted back, since what was typed may be a token.
+  console.error(
+    "stellaris-runner takes only repoint <new address>, --version, or --help; with none of them it starts the runner",
+  );
+  process.exit(1);
 }
 
 const config = loadRunnerConfig(process.env);
@@ -70,8 +88,11 @@ function refused(error: unknown): boolean {
   return error instanceof RunnerHttpError && error.status === 401;
 }
 
-/** Asks the board to enroll this runner, waits for the user's approval there, and keeps the token. */
-async function enroll(): Promise<string> {
+/**
+ * Asks the board to enroll this runner, waits for the user's approval there, and keeps the token.
+ * `moved` says what to do instead when the runner has credentials for another address.
+ */
+async function enroll(moved: string | null = null): Promise<string> {
   const { name, token } = await enrollRunner({
     serverUrl: config.serverUrl,
     version: VERSION,
@@ -87,6 +108,7 @@ async function enroll(): Promise<string> {
         process.stderr.write(
           [
             "",
+            ...(moved === null ? [] : [moved, ""]),
             "This runner is not enrolled yet. Approve it on the board:",
             `  ${approveUrl}`,
             `or open runners on the board and approve the code ${enrollment.userCode}.`,
@@ -130,9 +152,17 @@ if (config.token !== null) {
   );
 } else {
   const saved = await readCredentials(layout, config.serverUrl);
+  const elsewhere = saved === null ? await savedCredentials(layout) : null;
+  const moved =
+    elsewhere === null
+      ? null
+      : `This runner is enrolled as ${elsewhere.name} at ${elsewhere.serverUrl}, not at ${config.serverUrl}. If the server moved, do not approve a new code: stop this runner, run \`stellaris-runner repoint ${config.serverUrl}\`, and start it again.`;
+  if (moved !== null) {
+    log.warn(moved);
+  }
   let enrolledAgain = false;
   try {
-    runner = await connect(saved?.token ?? (await enroll()));
+    runner = await connect(saved?.token ?? (await enroll(moved)));
   } catch (error) {
     // Saved credentials the server no longer knows, as after the runner was removed or the
     // society created again, are replaced by a new enrollment.
@@ -143,16 +173,18 @@ if (config.token !== null) {
       { runner: saved.name },
       "the server refused this runner's saved token; enrolling again",
     );
-    await forgetCredentials(layout);
+    await replaceCredentials(layout, saved, null);
     enrolledAgain = true;
     runner = await connect(await enroll()).catch((retry: unknown) => fail(String(retry)));
   }
   // The token decides who the runner is; the saved name only labels its log, so it follows a
   // rename on the board while the saved token is the one the server took.
   if (saved !== null && !enrolledAgain && saved.name !== runner.name) {
-    await saveCredentials(layout, { ...saved, name: runner.name }).catch((error: unknown) => {
-      log.warn({ error: String(error) }, "could not save the runner's new name");
-    });
+    await replaceCredentials(layout, saved, { ...saved, name: runner.name }).catch(
+      (error: unknown) => {
+        log.warn({ error: String(error) }, "could not save the runner's new name");
+      },
+    );
   }
 }
 log.info(

@@ -19,7 +19,8 @@ import type { RunnerLayout } from "./layout.js";
 const RunnerCredentialsSchema = z.object({
   serverUrl: z.string().min(1),
   name: NameSchema,
-  token: z.string().min(1),
+  // What a header can carry: fetch's error quotes a value it cannot send.
+  token: z.string().regex(/^[\x21-\x7e]+$/),
 });
 export type RunnerCredentials = z.infer<typeof RunnerCredentialsSchema>;
 
@@ -31,15 +32,13 @@ export function runnerOs(): "linux" | "windows" | "darwin" {
   return platform === "win32" ? "windows" : platform === "darwin" ? "darwin" : "linux";
 }
 
-function trimmed(url: string): string {
+/** An address with no trailing slash, as credentials are saved and compared by. */
+export function trimmed(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
-/** The credentials an enrollment saved for `serverUrl`, or null when there are none for it. */
-export async function readCredentials(
-  layout: RunnerLayout,
-  serverUrl: string,
-): Promise<RunnerCredentials | null> {
+/** What an enrollment saved, whichever server it was for, or null when nothing is saved. */
+export async function savedCredentials(layout: RunnerLayout): Promise<RunnerCredentials | null> {
   let text: string;
   try {
     text = await readFile(layout.credentials, "utf8");
@@ -49,8 +48,29 @@ export async function readCredentials(
     }
     throw error;
   }
-  const saved = RunnerCredentialsSchema.parse(JSON.parse(text));
-  return trimmed(saved.serverUrl) === trimmed(serverUrl) ? saved : null;
+  let content: unknown;
+  try {
+    content = JSON.parse(text);
+  } catch {
+    // The parser's message can quote the text around the fault, the token's among it.
+    content = undefined;
+  }
+  const saved = RunnerCredentialsSchema.safeParse(content);
+  if (!saved.success) {
+    throw new Error(
+      `${layout.credentials} is damaged: it must be JSON with the serverUrl, name, and token an enrollment saved`,
+    );
+  }
+  return saved.data;
+}
+
+/** The credentials an enrollment saved for `serverUrl`, or null when there are none for it. */
+export async function readCredentials(
+  layout: RunnerLayout,
+  serverUrl: string,
+): Promise<RunnerCredentials | null> {
+  const saved = await savedCredentials(layout);
+  return saved !== null && trimmed(saved.serverUrl) === trimmed(serverUrl) ? saved : null;
 }
 
 /** Saves what an enrollment returned, readable by this user alone. */
@@ -66,8 +86,22 @@ export async function saveCredentials(
   await rename(partial, layout.credentials);
 }
 
-export async function forgetCredentials(layout: RunnerLayout): Promise<void> {
-  await rm(layout.credentials, { force: true });
+/**
+ * Saves `next` in place of `held`, or removes it when `next` is null, only while the file still
+ * holds `held`'s address and token: a runner that read it at its start and a `repoint` beside it
+ * each leave what the other saved since. Returns whether it did.
+ */
+export async function replaceCredentials(
+  layout: RunnerLayout,
+  held: RunnerCredentials,
+  next: RunnerCredentials | null,
+): Promise<boolean> {
+  const saved = await savedCredentials(layout);
+  if (saved?.serverUrl !== held.serverUrl || saved.token !== held.token) {
+    return false;
+  }
+  await (next === null ? rm(layout.credentials, { force: true }) : saveCredentials(layout, next));
+  return true;
 }
 
 export class EnrollmentDeniedError extends Error {

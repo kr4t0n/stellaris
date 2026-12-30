@@ -3781,92 +3781,132 @@ describe("turns on a runner over the runner protocol", () => {
     }
   });
 
-  it("follows a default branch the remote rewrote, tells the next turn once, and leaves a task what its branch holds or brings back of the old one", async () => {
-    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
-    try {
-      const origin = path.join(remote, "origin.git");
-      const author = path.join(remote, "author");
-      const asUser = (...args: string[]) =>
-        execa("git", ["-c", "user.name=u", "-c", "user.email=u@x", ...args], { cwd: author });
-      const commit = async (file: string, text: string): Promise<void> => {
-        await writeFile(path.join(author, file), `${text}\n`, "utf8");
-        await asUser("add", file);
-        await asUser("commit", "-qm", text);
-      };
-      await execa("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
-      await execa("git", ["clone", "--quiet", origin, author]);
-      await commit("first.txt", "first");
-      await commit("second.txt", "second");
-      await asUser("push", "--quiet", "origin", "HEAD:main");
+  /**
+   * A `merge` project whose remote, in the folder `remote`, has two commits on main, with eng-1 and
+   * eng-2 in it, for the tests of a remote that rewrites its default branch.
+   */
+  async function rewritable(remote: string) {
+    const origin = path.join(remote, "origin.git");
+    const author = path.join(remote, "author");
+    const asUser = (...args: string[]) =>
+      execa("git", ["-c", "user.name=u", "-c", "user.email=u@x", ...args], { cwd: author });
+    const commit = async (file: string, text: string): Promise<void> => {
+      await writeFile(path.join(author, file), `${text}\n`, "utf8");
+      await asUser("add", file);
+      await asUser("commit", "-qm", text);
+    };
+    await execa("git", ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
+    await execa("git", ["clone", "--quiet", origin, author]);
+    await commit("first.txt", "first");
+    await commit("second.txt", "second");
+    await asUser("push", "--quiet", "origin", "HEAD:main");
 
-      const { board } = await Board.init(dir, { name: "rewritten" });
-      await board.addProject(USER, { slug: "demo", repo: origin, onDone: "merge" });
-      await board.setRoleCharter(USER, {
-        name: "engineer",
-        purpose: "Builds.",
-        verbs: [...MEMBER_VERBS],
-        wakeTriggers: ["heartbeat"],
+    const { board } = await Board.init(dir, { name: "rewritten" });
+    await board.addProject(USER, { slug: "demo", repo: origin, onDone: "merge" });
+    await board.setRoleCharter(USER, {
+      name: "engineer",
+      purpose: "Builds.",
+      verbs: [...MEMBER_VERBS],
+      wakeTriggers: ["heartbeat"],
+    });
+    for (const name of ["eng-1", "eng-2"]) {
+      await board.addAgent(USER, {
+        name,
+        role: "engineer",
+        cli: "claude",
+        memberships: ["demo"],
       });
-      for (const name of ["eng-1", "eng-2"]) {
-        await board.addAgent(USER, {
-          name,
-          role: "engineer",
-          cli: "claude",
-          memberships: ["demo"],
-        });
-      }
-      let prompt = "";
-      let script: ((cwd: string) => Promise<void>) | null = null;
-      const { run, runner, hub } = await start(board, {
-        kind: "claude",
-        newSession: () => Promise.resolve("session-1"),
-        runTurn: async (request) => {
-          prompt = request.prompt;
-          await script?.(request.spec.cwd);
-          script = null;
-          return completed("done");
-        },
-      });
-      const turn = (agent: string, task?: string): Promise<unknown> =>
-        run({
+    }
+    let prompt: string | null = null;
+    let script: ((cwd: string) => Promise<unknown>) | undefined;
+    const { run, runner, hub } = await start(board, {
+      kind: "claude",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: async (request) => {
+        prompt = request.prompt;
+        await script?.(request.spec.cwd);
+        return completed("done");
+      },
+    });
+    const rev = async (ref: string, cwd = runner.paths.repo("demo")): Promise<string> =>
+      (await execa("git", ["rev-parse", ref], { cwd })).stdout;
+    return {
+      board,
+      runner,
+      hub,
+      asUser,
+      commit,
+      rev,
+      /** The author's tip, which the remote's main is once pushed. */
+      pushed: () => rev("HEAD", author),
+      /** Runs a turn, in a task's thread when one is given, and answers the prompt its CLI got. */
+      turn: async (
+        agent: string,
+        task?: string,
+        work?: (cwd: string) => Promise<unknown>,
+      ): Promise<string> => {
+        prompt = null;
+        script = work;
+        await run({
           agent,
           project: "demo",
           ...(task === undefined ? {} : { thread: { id: task, task: true } }),
           trigger: { kind: "manual" as const, fromUser: true, reason: "test" },
           priority: 1,
         });
-      const rev = async (ref: string, cwd = runner.paths.repo("demo")): Promise<string> =>
-        (await execa("git", ["rev-parse", ref], { cwd })).stdout;
+        if (prompt === null) {
+          throw new Error("The turn never reached its CLI.");
+        }
+        return prompt;
+      },
+      /** Replaces the remote's second commit with another, and answers the new tip. */
+      rewrite: async (): Promise<string> => {
+        await asUser("reset", "-q", "--hard", "HEAD~1");
+        await commit("second.txt", "second, rewritten");
+        await asUser("push", "--quiet", "--force", "origin", "HEAD:main");
+        return rev("HEAD", author);
+      },
+    };
+  }
 
-      const worked = await board.createTask(USER, { project: "demo", title: "worked" });
-      script = (cwd) => writeFile(path.join(cwd, "work.txt"), "changed\n", "utf8");
-      await turn("eng-1", worked.id);
-      const held = await board.createTask(USER, { project: "demo", title: "held" });
-      await board.claimTask({ name: "eng-1", role: "engineer" }, { task_id: held.id });
-      script = (cwd) => writeFile(path.join(cwd, "second.txt"), "changed\n", "utf8");
-      await turn("eng-2", held.id);
+  it("follows a default branch the remote rewrote, with the home and a task nobody worked on, and tells the next turn once", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const { board, turn, rev, rewrite } = await rewritable(remote);
+      const idle = await board.createTask(USER, { project: "demo", title: "idle" });
       await turn("eng-1");
       const old = await rev("main");
+      expect(await rev(`task/${idle.id}`)).toBe(old);
 
-      await asUser("reset", "-q", "--hard", "HEAD~1");
-      await commit("second.txt", "second, rewritten");
-      await asUser("push", "--quiet", "--force", "origin", "HEAD:main");
-      const now = await rev("HEAD", author);
-
-      const said = `origin/main was rewritten, so this runner's main moved with it, from ${old} to ${now}.`;
-      await turn("eng-1");
-      expect(prompt).toContain(said);
+      const now = await rewrite();
+      let prompt = await turn("eng-1");
+      expect(prompt).toContain(
+        `origin/main was rewritten, so this runner's main moved with it, from ${old} to ${now}.`,
+      );
       expect(prompt).not.toContain("diverged");
       expect(await rev("main")).toBe(now);
       expect(await rev("agent/eng-1")).toBe(now);
-      expect(await rev(`task/${held.id}`)).toBe(now);
-      await turn("eng-1");
+      expect(await rev(`task/${idle.id}`)).toBe(now);
+      prompt = await turn("eng-1");
       expect(prompt).not.toContain("## Your workspace");
+    } finally {
+      await rm(remote, { recursive: true, force: true });
+    }
+  });
 
-      // What a branch with work of its own still holds of the old one is told on every turn there.
+  it("tells every turn in a task what its branch, with work of its own, still holds of a default branch the remote rewrote", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const { board, turn, rev, rewrite } = await rewritable(remote);
+      const worked = await board.createTask(USER, { project: "demo", title: "worked" });
+      await turn("eng-1", worked.id, (cwd) =>
+        writeFile(path.join(cwd, "work.txt"), "changed\n", "utf8"),
+      );
       const tip = await rev(`task/${worked.id}`);
+
+      await rewrite();
       for (let times = 0; times < 2; times += 1) {
-        await turn("eng-1", worked.id);
+        const prompt = await turn("eng-1", worked.id);
         expect(prompt).toContain(
           `1 commit landed on main since your branch task/${worked.id} left it, changing \`second.txt\`.\n`,
         );
@@ -3876,58 +3916,94 @@ describe("turns on a runner over the runner protocol", () => {
         expect(prompt).not.toContain("Merging main into it is your decision");
       }
       expect(await rev(`task/${worked.id}`)).toBe(tip);
+    } finally {
+      await rm(remote, { recursive: true, force: true });
+    }
+  });
 
-      // A worktree whose uncommitted changes the move would overwrite stays, and its turn hears why.
-      await turn("eng-2", held.id);
+  it("leaves a task's worktree where moving it to a rewritten default branch would overwrite uncommitted changes, and tells its turn why", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const { board, runner, turn, rev, rewrite } = await rewritable(remote);
+      // eng-2 works beside the branch eng-1 holds, so what its turn leaves stays uncommitted.
+      const held = await board.createTask(USER, { project: "demo", title: "held" });
+      await board.claimTask({ name: "eng-1", role: "engineer" }, { task_id: held.id });
+      await turn("eng-2", held.id, (cwd) =>
+        writeFile(path.join(cwd, "second.txt"), "changed\n", "utf8"),
+      );
+      const old = await rev("main");
+
+      const now = await rewrite();
+      const prompt = await turn("eng-2", held.id);
+      expect(await rev(`task/${held.id}`)).toBe(now);
       expect(prompt).toContain(
         `This worktree was left at ${old.slice(0, 7)}, off the tip of task/${held.id}, because git would not move it over what is uncommitted here: \` M second.txt\`. Stash that, or end a merge that is under way, run \`git switch --detach task/${held.id}\`, and put back what you stashed before you commit.`,
       );
       await expect(
         readFile(path.join(runner.paths.taskWorktree("eng-2", held.id), "second.txt"), "utf8"),
       ).resolves.toBe("changed\n");
+    } finally {
+      await rm(remote, { recursive: true, force: true });
+    }
+  });
 
-      // A move a landing makes has no prompt of its own, so the project's next turn is told.
+  it("tells a project's next turn of a rewritten default branch that a landing followed, from where the last one told left it", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const { board, hub, asUser, turn, rev, pushed, rewrite } = await rewritable(remote);
+      await turn("eng-1");
+      const now = await rewrite();
       const idle = await board.createTask(USER, { project: "demo", title: "idle" });
       await turn("eng-1");
+
       await asUser("commit", "-q", "--amend", "-m", "second, rewritten again");
       await asUser("push", "--quiet", "--force", "origin", "HEAD:main");
-      const last = await rev("HEAD", author);
+      const last = await pushed();
+      // The landing fetches the rewrite and has no prompt of its own to tell it in.
       const eng = { name: "eng-1", role: "engineer" };
       await board.claimTask(eng, { task_id: idle.id });
       await board.advanceTask(eng, { task_id: idle.id });
       expect(await hub.completeTask("demo", idle.id)).toBe("done");
       expect(await rev("main")).toBe(last);
-      await turn("eng-1");
+      const prompt = await turn("eng-1");
       expect(prompt).toContain(`moved with it, from ${now} to ${last}.`);
+    } finally {
+      await rm(remote, { recursive: true, force: true });
+    }
+  });
 
-      // Taken off main to go through a task, a commit stays where the task's turn puts it, and lands.
+  it("keeps a commit the remote took off its default branch where a turn put it back, and lands it with its task", async () => {
+    const remote = await mkdtemp(path.join(os.tmpdir(), "stellaris-remote-"));
+    try {
+      const { board, hub, asUser, commit, turn, rev, pushed } = await rewritable(remote);
       await commit("third.txt", "third");
       await asUser("push", "--quiet", "origin", "HEAD:main", "HEAD:third");
-      const third = await rev("HEAD", author);
+      const third = await pushed();
       await turn("eng-1");
       expect(await rev("main")).toBe(third);
+
+      // Taken off main to go through a task, the commit stays on the remote's branch `third`.
       await asUser("push", "--quiet", "--force", "origin", "HEAD~1:main");
+      const eng = { name: "eng-1", role: "engineer" };
       const back = await board.createTask(USER, { project: "demo", title: "back" });
       await board.claimTask(eng, { task_id: back.id });
-      script = async (cwd) => {
-        await execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd });
-      };
-      await turn("eng-1", back.id);
+      await turn("eng-1", back.id, (cwd) =>
+        execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd }),
+      );
       let there = "";
-      script = async (cwd) => {
+      let prompt = await turn("eng-1", back.id, async (cwd) => {
         there = await readFile(path.join(cwd, "third.txt"), "utf8");
-      };
-      await turn("eng-1", back.id);
+      });
       expect(there).toBe("third\n");
       expect(await rev(`task/${back.id}`)).toBe(third);
       expect(prompt).toContain(
         `task/${back.id} holds 1 commit that origin/main dropped when it was rewritten: \`${third.slice(0, 7)} third\`. It was left there, since someone may have put it there on purpose, and a landing or a pull request from it brings it back.`,
       );
-      script = async (cwd) => {
-        await execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd });
-      };
-      await turn("eng-1");
-      await turn("eng-1");
+
+      await turn("eng-1", undefined, (cwd) =>
+        execa("git", ["reset", "--quiet", "--hard", "origin/third"], { cwd }),
+      );
+      prompt = await turn("eng-1");
       expect(await rev("agent/eng-1")).toBe(third);
       expect(prompt).toContain(
         `Your branch agent/eng-1 still holds 1 commit that origin/main dropped when it was rewritten: \`${third.slice(0, 7)} third\`. Leave it out of what you land, unless it is meant to come back.`,

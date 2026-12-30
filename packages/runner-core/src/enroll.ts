@@ -73,7 +73,7 @@ export async function readCredentials(
   return saved !== null && trimmed(saved.serverUrl) === trimmed(serverUrl) ? saved : null;
 }
 
-/** Saves what an enrollment returned, readable by this user alone. */
+/** Saves what an enrollment returned over whatever is there, readable by this user alone. */
 export async function saveCredentials(
   layout: RunnerLayout,
   credentials: RunnerCredentials,
@@ -88,8 +88,8 @@ export async function saveCredentials(
 
 /**
  * Saves `next` in place of `held`, or removes it when `next` is null, only while the file still
- * holds `held`'s address and token: a runner that read it at its start and a `repoint` beside it
- * each leave what the other saved since. Returns whether it did.
+ * holds `held`'s address and token, so that a runner that read it at its start and a `repoint`
+ * beside it each leave what the other saved since. Returns whether it did.
  */
 export async function replaceCredentials(
   layout: RunnerLayout,

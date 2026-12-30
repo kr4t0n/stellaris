@@ -18,8 +18,18 @@ export interface Repointed {
   readonly unchecked: string | null;
 }
 
-/** The address as a runner's `STELLARIS_SERVER_URL` would hold it, or an error saying what is wrong. */
-function serverAddress(address: string): string {
+/**
+ * The address as a runner's `STELLARIS_SERVER_URL` would hold it, or an error saying what is wrong.
+ * `URL` drops characters that do not show, so the board would answer at an address holding one while
+ * the text saved never equals the setting.
+ */
+function serverAddress(typed: string): string {
+  const address = typed.trim();
+  if (/[\p{C}\s]/u.test(address)) {
+    throw new Error(
+      "the new address holds a space or a character that does not show; type it again",
+    );
+  }
   const url = URL.canParse(address) ? new URL(address) : null;
   if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) {
     throw new Error(

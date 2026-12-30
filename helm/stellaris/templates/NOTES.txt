@@ -47,8 +47,8 @@ Connect a runner
     STELLARIS_SERVER_URL={{ $url }} stellaris-runner
 
   It prints a code and a link; approve it on the board under runners. It keeps the token approval
-  gives it in its data directory and connects with it from then on. Or set runner.enabled to run
-  runners in the cluster.
+  gives it in its data directory and connects with it at that address from then on. Or set
+  runner.enabled to run runners in the cluster.
 {{- end }}
 {{- end }}
 {{- if $runner.enabled }}

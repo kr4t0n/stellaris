@@ -108,8 +108,9 @@ async function enroll(moved: string | null = null): Promise<string> {
         process.stderr.write(
           [
             "",
-            ...(moved === null ? [] : [moved, ""]),
-            "This runner is not enrolled yet. Approve it on the board:",
+            ...(moved === null
+              ? ["This runner is not enrolled yet. Approve it on the board:"]
+              : [moved, "", "If this is another board, approve this runner there:"]),
             `  ${approveUrl}`,
             `or open runners on the board and approve the code ${enrollment.userCode}.`,
             "",

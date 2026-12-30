@@ -155,6 +155,33 @@ describe("stellaris-runner repoint", () => {
     expect(tokens).toEqual([`Bearer ${TOKEN}`]);
   });
 
+  it.each([
+    ["a space before it", (url: string) => ` ${url}`],
+    ["a carriage return after it", (url: string) => `${url}\r`],
+    ["a slash and a line break after it", (url: string) => `${url}/\n`],
+  ])("saves an address typed with %s as the runner's setting reads it", async (_what, typed) => {
+    await save(OLD);
+    const { url } = await serve(board);
+    const { code, output } = await repoint([typed(url)]);
+    expect(output).toContain(`Restart it with STELLARIS_SERVER_URL=${url}.\n`);
+    expect(code).toBe(0);
+    expect(await saved()).toEqual({ serverUrl: url, name: "studio", token: TOKEN });
+  });
+
+  it.each([
+    ["a tab", (url: string) => url.replace("127.", "127.\t")],
+    ["a control character", (url: string) => `\u0001${url}`],
+    ["a zero-width space", (url: string) => url.replace("127.", "127.\u200b")],
+  ])("refuses an address holding %s, which the request would leave out", async (_what, typed) => {
+    await save(OLD);
+    const { url, asked } = await serve(board);
+    const { code, output } = await repoint([typed(url)]);
+    expect(output).toContain("a character that does not show");
+    expect(code).toBe(1);
+    expect(await saved()).toMatchObject({ serverUrl: OLD });
+    expect(asked).toEqual([]);
+  });
+
   it("changes nothing, and sends no token, when only a trailing slash differs", async () => {
     const { url, asked } = await serve(board);
     await save(`${url}/`);
@@ -326,9 +353,12 @@ describe("stellaris-runner", () => {
           : { status: "pending" },
       )(request, response),
     );
-    const program = start([], { STELLARIS_SERVER_URL: url });
-    await vi.waitFor(() => expect(program.output()).toContain("BCDF-GHJK"), EXIT_MS);
+    const inTerminal = "data:text/javascript,process.stderr.isTTY=true";
+    const program = start([], { STELLARIS_SERVER_URL: url }, ["--import", inTerminal]);
+    await vi.waitFor(() => expect(program.output()).toContain("approve the code"), EXIT_MS);
     expect(program.output()).toContain(`enrolled as studio at ${OLD}, not at ${url}`);
+    expect(program.output()).toContain("If this is another board, approve this runner there:");
+    expect(program.output()).not.toContain("not enrolled yet");
     expect(program.output()).toContain(`stellaris-runner repoint ${url}`);
     expect(await saved()).toMatchObject({ serverUrl: OLD });
     expect(new Set(tokens)).toEqual(new Set(["none"]));

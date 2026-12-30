@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
 import { askState, asksOf, hasUnseenReply, type AskState } from "../board/asks.js";
 import { useDisplayName } from "../board/Avatar.js";
 import { Composer } from "../board/Composer.js";
@@ -38,98 +37,95 @@ function describe(
 }
 
 /**
- * Asking the society from anywhere: a composer floating in the middle of the sky, with the user's
- * latest asks under it. Each ask opens a thread on the society's asks channel, which wakes the
- * front desk in a conversation of its own whatever the ask names, beside any citizen it names who
- * wakes for it (`isAsk`); an ask opens its thread in the board.
+ * The page behind the ask box, as frosted glass. A browser that can't blur gets a deep tint
+ * instead, and so, nearly solid, does a person who asked their system for less transparency.
  */
-export function AskBox({
-  left,
-  width,
-  onClose,
-}: {
-  left: number;
-  width: number;
-  onClose: () => void;
-}) {
+const GLASS =
+  "bg-black/75 supports-[backdrop-filter]:bg-surface-0/25 supports-[backdrop-filter]:backdrop-blur-md supports-[backdrop-filter]:backdrop-saturate-150 less-transparency:bg-surface-0/95! less-transparency:backdrop-filter-none!";
+
+const SURFACE = `${ISLAND_SURFACE} less-transparency:bg-surface-1`;
+
+/**
+ * Asking the society from anywhere: a composer with the user's latest asks under it, together in
+ * the middle of the window over the frosted page, where a click puts them away. Each ask opens a
+ * thread on the society's asks channel, which wakes the front desk in a conversation of its own
+ * whatever the ask names, beside any citizen it names who wakes for it (`isAsk`); an ask opens its
+ * thread in the board.
+ */
+export function AskBox({ onClose }: { onClose: () => void }) {
   const threads = useThreads();
   const scheduler = useScheduler();
   const seen = useSeen();
   const now = useNow(30_000);
   const displayName = useDisplayName();
-  const panel = useRef<HTMLElement>(null);
   const asks = asksOf(threads.data ?? []).slice(0, SHOWN);
   const running = pairsOf(scheduler.data?.running ?? []);
   const pending = pairsOf(scheduler.data?.pending ?? []);
 
-  // A click anywhere else puts the box away, as it would a menu.
-  useEffect(() => {
-    const away = (event: PointerEvent): void => {
-      if (event.target instanceof Node && panel.current?.contains(event.target) === false) {
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [onClose]);
-
   return (
-    <section
-      ref={panel}
-      aria-label="Ask"
-      className="absolute top-[26%] z-30 flex flex-col gap-2"
-      style={{ left, width }}
-    >
-      <div className={ISLAND_SURFACE}>
-        <Composer
-          target={{ ask: true }}
-          placeholder="Ask the front desk"
-          className="p-2"
-          focusOnOpen
-          onEmptyEscape={onClose}
-        />
-      </div>
-      {asks.length === 0 ? null : (
-        <ol
-          aria-label="Your asks"
-          className={`${ISLAND_SURFACE} max-h-[40vh] overflow-y-auto py-1`}
+    <>
+      <div
+        role="presentation"
+        onClick={onClose}
+        className={`absolute inset-0 z-30 motion-safe:animate-[ask-glass_150ms_ease-out] ${GLASS}`}
+      />
+      <div className="pointer-events-none absolute inset-[16px] z-30 flex flex-col items-center justify-center">
+        <section
+          aria-label="Ask"
+          className="pointer-events-auto flex max-h-full w-full max-w-[560px] flex-col gap-2"
         >
-          {asks.map((ask) => {
-            const state = describe(askState(ask, running, pending), ask, displayName);
-            const fresh = hasUnseenReply(ask, seen);
-            return (
-              <li key={ask.id}>
-                <Link
-                  to="/thread/$threadId"
-                  params={{ threadId: ask.id }}
-                  className="block px-4 py-2 transition-colors hover:bg-surface-2/50"
-                >
-                  <span className="flex items-center gap-2">
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm text-fg-primary ${fresh ? "font-semibold" : ""}`}
+          <div className={SURFACE}>
+            <Composer
+              target={{ ask: true }}
+              placeholder="Ask the front desk"
+              className="p-2"
+              focusOnOpen
+              onEmptyEscape={onClose}
+            />
+          </div>
+          {asks.length === 0 ? null : (
+            <ol
+              aria-label="Your asks"
+              className={`${SURFACE} max-h-[40vh] min-h-0 overflow-y-auto py-1`}
+            >
+              {asks.map((ask) => {
+                const state = describe(askState(ask, running, pending), ask, displayName);
+                const fresh = hasUnseenReply(ask, seen);
+                return (
+                  <li key={ask.id}>
+                    <Link
+                      to="/thread/$threadId"
+                      params={{ threadId: ask.id }}
+                      className="block px-4 py-2 transition-colors hover:bg-surface-2/50"
                     >
-                      {ask.title}
-                    </span>
-                    {fresh ? (
-                      <span
-                        aria-label="new answer"
-                        className="size-1.5 shrink-0 rounded-full bg-emerald-400"
-                      />
-                    ) : null}
-                    <time dateTime={ask.openedAt} className="shrink-0 text-meta">
-                      {ago(ask.openedAt, now)}
-                    </time>
-                  </span>
-                  <span className={`mt-0.5 block truncate text-xs ${state.tone}`}>
-                    {state.text}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={`min-w-0 flex-1 truncate text-sm text-fg-primary ${fresh ? "font-semibold" : ""}`}
+                        >
+                          {ask.title}
+                        </span>
+                        {fresh ? (
+                          <span
+                            aria-label="new answer"
+                            className="size-1.5 shrink-0 rounded-full bg-emerald-400"
+                          />
+                        ) : null}
+                        <time dateTime={ask.openedAt} className="shrink-0 text-meta">
+                          {ago(ask.openedAt, now)}
+                        </time>
+                      </span>
+                      <span className={`mt-0.5 block truncate text-xs ${state.tone}`}>
+                        {state.text}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 

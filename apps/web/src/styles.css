@@ -3,6 +3,9 @@
 @import "@fontsource-variable/onest";
 @import "@fontsource-variable/fira-code";
 
+/* A person who asked their system for less transparency. */
+@custom-variant less-transparency (@media (prefers-reduced-transparency: reduce));
+
 /* The argus dark palette: near-black surfaces, hairline borders, four foreground steps. */
 @theme {
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
@@ -164,6 +167,13 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* The glass behind the ask box comes in under it. */
+@keyframes ask-glass {
+  from {
+    opacity: 0;
   }
 }
 

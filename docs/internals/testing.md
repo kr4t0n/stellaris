@@ -38,7 +38,7 @@ Vitest 5 shows no console output from a test that passes; pass `--silent=false` 
 
 ### Every test and every hook gets 30 s
 
-`vitest.config.ts` sets `testTimeout: 30_000` for the whole suite rather than per test, since which git-heavy tests run past Vitest's 5 s default depends on the machine's load; the slowest, one in `runner.test.ts` that rewrites a remote's default branch, took 22 to 24 s on a 4-CPU machine at load 9 to 10, and ran past 30 s in the whole suite at load 9 to 13. It sets `hookTimeout: 30_000` for the same reason, since a `beforeEach` that creates a board and its citizens runs git too: `prometheus.test.ts`'s ran past Vitest's 10 s default on that machine at load 17 to 38. A test or a hook that times out under load is no regression until the base's version, run beside it at the same load, passes.
+`vitest.config.ts` sets `testTimeout: 30_000` for the whole suite rather than per test, since which git-heavy tests run past Vitest's 5 s default depends on the machine's load; the slowest, one in `board-core`'s `read-index.test.ts` that holds every read to the files' answer after each kind of write, took 22.5 s in a run of the whole suite on a 4-CPU machine at load 12 to 37, and 7.2 s in CI. It sets `hookTimeout: 30_000` for the same reason, since a `beforeEach` that creates a board and its citizens runs git too: `prometheus.test.ts`'s ran past Vitest's 10 s default on that machine at load 17 to 38. A test or a hook that times out under load is no regression until the base's version, run beside it at the same load, passes.
 
 ### A wait for a turn to start takes `TURN_START_WAIT`
 

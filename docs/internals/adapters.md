@@ -229,7 +229,7 @@ The model names the model of a sub-agent it starts, and may name any the account
 
 - **Its first request may have been sent by then**, and charged.
 - **A sub-agent that a sub-agent starts is not seen.**
-- **One the project defines may run on the model its file names.** The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. Against a local server in the service's place, a call to such a one named no model, its request went out on the file's, and the turn ended as any other. Whether Cursor's service puts the model into the call, which would stop the turn, is not known.
+- **One the project defines may run on the model its file names.** The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. Against a local server that called such a one on its file's model, the call the adapter saw named none, the SDK sent the sub-agent's request on that model, and the turn ended as any other. Whether Cursor's service also runs it on the file's model, and whether it names the model in the call, which would stop the turn, is not known.
 
 ### A turn's use comes from the service's record, which counts sub-agents
 

@@ -22,6 +22,11 @@ export function quotaStale(quota: CliQuota | undefined, now: number): boolean {
   return quota === undefined || now - Date.parse(quota.observedAt) >= QUOTA_STALE_MS;
 }
 
+/** Whether a CLI's quota can be asked for apart from a turn; Grok Build's SDK has no such answer. */
+export function readsQuota(cli: CliKind): boolean {
+  return cli !== "grok";
+}
+
 /**
  * One CLI login's quota as the runners view lists it. Runners whose reports show the same numbers
  * share a row, the first runner's report shown, since two logins rarely match to the minute and

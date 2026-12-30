@@ -67,8 +67,10 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
     },
   ],
   ["transient", { code: "PROVIDER_ERROR", message: "Provider Error" }],
+  ["transient", { code: "RATE_LIMITED", message: "Rate limited" }],
   ["transient", { code: "NETWORK_ERROR", message: "Network Error" }],
-  // A connection cut each time the SDK tried it, one that went silent, and an HTTP 500.
+  // A connection cut each time the SDK tried it, one that went silent, and the HTTP statuses that
+  // pass.
   ["transient", { code: "aborted", message: "aborted" }],
   [
     "transient",
@@ -79,6 +81,8 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
   ],
   ["transient", { code: "ABORT_ERR", message: "This operation was aborted" }],
   ["transient", { code: "unknown", message: "HTTP 500" }],
+  ["transient", { code: "unknown", message: "HTTP 408" }],
+  ["transient", { code: "unavailable", message: "HTTP 429" }],
   [
     "transient",
     {
@@ -88,6 +92,11 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
     },
   ],
   ["auth", { name: "AuthenticationError", message: "Invalid API key" }],
+  // The other 4xx, of the prompt and of the sign-in.
+  ["other", { code: "internal", message: "HTTP 400" }],
+  ["other", { code: "unknown", message: "HTTP 402" }],
+  ["other", { code: "unknown", message: "HTTP 413" }],
+  ["other", { code: "unknown", message: "API key exchange failed with status 403: Forbidden" }],
   ["other", { code: "OPENAI", message: "Request blocked" }],
   ["other", { name: "ConfigurationError", message: "Bad model name" }],
 ];

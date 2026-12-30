@@ -12,7 +12,7 @@ export type FailureKind =
 
 /**
  * The service's codes for a plan or a spending limit used up, or for a plan that is needed: those
- * the SDK answers with a call to upgrade or to pay, none of which it tries again.
+ * the SDK answers with a call to upgrade or to pay, but `RATE_LIMITED`.
  */
 const LIMIT_CODES = new Set([
   "FREE_USER_USAGE_LIMIT",
@@ -20,7 +20,6 @@ const LIMIT_CODES = new Set([
   "FREE_USER_RATE_LIMIT_EXCEEDED",
   "PRO_USER_RATE_LIMIT_EXCEEDED",
   "GENERIC_RATE_LIMIT_EXCEEDED",
-  "RATE_LIMITED",
   "RATE_LIMITED_CHANGEABLE",
   "PRO_USER_ONLY",
   "FREE_TIER_UPGRADE_REQUIRED",
@@ -50,6 +49,9 @@ const TRANSIENT_CODES = new Set([
   "RESOURCE_EXHAUSTED",
   "OPENAI_RATE_LIMIT_EXCEEDED",
   "API_KEY_RATE_LIMIT",
+  // A limit of minutes too: the SDK waits one out when the service says for how long, gives up past
+  // five minutes in all, and reports no more than the code. A plan used up is told by its words.
+  "RATE_LIMITED",
   // The service, the model's provider, or the way to either.
   "unavailable",
   "deadline_exceeded",
@@ -68,6 +70,13 @@ const TRANSIENT_CODES = new Set([
   "unknown",
 ]);
 
+/**
+ * An HTTP status that refuses the request itself, any 4xx but a timeout's and a rate limit's. The
+ * SDK gives most of them the code of an answer it can't read, `unknown` or `internal`, and the
+ * status only in the words: "HTTP 402", "API key exchange failed with status 403".
+ */
+const REFUSED_STATUS = /\b(?:HTTP|status) 4(?!08|29)\d\d\b/;
+
 /** What the service says of a failure that passes, whatever code it comes under. */
 const TRANSIENT_WORDS = /\btry again in a (?:few )?moments?\b/i;
 
@@ -78,6 +87,9 @@ export function kindOf(failure: SdkFailure): FailureKind {
   }
   if (AUTH_CODES.has(code) || failure.name === "AuthenticationError") {
     return "auth";
+  }
+  if (REFUSED_STATUS.test(failure.message)) {
+    return "other";
   }
   if (
     TRANSIENT_CODES.has(code) ||

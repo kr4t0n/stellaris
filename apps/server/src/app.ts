@@ -155,6 +155,11 @@ function loggable({ name, message, stack }: Error): object {
     : { name, message, stack };
 }
 
+/** Whether an error is the client hanging up in the middle of its body, which nobody is answered. */
+function hungUp(error: Error, c: Context): boolean {
+  return c.req.raw.signal.aborted && "code" in error && error.code === "ECONNRESET";
+}
+
 /**
  * The board server's HTTP surface: health, an authenticated API for the user and tools, the MCP
  * endpoint, and the built interface.
@@ -182,10 +187,12 @@ export function createApp(deps: AppDependencies): Hono<Env> {
     if (error instanceof MoveSourceAwayError) {
       return c.json({ error: "SOURCE_AWAY", message: error.message }, 409);
     }
-    deps.log?.error(
-      { method: c.req.method, path: c.req.path, error: loggable(error) },
-      "answered an unexpected error with a 500",
-    );
+    if (!hungUp(error, c)) {
+      deps.log?.error(
+        { method: c.req.method, path: c.req.path, error: loggable(error) },
+        "answered an unexpected error with a 500",
+      );
+    }
     return c.json({ error: "INTERNAL", message: error.message }, 500);
   });
 

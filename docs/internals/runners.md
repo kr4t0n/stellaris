@@ -313,7 +313,9 @@ A 413 closes the connection. `@hono/node-server` drops a connection whose body w
 
 `app.onError` in `app.ts` gives each kind of error a route expects its own status, such as a `BoardError` or a `ZodError`. Any other is answered 500 `INTERNAL`, and the server logs one line at the `error` level, `answered an unexpected error with a 500`, with the method, the path without its query string, and the error's name, message, and stack. The headers, the query string, and the body stay out, since they carry tokens and what people wrote.
 
-V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack; a request whose body isn't JSON is one. A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
+A client that hangs up in the middle of its body, a closed tab or a runner that stopped, is answered nothing, so the `ECONNRESET` its read ends with is not logged (`hungUp`); any other error is, whether or not its client has left. `POST /runner/enroll/poll` takes no token and has no rate limit, so it answers a body that isn't JSON 400 itself, or a stranger could fill the log.
+
+V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack; on most routes a request whose body isn't JSON is one. A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
 
 A runner that can't do what a request asks of it answers in words of its own, and those come this way too: a quota read of a CLI with no sign-in on its runner is answered 500 and logged with the runner's reason.
 

@@ -1,6 +1,6 @@
 # The board core
 
-The core in `packages/board-core`: the single writer of the data directory, its verbs, and what they keep on disk. Conventions in [AGENTS.md](../../AGENTS.md) summarise each section; this page has the detail and the incidents behind it. Where a rule concerns tasks, conversations, or governance, it is on [tasks.md](tasks.md), [conversations.md](conversations.md), or [governance.md](governance.md).
+The core in `packages/board-core`: the single writer of the data directory, its verbs, and what they keep on disk. [rules/board.md](../rules/board.md) states the rules in short; this page has the detail and the incidents behind it. Where a rule concerns tasks, conversations, or governance, it is on [tasks.md](tasks.md), [conversations.md](conversations.md), or [governance.md](governance.md).
 
 ## Verbs and storage
 

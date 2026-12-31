@@ -1,6 +1,6 @@
 # Conversations, wakes, and turns
 
-How a citizen's turns are grouped into conversations, what wakes each one, what a turn reads, and how the scheduler runs them. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. Stage wakes are on [tasks.md](tasks.md), warm sessions on [runners.md](runners.md), and what each CLI does with a steer on [adapters.md](adapters.md).
+How a citizen's turns are grouped into conversations, what wakes each one, what a turn reads, and how the scheduler runs them. [rules/conversations.md](../rules/conversations.md) states the rules in short; this page has the detail and the incidents behind it. Stage wakes are on [tasks.md](tasks.md), warm sessions on [runners.md](runners.md), and what each CLI does with a steer on [adapters.md](adapters.md).
 
 ## Conversations and digests
 

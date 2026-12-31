@@ -253,7 +253,7 @@ Release 0.5.5 and earlier don't know the kind, and refuse it wherever their sche
 
 So update the server before a runner offers it or a citizen is put on it. To go back to such a release:
 
-1. Switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, which leaves only editing `cli` by hand in its `agents/<name>/agent.json`.
+1. Switch every citizen on it to another CLI while the citizen is still active. `setAgentCli` refuses a retired one, whose two files are edited by hand once the server has stopped: `cli` in both `agents/<name>/agent.json` and its roster entry, `board/society/members/<name>.md`. On 2026-12-31 the published 0.5.4, on a board of 0.6.0's with a retired citizen on `grok`, exited with 1 until the first was changed, then started but answered `GET /api/members` 400 and `agent list` with 1 until the second was too.
 2. Resume `grok` on every runner where it is paused by itself.
 3. Take `grok` out of each runner's `STELLARIS_CLIS`, and let the runner connect once.
 4. Stop the server, and take a `grok` entry out of `quotas` in each `board/society/runners/<name>.md`, and the `quotas:` line too where `grok` was the only entry, since such a server exits with 1 on an empty one (`expected record, received null`). A turn refused for the plan's limit leaves the entry, and nothing else removes it.

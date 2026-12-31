@@ -156,7 +156,7 @@ describe("a turn", () => {
     const [created] = await place.calls();
     expect(created).toMatchObject({
       home: homeDir,
-      env: { HOME: process.env["HOME"], CURSOR_CONFIG_DIR: path.join(homeDir, ".cursor") },
+      env: { HOME: place.account, CURSOR_CONFIG_DIR: path.join(homeDir, ".cursor") },
     });
     const settings = await readFile(path.join(homeDir, ".cursor", "cli-config.json"), "utf8");
     expect(JSON.parse(settings)).toEqual({

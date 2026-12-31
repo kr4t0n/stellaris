@@ -12,6 +12,7 @@ import type {
 } from "@stellaris/runner-core";
 import type { AgentEvent, CliQuota, ModelOption } from "@stellaris/shared";
 import { readPrintQuota, type RunPrint } from "./quota.js";
+import { ownGeminiDir } from "./home.js";
 import type { SpawnAgy } from "./rpc.js";
 import {
   AntigravityAcpSession,
@@ -23,7 +24,11 @@ import {
 
 export interface AntigravityOptions {
   readonly agyPath?: string | undefined;
-  /** Where agy keeps its settings, sign-in, and conversations, in place of `~/.gemini`. */
+  /**
+   * The folder agy has in place of the account's `~/.gemini`, made as each process starts and
+   * called `.gemini`, as the quota read needs. Without one it reads the account's own, its owner's
+   * instructions and skills included.
+   */
   readonly geminiDir?: string | undefined;
   readonly model?: string | undefined;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -60,33 +65,33 @@ export class AntigravityBackend implements AgentBackend {
     return Promise.resolve(`${PENDING_SESSION_PREFIX}${randomUUID()}`);
   }
 
-  startResident(
+  async startResident(
     spec: AgentSpec,
     start: ResidentStart,
     control?: TurnControl,
   ): Promise<ResidentSession> {
-    return AntigravityAcpSession.start(this.sessionOptions(), spec, start, control);
+    return AntigravityAcpSession.start(await this.sessionOptions(), spec, start, control);
   }
 
   /** The models agy offers, asked of a server started for the question. */
-  listModels(): Promise<ModelOption[]> {
-    return listAcpModels(this.sessionOptions());
+  async listModels(): Promise<ModelOption[]> {
+    return listAcpModels(await this.sessionOptions());
   }
 
   /**
    * Whether agy is on the `PATH` and has a sign-in, from a session opened only to ask, as the
    * model list opens one; it makes no model call.
    */
-  checkSetup(): Promise<CliSetupGap | null> {
-    return checkAcpSetup(this.sessionOptions());
+  async checkSetup(): Promise<CliSetupGap | null> {
+    return checkAcpSetup(await this.sessionOptions());
   }
 
   /** The plan quota from `agy -p /usage` and `/credits`, which make no model call. */
-  readQuota(): Promise<CliQuota> {
+  async readQuota(): Promise<CliQuota> {
     const { options } = this;
     return readPrintQuota({
       ...(options.agyPath === undefined ? {} : { agyPath: options.agyPath }),
-      ...(options.geminiDir === undefined ? {} : { geminiDir: options.geminiDir }),
+      ...(await this.geminiDir()),
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.runPrint === undefined ? {} : { runPrint: options.runPrint }),
       ...(options.now === undefined ? {} : { now: options.now }),
@@ -99,7 +104,7 @@ export class AntigravityBackend implements AgentBackend {
     control?: TurnControl,
   ): Promise<TurnResult> {
     const session = await AntigravityAcpSession.start(
-      this.sessionOptions(),
+      await this.sessionOptions(),
       request.spec,
       request,
       control,
@@ -111,12 +116,22 @@ export class AntigravityBackend implements AgentBackend {
     }
   }
 
-  private sessionOptions(): AcpSessionOptions {
+  /** The folder given in place of the account's, ready for a process to start on. */
+  private async geminiDir(): Promise<{ readonly geminiDir?: string }> {
+    const { geminiDir, env, stderr } = this.options;
+    if (geminiDir === undefined) {
+      return {};
+    }
+    await ownGeminiDir(geminiDir, { ...process.env, ...env }, (line) => stderr?.(line));
+    return { geminiDir };
+  }
+
+  private async sessionOptions(): Promise<AcpSessionOptions> {
     const { options } = this;
     return {
       ...(options.spawn === undefined ? {} : { spawn: options.spawn }),
       ...(options.agyPath === undefined ? {} : { agyPath: options.agyPath }),
-      ...(options.geminiDir === undefined ? {} : { geminiDir: options.geminiDir }),
+      ...(await this.geminiDir()),
       ...(options.model === undefined ? {} : { model: options.model }),
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.stderr === undefined ? {} : { stderr: options.stderr }),

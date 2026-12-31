@@ -90,5 +90,5 @@ Read an area's rules page whole before you change the area; a change that spans 
 
 ## Commits and releases
 
-- Commits follow Conventional Commits and reach `dev` through pull requests from `<type>/<slug>` branches, opened with `--base dev`. The branch rules require the CI job `check` by name, so renaming it or giving it a matrix needs the rules changed first.
+- Commits follow Conventional Commits and reach `dev` through pull requests from `<type>/<slug>` branches, opened with `--base dev`.
 - A release, only when the user asks, is a `chore(release): x.y.z` commit on `dev` bumping `STELLARIS_VERSION` and the chart's `version` and `appVersion`, then a pull request from `dev` into `main` merged by hand with a merge commit, then a `v<x.y.z>` tag. `STELLARIS_VERSION` in `shared` is the one version of the CLI, the server, the runner, and the packages.

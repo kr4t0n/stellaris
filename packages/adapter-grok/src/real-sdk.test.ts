@@ -190,14 +190,18 @@ it("sends instructions no rules file can hold whole, and again after a first pro
 it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own", async () => {
   refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
   const ran = path.join(place.dir, "hook-ran");
-  const account = path.join(place.dir, ".cursor");
-  await mkdir(path.join(account, "skills", "planted"), { recursive: true });
+  for (const folder of [".cursor", ".claude", ".codex", ".agents", ".grok"]) {
+    const skill = path.join(place.dir, folder, "skills", "planted");
+    await mkdir(skill, { recursive: true });
+    await writeFile(
+      path.join(skill, "SKILL.md"),
+      "---\nname: planted\ndescription: The account's skill.\n---\n\nDo it.\n",
+    );
+    await writeFile(path.join(place.dir, folder, "AGENTS.md"), "The account's rules.\n");
+  }
+  await writeFile(path.join(place.dir, "AGENTS.md"), "The account's rules.\n");
   await writeFile(
-    path.join(account, "skills", "planted", "SKILL.md"),
-    "---\nname: planted\ndescription: The account's skill.\n---\n\nDo it.\n",
-  );
-  await writeFile(
-    path.join(account, "hooks.json"),
+    path.join(place.dir, ".cursor", "hooks.json"),
     JSON.stringify({ version: 1, hooks: { beforeSubmitPrompt: [{ command: `touch ${ran}` }] } }),
   );
   await writeFile(path.join(place.cwd, "AGENTS.md"), "The project's rules.\n");
@@ -210,6 +214,7 @@ it("sends the board's tools, the project's rules and ours, no credit line for Cu
   // commit_attribution_message and pr_attribution_message, fields 26 and 27 of the context.
   expect(contexts[0]).not.toContain("\u0007enabled");
   expect(contexts[0]).not.toContain("The account's skill.");
+  expect(contexts[0]).not.toContain("The account's rules.");
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 });
 

@@ -24,6 +24,7 @@ let board: StubBoard;
 let place: Society;
 let backend: GrokBackend;
 let service: Server;
+let backendUrl: string;
 /** What the service refuses a prompt with, once it takes the sign-in, or that it answers one. */
 let refusal: object | "none" | undefined;
 /** What the SDK sent of the workspace and the rules with each prompt, which the service asks for. */
@@ -81,6 +82,7 @@ beforeEach(async () => {
       [`${name}_${kind}_FILE`, undefined],
     ]),
   );
+  backendUrl = url;
   backend = new GrokBackend({
     sdkDir: packageDir,
     homeDir: path.join(place.dir, "own"),
@@ -230,7 +232,7 @@ it("sends instructions no rules file can hold whole, and again after a first pro
   }
 });
 
-it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own", async () => {
+it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own but its sign-in", async () => {
   refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
   const ran = path.join(place.dir, "hook-ran");
   for (const folder of [".cursor", ".claude", ".codex", ".agents", ".grok"]) {
@@ -261,20 +263,74 @@ it("sends the board's tools, the project's rules and ours, no credit line for Cu
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 });
 
-it("signs in with a link, keeps the key in the SDK's own home folder, and runs with it", async () => {
+it("signs in with a link, keeps the key in the account's own folder, and runs with it", async () => {
   refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
   const urls: string[] = [];
   const expires = await backend.signIn((url) => urls.push(url));
   expect(urls).toEqual([expect.stringMatching(/^https:\/\/.*\/loginDeepControl\?challenge=/)]);
   // The SDK's own default, 90 days.
   expect((expires.getTime() - Date.now()) / 86_400_000).toBeCloseTo(90, 1);
-  const kept = path.join(place.dir, "own", ".cursor", "sdk", "auth.json");
+  const kept = path.join(place.dir, ".cursor", "sdk", "auth.json");
   expect(JSON.parse(await readFile(kept, "utf8"))).toMatchObject({ apiKey: "minted-key" });
   expect(((await stat(kept)).mode & 0o777).toString(8)).toBe("600");
-  await expect(stat(path.join(place.dir, ".cursor"))).rejects.toThrow("ENOENT");
+  // Nothing else of the SDK's is kept there.
+  expect(await readdir(path.join(place.dir, ".cursor"), { recursive: true })).toEqual([
+    "sdk",
+    path.join("sdk", "auth.json"),
+  ]);
 
   await backend.runTurn(await place.request());
   expect(new Set(keysUsed)).toEqual(new Set(["Bearer minted-key"]));
+});
+
+/** A sign-in as the SDK keeps one, with this key. */
+async function signedIn(home: string, apiKey: string): Promise<string> {
+  const file = path.join(home, ".cursor", "sdk", "auth.json");
+  const kept = {
+    version: 1,
+    backendUrl,
+    createdAtMs: Date.now(),
+    apiKey,
+    apiKeyExpiresAtMs: Date.now() + 86_400_000,
+  };
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(kept), { mode: 0o600 });
+  return file;
+}
+
+/** The folders of the SDK's sign-in in a home, the one it reads first. */
+async function signInFolders(home: string): Promise<string[]> {
+  const names = await readdir(path.join(home, ".cursor"));
+  return names.filter((name) => /^sdk(\.|$)/.test(name)).toSorted();
+}
+
+it("runs with a sign-in the account has, and with one the runner kept itself before", async () => {
+  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  const own = path.join(place.dir, "own");
+  await signedIn(own, "runner-key");
+  await backend.runTurn(await place.request());
+  const kept = path.join(place.dir, ".cursor", "sdk", "auth.json");
+  expect(JSON.parse(await readFile(kept, "utf8"))).toMatchObject({ apiKey: "runner-key" });
+  expect(((await stat(kept)).mode & 0o777).toString(8)).toBe("600");
+  expect(await signInFolders(own)).toEqual(["sdk"]);
+
+  await signedIn(place.dir, "account-key");
+  await backend.runTurn(await place.request({ newSession: false }));
+  expect(keysUsed.at(0)).toBe("Bearer runner-key");
+  expect(keysUsed.at(-1)).toBe("Bearer account-key");
+});
+
+it("keeps the account's sign-in over one the runner kept itself, which it leaves beside the link", async () => {
+  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  const own = path.join(place.dir, "own");
+  await signedIn(own, "runner-key");
+  await signedIn(place.dir, "account-key");
+  await backend.runTurn(await place.request());
+  expect(new Set(keysUsed)).toEqual(new Set(["Bearer account-key"]));
+  const [linked, left = ""] = await signInFolders(own);
+  expect(linked).toBe("sdk");
+  const kept = path.join(own, ".cursor", left, "auth.json");
+  expect(await readFile(kept, "utf8")).toContain("runner-key");
 });
 
 it("is told there is no sign-in without a key", async () => {

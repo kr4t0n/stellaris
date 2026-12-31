@@ -1,11 +1,11 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { constants, copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CLI_ENV } from "@stellaris/runner-core";
+import { accountHome, CLI_ENV, linkTo } from "@stellaris/runner-core";
 import { RUNNER_TOKEN_ENV } from "@stellaris/shared";
 import type { SDKMessage } from "@cursor/sdk";
 import { isDict } from "./json.js";
@@ -36,7 +36,8 @@ export interface SdkProcessOptions {
   readonly sdkDir: string;
   /**
    * The home folder the SDK has in place of the account's, whose settings, hooks, and skills it
-   * would load: it holds the sign-in and the one setting of ours. Commands keep the account's.
+   * would load: it holds the one setting of ours, and a link to the account's sign-in. Commands
+   * keep the account's.
    */
   readonly homeDir: string;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -93,7 +94,7 @@ const SETTINGS = JSON.stringify({
   attribution: { attributeCommitsToAgent: false, attributePRsToAgent: false },
 });
 
-/** Where the SDK keeps its settings and its sign-in, in the home folder it is given. */
+/** Where the SDK keeps its settings, in the home folder it is given. */
 function configDir(homeDir: string): string {
   return path.join(homeDir, ".cursor");
 }
@@ -108,6 +109,47 @@ async function writeSettings(homeDir: string): Promise<void> {
   const staged = `${file}.${randomUUID()}`;
   await writeFile(staged, SETTINGS);
   await rename(staged, file);
+}
+
+/** Where the SDK keeps its sign-in, in a home folder. */
+export function signInDir(home: string): string {
+  return path.join(configDir(home), "sdk");
+}
+
+/**
+ * Links the folder of the SDK's sign-in to the account's, which every use of the SDK there shares.
+ * The folder is linked because the SDK puts a new file in the old one's place, which would take a
+ * link to the file alone with it.
+ */
+async function shareSignIn(options: SdkProcessOptions): Promise<void> {
+  const own = signInDir(options.homeDir);
+  const account = signInDir(accountHome({ ...process.env, ...options.env }));
+  await mkdir(account, { recursive: true, mode: 0o700 });
+  if (await linkTo(own, account)) {
+    return;
+  }
+  // Stellaris 0.6.0 kept the runner's sign-in in a folder here. Processes start side by side, so
+  // the one that moves the folder aside is the one that carries its sign-in over.
+  const aside = `${own}.${randomUUID()}`;
+  const moved = await rename(own, aside).then(
+    () => true,
+    () => false,
+  );
+  if (moved) {
+    const [from, to] = [path.join(aside, "auth.json"), path.join(account, "auth.json")];
+    const carried = await copyFile(from, to, constants.COPYFILE_EXCL).then(
+      () => true,
+      () => false,
+    );
+    if (carried) {
+      await rm(aside, { recursive: true });
+    } else {
+      options.stderr?.(
+        `the account has a sign-in of its own, so the runner's was left in ${aside}`,
+      );
+    }
+  }
+  await linkTo(own, account);
 }
 
 /**
@@ -184,6 +226,7 @@ export class SdkProcess {
       throw new Error(gap);
     }
     await writeSettings(options.homeDir);
+    await shareSignIn(options);
     const script = options.childPath ?? fileURLToPath(new URL("./child.js", import.meta.url));
     const child = fork(script, [], {
       cwd,

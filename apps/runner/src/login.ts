@@ -1,5 +1,5 @@
-import { GrokBackend, installSdk } from "@stellaris/adapter-grok";
-import { RunnerLayout } from "@stellaris/runner-core";
+import { GrokBackend, installSdk, signInDir } from "@stellaris/adapter-grok";
+import { accountHome, RunnerLayout } from "@stellaris/runner-core";
 import { loadRunnerConfig } from "@stellaris/shared";
 
 /** The variables whose key the SDK takes before the one a sign-in keeps. */
@@ -30,7 +30,8 @@ export async function login(
     const expires = await new GrokBackend(grok).signIn((url) => {
       console.log(`Open this link in any browser and approve the sign-in:\n\n  ${url}\n`);
     });
-    console.log(`Signed in until ${expires.toISOString()}. The key is kept in ${grok.homeDir}.`);
+    const kept = signInDir(accountHome(env));
+    console.log(`Signed in until ${expires.toISOString()}. The key is kept in ${kept}.`);
   } catch (error) {
     console.error(`Not signed in: ${error instanceof Error ? error.message : String(error)}`);
     return 1;

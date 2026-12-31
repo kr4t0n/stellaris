@@ -136,11 +136,12 @@ describe("stellaris-runner login grok", () => {
     const { code, output } = await run(["login", "grok"]);
     expect(code).toBe(0);
     expect(output).toMatch(/approve the sign-in:\n\n {2}https:\/\/\S+\/loginDeepControl\?\S+\n\n/);
-    const home = path.join(dataDir, "grok", "home");
     expect(output).toMatch(/Signed in until \d{4}-\d\d-\d\dT[\d:.]+Z\. /);
+    // The account's, which every use of the SDK there shares.
+    const home = path.join(root, "home", ".cursor", "sdk");
     expect(output).toContain(`The key is kept in ${home}.\n`);
     expect(output).not.toContain("minted-key");
-    const kept = await readFile(path.join(home, ".cursor", "sdk", "auth.json"), "utf8");
+    const kept = await readFile(path.join(home, "auth.json"), "utf8");
     expect(JSON.parse(kept)).toMatchObject({ apiKey: "minted-key" });
   });
 

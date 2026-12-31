@@ -1288,6 +1288,8 @@ export class ClaudeAgentBackend implements AgentBackend {
       // the machine can read. The SDK's default since 0.3.333, set all the same so no later default
       // moves it; it needs Claude Code 2.1.326 or newer, which the SDK bundles and the runner runs.
       mcpServersDelivery: "initialize",
+      // The same way, from 2.1.327. The SDK's default is still the command line, and deprecated.
+      settingsDelivery: "initialize",
       strictMcpConfig: true,
       // Every permission is granted; the SDK accepts bypass mode only with the explicit flag.
       permissionMode,

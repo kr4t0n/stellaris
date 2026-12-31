@@ -106,9 +106,10 @@ describe("the board token a Claude turn starts with", () => {
     expect(started.runnerToken).toBeNull();
   });
 
-  it("names the board's server in the initialize request on the CLI's input, never its command line", async () => {
+  it("names the board's server and the settings on the CLI's input, never its command line", async () => {
     const started = await startStandIn();
     expect(started.args).not.toContain("--mcp-config");
+    expect(started.args).not.toContain("--settings");
     expect(started.args.join(" ")).not.toContain("127.0.0.1:4700");
     const initialize = InitializeSchema.parse(JSON.parse(started.input));
     expect(initialize.request.mcpServers?.board.url).toBe("http://127.0.0.1:4700/mcp");

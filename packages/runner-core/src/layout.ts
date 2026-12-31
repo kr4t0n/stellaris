@@ -72,7 +72,7 @@ export class RunnerLayout {
 
   /**
    * What Grok Build keeps: the SDK the runner installs, the home folder the SDK has in place of
-   * the account's, with its sign-in, and the sessions.
+   * the account's, and the sessions.
    */
   get grok(): { readonly sdkDir: string; readonly homeDir: string; readonly stateDir: string } {
     const kept = path.join(this.root, "grok");

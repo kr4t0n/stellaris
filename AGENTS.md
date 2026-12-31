@@ -58,7 +58,7 @@ Read an area's rules page whole before you change the area; a change that spans 
 - `board-core` alone writes the data directory. A new write goes through it, under its lock, with `writeFileAtomic` ([board](./docs/rules/board.md)).
 - The board never writes an `@` into a post of its own: it would wake whoever it names ([board](./docs/rules/board.md)).
 - A new route answers a request with no token 401, parses every name and id in its path before it reads a file, and caps the body it reads with `limitBody` ([runners](./docs/rules/runners.md)).
-- A token never goes on a command line, into a query string, or into a committed fixture ([adapters](./docs/rules/adapters.md)).
+- A token never goes on a command line, into a query string, or into a committed fixture ([adapters](./docs/rules/adapters.md), [interface](./docs/rules/interface.md)).
 - Nothing may trigger Claude Code's own `quota_check`, which is billed ([runners](./docs/rules/runners.md)).
 - Only types are imported from `@cursor/sdk`, and nothing published may hold it, by its licence ([adapters](./docs/rules/adapters.md)).
 - State is keyed by conversation, never by citizen or scope, since a citizen can be in several turns at once ([conversations](./docs/rules/conversations.md)).

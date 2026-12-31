@@ -87,7 +87,7 @@ docs/              guides, the code's rules and internals by area, and the desig
 data/              runtime data, ignored by git
 ```
 
-[AGENTS.md](./AGENTS.md#packages) describes each package in full.
+[AGENTS.md](./AGENTS.md#packages) says what each package does.
 
 ## Prerequisites
 

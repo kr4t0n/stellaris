@@ -1,7 +1,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { constants, copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -129,26 +129,50 @@ async function shareSignIn(options: SdkProcessOptions): Promise<void> {
     return;
   }
   // Stellaris 0.6.0 kept the runner's sign-in in a folder here. Processes start side by side, so
-  // the one that moves the folder aside is the one that carries its sign-in over.
+  // the account has the sign-in before the link can take the folder's place.
+  const refused = await copyNew(path.join(own, "auth.json"), path.join(account, "auth.json"));
+  if (refused !== null && refused !== "ENOENT" && refused !== "EEXIST") {
+    options.stderr?.(
+      `the runner's own sign-in stays in ${own}, since copying it to ${account} failed (${refused})`,
+    );
+    return;
+  }
   const aside = `${own}.${randomUUID()}`;
+  await mkdir(aside, { mode: 0o700 });
+  // Only a folder can take a folder's place: another process's link stays where it is.
   const moved = await rename(own, aside).then(
     () => true,
     () => false,
   );
-  if (moved) {
-    const [from, to] = [path.join(aside, "auth.json"), path.join(account, "auth.json")];
-    const refused = await copyFile(from, to, constants.COPYFILE_EXCL).then(
-      () => null,
-      (error: NodeJS.ErrnoException) => error.code ?? error.message,
-    );
-    if (refused === null || refused === "ENOENT") {
-      await rm(aside, { recursive: true });
-    } else {
-      const why = refused === "EEXIST" ? "the account has one" : `copying it failed (${refused})`;
-      options.stderr?.(`the runner's own sign-in was left in ${aside}, since ${why}`);
-    }
-  }
   await linkTo(own, account);
+  if (!moved) {
+    await rmdir(aside);
+    return;
+  }
+  const [left, shared] = await Promise.all(
+    [aside, account].map((folder) => readFile(path.join(folder, "auth.json")).catch(() => null)),
+  );
+  if (!left || shared?.equals(left) === true) {
+    await rm(aside, { recursive: true });
+  } else {
+    options.stderr?.(
+      `the runner's own sign-in was left in ${aside}, since the account has one of its own`,
+    );
+  }
+}
+
+/** Copies a file to where there is none, at once whole, or gives the code of what refused it. */
+async function copyNew(from: string, to: string): Promise<string | null> {
+  const staged = `${to}.${randomUUID()}`;
+  try {
+    await copyFile(from, staged);
+    await link(staged, to);
+    return null;
+  } catch (error) {
+    return error instanceof Error && "code" in error ? String(error.code) : String(error);
+  } finally {
+    await rm(staged, { force: true });
+  }
 }
 
 /**

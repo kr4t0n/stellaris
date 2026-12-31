@@ -1,4 +1,7 @@
-import type { ModelListItem, Run, SDKAgent } from "@cursor/sdk";
+import { syncBuiltinESMExports } from "node:module";
+import os from "node:os";
+import type { ModelListItem, Run, RunResult, SDKAgent } from "@cursor/sdk";
+import type { SqliteLocalAgentStore } from "@cursor/sdk/sqlite";
 import type {
   Answer,
   FromSdk,
@@ -18,10 +21,11 @@ import type {
  * nothing of the package as it runs, since it is started as a file of its own.
  */
 
-type Sdk = typeof import("@cursor/sdk");
+type Sdk = typeof import("@cursor/sdk") & typeof import("@cursor/sdk/sqlite");
 
 let sdk: Sdk | undefined;
 let agent: SDKAgent | undefined;
+let store: SqliteLocalAgentStore | undefined;
 /** The prompt in flight, from the moment it is sent; a steer or a cancel waits for its run. */
 let running: Promise<Run> | undefined;
 /** Whether the next prompt is the first since the session was resumed. */
@@ -38,7 +42,24 @@ function failureOf(error: unknown): SdkFailure {
     return { message: String(error) };
   }
   const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
-  return { message: error.message, name: error.name, ...(code === undefined ? {} : { code }) };
+  const sqlite = sqliteCodeOf(error);
+  return {
+    message: error.message,
+    name: error.name,
+    ...(code === undefined ? {} : { code }),
+    ...(sqlite === undefined ? {} : { sqlite }),
+  };
+}
+
+/** The result code of Node's SQLite, which the SDK keeps only as the cause of an error of its own. */
+function sqliteCodeOf(error: unknown): number | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  // The low byte is the primary code of an extended one.
+  return "errcode" in error && typeof error.errcode === "number"
+    ? error.errcode & 0xff
+    : sqliteCodeOf(error.cause);
 }
 
 function loaded(): Sdk {
@@ -55,8 +76,32 @@ function opened(): SDKAgent {
   return agent;
 }
 
+/**
+ * Gives the SDK a home folder of its own. It asks Node for the account's, with no option to name
+ * another, and the commands the agent runs, git among them, need the account's in `HOME`.
+ */
+async function load(entry: string, homeDir: string): Promise<void> {
+  Object.assign(os, { homedir: () => homeDir });
+  syncBuiltinESMExports();
+  sdk = { ...(await import(entry)), ...(await import(new URL("sqlite.js", entry).href)) };
+}
+
+async function login(): Promise<number> {
+  const { apiKeyExpiresAtMs } = await loaded().Cursor.auth.login({
+    openBrowser: false,
+    onLoginUrl: (url) => tell({ type: "login-url", url }),
+  });
+  return apiKeyExpiresAtMs;
+}
+
 async function open(request: OpenRequest): Promise<void> {
-  const { Agent, JsonlLocalAgentStore } = loaded();
+  const { Agent, SqliteLocalAgentStore } = loaded();
+  // The SDK shows each message only once its store holds it, and its other one, of JSONL files,
+  // writes the whole session's messages again for each.
+  store = await SqliteLocalAgentStore.open({
+    workspaceRef: request.cwd,
+    stateRoot: request.storeDir,
+  });
   const options = {
     model: { id: request.model.id, params: request.model.params.map((each) => ({ ...each })) },
     mcpServers: {
@@ -69,11 +114,11 @@ async function open(request: OpenRequest): Promise<void> {
     local: {
       cwd: request.cwd,
       dirs: [...request.rulesDirs],
-      // The workspace's own rules and settings and our folders': neither a parent folder's nor
-      // the account's.
+      // The workspace's own rules and settings and our folders', none of a parent folder's, and
+      // the user's from the home folder of our own, the only source the SDK's attribution has.
       loadParentRules: false,
-      settingSources: ["project" as const],
-      store: new JsonlLocalAgentStore(request.storeDir),
+      settingSources: ["project" as const, "user" as const],
+      store,
     },
   };
   agent = request.newSession
@@ -82,6 +127,27 @@ async function open(request: OpenRequest): Promise<void> {
   resumed = !request.newSession;
 }
 
+/** Ends the session, with the commands its turns left running. */
+async function close(): Promise<void> {
+  const ending = agent;
+  const kept = store;
+  agent = undefined;
+  store = undefined;
+  await ending?.[Symbol.asyncDispose]();
+  await kept?.dispose();
+}
+
+function endOf(end: RunResult): PromptEnd {
+  return {
+    status: end.status,
+    ...(end.result === undefined ? {} : { result: end.result }),
+    ...(end.structuredOutput === undefined ? {} : { structured: end.structuredOutput }),
+    ...(end.error === undefined ? {} : { error: end.error }),
+    ...(end.usage === undefined ? {} : { usage: end.usage }),
+  };
+}
+
+/** Runs one prompt to its end, or throws when the SDK takes none, before any model call. */
 async function prompt(request: PromptRequest): Promise<PromptEnd> {
   // A run that a killed process left open would refuse the session's next prompt; forced, the
   // prompt ends that run first.
@@ -105,14 +171,10 @@ async function prompt(request: PromptRequest): Promise<PromptEnd> {
     } catch {
       // The run's end below says what cut its stream off.
     }
-    const end = await run.wait();
-    return {
-      status: end.status,
-      ...(end.result === undefined ? {} : { result: end.result }),
-      ...(end.structuredOutput === undefined ? {} : { structured: end.structuredOutput }),
-      ...(end.error === undefined ? {} : { error: end.error }),
-      ...(end.usage === undefined ? {} : { usage: end.usage }),
-    };
+    // A refusal says that the prompt never ran, so whatever fails a run is how it ended.
+    return await run
+      .wait()
+      .then(endOf, (error: unknown) => ({ status: "error", error: failureOf(error) }));
   } finally {
     running = undefined;
   }
@@ -151,8 +213,10 @@ async function act(request: NumberedRequest): Promise<Answer> {
       return { to: "usage", value: await usage() };
     case "models":
       return { to: "models", value: (await loaded().Cursor.models.list()).map(listed) };
+    case "login":
+      return { to: "login", value: await login() };
     case "load":
-      sdk = await import(request.entry);
+      await load(request.entry, request.homeDir);
       break;
     case "open":
       await open(request);
@@ -164,9 +228,7 @@ async function act(request: NumberedRequest): Promise<Answer> {
       await loaded().Cursor.me();
       break;
     case "close":
-      // Ends the commands the session's turns left running, too.
-      await agent?.[Symbol.asyncDispose]();
-      agent = undefined;
+      await close();
       break;
   }
   return { to: "done" };
@@ -191,7 +253,7 @@ const LET_GO_MS = 5_000;
 process.on("disconnect", () => {
   setTimeout(() => process.exit(0), LET_GO_MS).unref();
   void (async () => {
-    await agent?.[Symbol.asyncDispose]().catch(() => undefined);
+    await close().catch(() => undefined);
     process.exit(0);
   })();
 });

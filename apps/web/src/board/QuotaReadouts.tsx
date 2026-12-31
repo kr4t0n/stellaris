@@ -20,6 +20,7 @@ import {
   quotaRowState,
   quotaRows,
   quotaStale,
+  readsQuota,
   quotaWords,
   windowReading,
 } from "./quota.js";
@@ -116,7 +117,7 @@ export function PlanQuota({ runners, now }: { runners: readonly Runner[]; now: n
       if (runner.status !== "connected") {
         continue;
       }
-      for (const cli of runner.clis) {
+      for (const cli of runner.clis.filter(readsQuota)) {
         const key = `${runner.name}/${cli}`;
         if (asked.current.has(key) || !quotaStale(runner.quotas?.[cli], Date.now())) {
           continue;
@@ -127,7 +128,11 @@ export function PlanQuota({ runners, now }: { runners: readonly Runner[]; now: n
     }
   }, [runners, read]);
 
-  const connected = runners.filter((runner) => runner.status === "connected");
+  const readable = runners
+    .filter((runner) => runner.status === "connected")
+    .flatMap((runner) =>
+      runner.clis.filter(readsQuota).map((cli) => ({ runner: runner.name, cli })),
+    );
   const rows = quotaRows(runners);
   if (rows.length === 0) {
     return null;
@@ -139,12 +144,10 @@ export function PlanQuota({ runners, now }: { runners: readonly Runner[]; now: n
         {/* Pulled right by its own padding, so its words end where the rows' right column does. */}
         <Button
           className="-mr-3"
-          disabled={connected.length === 0 || reading.size > 0}
+          disabled={readable.length === 0 || reading.size > 0}
           onClick={() => {
-            for (const runner of connected) {
-              for (const cli of runner.clis) {
-                read({ runner: runner.name, cli });
-              }
+            for (const each of readable) {
+              read(each);
             }
           }}
         >

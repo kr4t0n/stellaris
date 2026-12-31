@@ -91,3 +91,20 @@ it("runs the version its tests and types are pinned to", async () => {
   // The SDK's licence keeps it out of what is published, which takes a package's dependencies.
   expect(manifest).not.toHaveProperty(["dependencies", "@cursor/sdk"]);
 });
+
+describe("signing in", () => {
+  it("gives the link, waits for the user, and answers when the key expires, without the key", async () => {
+    const said: string[] = [];
+    const backend = await place.backend({ lines: [] }, { stderr: (line) => said.push(line) });
+    const expires = await backend.signIn((url) => said.push(url));
+    expect(expires).toEqual(new Date("2027-03-30T00:00:00.000Z"));
+    expect(said).toEqual(["https://cursor.com/loginDeepControl?challenge=c"]);
+    expect(await place.calls()).toEqual([{ call: "login", openBrowser: false }]);
+  });
+
+  it("says why one did not go through", async () => {
+    const login = { name: "AuthenticationError", msg: "Login was not completed" };
+    const backend = await place.backend({ lines: [], login });
+    await expect(backend.signIn(() => undefined)).rejects.toThrow("Login was not completed");
+  });
+});

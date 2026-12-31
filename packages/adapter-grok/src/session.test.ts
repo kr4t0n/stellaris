@@ -2,12 +2,18 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { ResumeError, TransientError, TurnControl, type TurnRequest } from "@stellaris/runner-core";
+import {
+  ResumeError,
+  TransientError,
+  TurnControl,
+  type TurnRequest,
+  type TurnResult,
+} from "@stellaris/runner-core";
 import { RUNNER_TOKEN_ENV, type AgentEvent } from "@stellaris/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitRules } from "./session.js";
 import { closedUrl, startStubBoard, type StubBoard } from "./testing/board.js";
-import type { Line } from "./testing/fake-sdk.js";
+import type { Failure, Line } from "./testing/fake-sdk.js";
 import {
   CHILD,
   parseLine,
@@ -111,7 +117,7 @@ const failed = async (error: object): Promise<unknown> => {
 
 describe("a turn", () => {
   it("runs one prompt in a process of its own and reports what it said, used, and cost", async () => {
-    const backend = await place.backend({ lines: reports(), usage: [record(160, 12, 60, 25)] });
+    const backend = await place.backend({ lines: reports(), usage: [record(100, 12, 60, 25)] });
     const seen: AgentEvent[] = [];
     const result = await backend.runTurn(await place.request(), (event) => seen.push(event));
 
@@ -136,10 +142,26 @@ describe("a turn", () => {
       mcpServers: {
         board: { type: "http", url: board.url, headers: { Authorization: "Bearer turn-token" } },
       },
-      local: { cwd: place.cwd, loadParentRules: false, settingSources: ["project"] },
+      local: { cwd: place.cwd, loadParentRules: false, settingSources: ["project", "user"] },
     });
     expect(sent).toMatchObject({ call: "send", text: "Do the work.", outputSchema: {} });
-    expect(rest.map(({ call: name }) => name)).toEqual(["getUsage", "dispose"]);
+    expect(rest.map(({ call: name }) => name)).toEqual(["getUsage", "dispose", "store-dispose"]);
+  });
+
+  it("gives the SDK a home folder of its own, and the commands it runs the account's", async () => {
+    vi.stubEnv("CURSOR_CONFIG_DIR", "/etc/cursor");
+    const homeDir = path.join(place.dir, "own");
+    const backend = await place.backend({ lines: reports() }, { homeDir });
+    await backend.runTurn(await place.request());
+    const [created] = await place.calls();
+    expect(created).toMatchObject({
+      home: homeDir,
+      env: { HOME: process.env["HOME"], CURSOR_CONFIG_DIR: path.join(homeDir, ".cursor") },
+    });
+    const settings = await readFile(path.join(homeDir, ".cursor", "cli-config.json"), "utf8");
+    expect(JSON.parse(settings)).toEqual({
+      attribution: { attributeCommitsToAgent: false, attributePRsToAgent: false },
+    });
   });
 
   it("keeps the runner's token out of the process, and the turn's off its command line and environment", async () => {
@@ -277,6 +299,13 @@ describe("a turn", () => {
     expect(await place.calls()).toEqual([]);
   });
 
+  it("lets a sub-agent run on Grok 4.5 by the name the tool that starts one has for it", async () => {
+    const [, ...rest] = reports();
+    const lines: Line[] = [{ k: "run" }, task("1", "cursor-grok-4.5-high-fast"), ...rest];
+    const result = await (await place.backend({ lines })).runTurn(await place.request());
+    expect(result).toMatchObject({ exitReason: "completed", status: STATUS });
+  });
+
   it("stops the turn when a sub-agent starts on another company's model", async () => {
     const backend = await place.backend({
       lines: [
@@ -378,7 +407,7 @@ describe("a session", () => {
 
   it("tries a resume again that the SDK refused for its own reason, and drops nothing for a sign-in", async () => {
     await (await place.backend({ lines: reports() })).runTurn(await place.request());
-    const resume = async (failure: { code: string; msg: string }): Promise<unknown> => {
+    const resume = async (failure: Failure): Promise<unknown> => {
       const backend = await place.backend({ lines: [{ k: "threw", v: failure }] });
       return backend.runTurn(await place.request(later)).catch((error: unknown) => error);
     };
@@ -389,6 +418,78 @@ describe("a session", () => {
       message: "Not logged in to Grok Build: Invalid User API Key",
     });
     expect(await resume({ code: "unavailable", msg: "away" })).toBeInstanceOf(TransientError);
+    const locked = await resume({ code: "ERR_SQLITE_ERROR", msg: "locked", errcode: 5 });
+    expect(locked).not.toBeInstanceOf(ResumeError);
+    expect(locked).toMatchObject({ message: "locked" });
+  });
+
+  /** A turn whose session opens and whose prompt the SDK refuses. */
+  async function refusedPrompt(
+    failure: Failure,
+    more: Partial<TurnRequest> = later,
+  ): Promise<TurnResult> {
+    const backend = await place.backend({ lines: [{ k: "open" }, { k: "threw", v: failure }] });
+    return backend.runTurn(await place.request(more));
+  }
+
+  it("tries a resume again whose store the SDK can't read once it is sent the prompt, and keeps one the machine held up", async () => {
+    const missing = { name: "UnknownAgentError", msg: "Corrupt local agent checkpoint" };
+    // Nothing is saved yet to resume, so there is nothing to give up.
+    expect((await refusedPrompt(missing, {})).resumeFailed).toBeUndefined();
+    for (const failure of [missing, { ...missing, errcode: 11 }, { ...missing, errcode: 26 }]) {
+      expect(await refusedPrompt(failure)).toMatchObject({
+        exitReason: "error",
+        error: missing.msg,
+        resumeFailed: "retry",
+      });
+    }
+    // SQLITE_BUSY, its extended SQLITE_BUSY_RECOVERY, SQLITE_READONLY, and SQLITE_FULL.
+    for (const errcode of [5, 261, 8, 13]) {
+      const held = await refusedPrompt({ ...missing, errcode });
+      expect(held).toMatchObject({ exitReason: "error", error: missing.msg });
+      expect(held.resumeFailed).toBeUndefined();
+    }
+    const signIn = await refusedPrompt({ code: "unauthenticated", msg: "Invalid User API Key" });
+    expect(signIn.resumeFailed).toBeUndefined();
+  });
+
+  it("gives up no session that has run a prompt since it was resumed", async () => {
+    await (await place.backend({ lines: reports() })).runTurn(await place.request());
+    const threw: Line = { k: "threw", v: { name: "UnknownAgentError", msg: "Corrupt" } };
+    const backend = await place.backend({ lines: [...reports(), threw] });
+    const { spec, ...start } = await place.request(later);
+    const session = await backend.startResident(spec, start);
+    try {
+      expect((await session.runTurn("One.")).exitReason).toBe("completed");
+      const second = await session.runTurn("Two.");
+      expect(second).toMatchObject({ exitReason: "error", error: "Corrupt" });
+      expect(second.resumeFailed).toBeUndefined();
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("counts a turn from the service's record as it came, whose input leaves the cached tokens out", async () => {
+    // A live turn's own count, and the record once it also held two small requests of the SDK's.
+    const ran = { inputTokens: 62_218, outputTokens: 624, cacheReadTokens: 43_520 };
+    const kept = { inputTokens: 26_638, outputTokens: 706, cacheReadTokens: 43_520 };
+    const backend = await place.backend({
+      lines: says("", {
+        structured: STATUS,
+        usage: { ...ran, cacheWriteTokens: 0, totalTokens: 62_842 },
+      }),
+      usage: [
+        {
+          usage: { ...kept, cacheWriteTokens: 0, totalTokens: 70_864 },
+          cost: { rawCostCents: 6.5487, chargedCents: 6.5487 },
+          runs: [],
+        },
+      ],
+    });
+    const result = await backend.runTurn(await place.request());
+    expect(result).toMatchObject({ usage: kept, sessionUsage: kept });
+    expect(result.costUsd).toBeCloseTo(0.065487);
+    expect((await place.calls()).filter(({ call: name }) => name === "getUsage")).toHaveLength(1);
   });
 
   it("counts a resumed turn from the board's totals, and one the record lags behind by its own requests", async () => {
@@ -401,7 +502,7 @@ describe("a session", () => {
     // Behind at first, then with a sub-agent's 300 on top of the prompt's own.
     const caughtUp = await place.backend({
       lines: reports(),
-      usage: [record(160, 12, 60, 25), record(560, 32, 160, 40)],
+      usage: [record(100, 12, 60, 25), record(400, 32, 160, 40)],
     });
     const second = await caughtUp.runTurn(await place.request(soFar));
     expect(second.usage).toMatchObject({
@@ -412,7 +513,7 @@ describe("a session", () => {
     expect(second.costUsd).toBeCloseTo(0.15);
     expect(second.sessionCostUsd).toBeCloseTo(0.4);
 
-    const behind = await place.backend({ lines: reports(), usage: [record(160, 12, 60, 25)] });
+    const behind = await place.backend({ lines: reports(), usage: [record(100, 12, 60, 25)] });
     const third = await behind.runTurn(await place.request(soFar));
     expect(third).toMatchObject({
       usage: { inputTokens: 40, outputTokens: 10, cacheReadTokens: 60 },
@@ -426,7 +527,7 @@ describe("a session", () => {
     await (await place.backend({ lines: reports() })).runTurn(await place.request());
     const known = await place.backend({
       lines: reports(),
-      usage: [record(1_000, 50, 600, 90), record(1_100, 60, 660, 95)],
+      usage: [record(400, 50, 600, 90), record(440, 60, 660, 95)],
     });
     const result = await known.runTurn(await place.request(later));
     expect(result).toMatchObject({
@@ -450,7 +551,7 @@ describe("a warm session", () => {
   it("keeps its process and session between turns, checks the board before each, and closes both", async () => {
     const backend = await place.backend({
       lines: [...reports(), ...reports()],
-      usage: [record(100, 10, 60), record(200, 20, 120)],
+      usage: [record(40, 10, 60), record(80, 20, 120)],
     });
     const { spec, prompt, ...start } = await place.request();
     const session = await backend.startResident(spec, start);
@@ -470,6 +571,7 @@ describe("a warm session", () => {
       "send",
       "getUsage",
       "dispose",
+      "store-dispose",
     ]);
     await expect(session.runTurn("Late.")).rejects.toThrow("the resident session has ended");
   });

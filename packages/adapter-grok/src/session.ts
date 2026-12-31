@@ -19,6 +19,7 @@ import {
   CliQuotaSchema,
   type AgentEvent,
   type CliQuota,
+  type ResumeFailure,
   type TurnExitReason,
   type TurnStatus,
   type Usage,
@@ -26,7 +27,7 @@ import {
 import type { SDKMessage } from "@cursor/sdk";
 import { checkBoard } from "./board.js";
 import { jsonObject } from "./json.js";
-import { brokeSchema, kindOf, wordsOf } from "./failures.js";
+import { brokeSchema, kindOf, refusesSession, wordsOf } from "./failures.js";
 import { modelChoice, OFFERED_NAMES, offersSubagent, takesOutputSchema } from "./models.js";
 import type { ModelChoice, PromptEnd } from "./protocol.js";
 import { SdkProcess, SdkRefusal, within, type SdkProcessOptions } from "./sdk-process.js";
@@ -86,7 +87,7 @@ function rulesOf(instructions: string): string {
     "",
     "## Sub-agents",
     "",
-    `Start a sub-agent only on ${OFFERED_NAMES}. A turn that starts one on any other model is stopped.`,
+    `Start a sub-agent only on ${OFFERED_NAMES}, by the names its tool lists them under, such as cursor-grok-4.5-high. A turn that starts one on any other model is stopped.`,
     "",
   ].join("\n");
 }
@@ -155,6 +156,8 @@ interface TurnRun {
   readonly cutting: AbortController;
   /** The model outside the offered ones that a sub-agent started on. */
   subagentModel: string | undefined;
+  /** Whether the SDK refused the turn's prompt for the saved session, which it reads only then. */
+  resumeRefused: boolean;
 }
 
 /**
@@ -169,6 +172,8 @@ export class GrokSession implements ResidentSession {
   private closed = false;
   /** Whether the board answered as the session started, which the first turn needn't ask again. */
   private boardAnswered = true;
+  /** Whether the next prompt is the first of a saved session, which it has yet to run on. */
+  private resuming: boolean;
   /** What the session had used after its last turn, where that is known. */
   private total: SessionTotal | undefined;
   private sdk: SdkProcess | undefined;
@@ -182,6 +187,7 @@ export class GrokSession implements ResidentSession {
     private readonly start: ResidentStart,
     private readonly model: ModelChoice,
   ) {
+    this.resuming = !start.newSession;
     this.total = start.newSession
       ? NOTHING_USED
       : start.usageSoFar === undefined || start.costSoFarUsd === undefined
@@ -426,6 +432,8 @@ export class GrokSession implements ResidentSession {
   }
 
   private async prompt(turn: TurnRun, text: string): Promise<PromptEnd> {
+    const { resuming } = this;
+    this.resuming = false;
     turn.prompting = true;
     this.record("run");
     try {
@@ -438,13 +446,12 @@ export class GrokSession implements ResidentSession {
       this.record("result", end);
       return end;
     } catch (error) {
-      return {
-        status: "error",
-        error:
-          error instanceof SdkRefusal
-            ? error.failure
-            : { message: this.exit ?? (error instanceof Error ? error.message : String(error)) },
-      };
+      if (error instanceof SdkRefusal) {
+        turn.resumeRefused = resuming && refusesSession(error.failure);
+        return { status: "error", error: error.failure };
+      }
+      const message = this.exit ?? (error instanceof Error ? error.message : String(error));
+      return { status: "error", error: { message } };
     } finally {
       turn.prompting = false;
       this.endMessage(turn);
@@ -478,6 +485,7 @@ export class GrokSession implements ResidentSession {
       cut: undefined,
       cutting: new AbortController(),
       subagentModel: undefined,
+      resumeRefused: false,
     };
     this.active = turn;
     const limit = this.start.limits.timeoutMs;
@@ -586,6 +594,7 @@ export class GrokSession implements ResidentSession {
     let exitReason: TurnExitReason;
     let error: string | undefined;
     let transient = false;
+    let resumeFailed: ResumeFailure | undefined;
     let quota: CliQuota | undefined;
     if (turn.cut === "stopped") {
       exitReason = "stopped";
@@ -607,6 +616,7 @@ export class GrokSession implements ResidentSession {
       const kind = kindOf(failure);
       error = wordsOf(failure, kind);
       transient = kind === "transient";
+      resumeFailed = turn.resumeRefused ? "retry" : undefined;
       if (kind === "limit") {
         // The SDK gives no reset, so the board waits half an hour and lets one turn try.
         quota = CliQuotaSchema.parse({
@@ -636,6 +646,7 @@ export class GrokSession implements ResidentSession {
       ...(turn.contextTokens === undefined ? {} : { contextTokens: turn.contextTokens }),
       ...(quota === undefined ? {} : { quota }),
       ...(transient ? { transient: true } : {}),
+      ...(resumeFailed === undefined ? {} : { resumeFailed }),
     };
   }
 
@@ -652,8 +663,7 @@ function ended(end: PromptEnd | undefined): boolean {
 
 /**
  * Why a session did not open. A saved one the SDK doesn't know is lost; one it refused for another
- * reason of its own is tried again. A sign-in, a limit, or the service out of reach says nothing of
- * the session, which stays.
+ * reason of its own is tried again. Any other failure says nothing of the session, which stays.
  */
 function openFailure(error: unknown, newSession: boolean): unknown {
   if (!(error instanceof SdkRefusal)) {
@@ -663,13 +673,13 @@ function openFailure(error: unknown, newSession: boolean): unknown {
   if (!newSession && failure.code === "agent_not_found") {
     return new ResumeError("lost", failure.message);
   }
-  const kind = kindOf(failure);
-  if (kind === "transient") {
-    return new TransientError(failure.message);
+  if (!newSession && refusesSession(failure)) {
+    return new ResumeError("retry", failure.message);
   }
-  return newSession || kind !== "other"
-    ? new Error(wordsOf(failure, kind))
-    : new ResumeError("retry", failure.message);
+  const kind = kindOf(failure);
+  return kind === "transient"
+    ? new TransientError(failure.message)
+    : new Error(wordsOf(failure, kind));
 }
 
 async function isFolder(folder: string): Promise<boolean> {

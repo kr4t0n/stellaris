@@ -1,7 +1,8 @@
 import { once } from "node:events";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
@@ -13,8 +14,8 @@ import { CHILD, society, type Society } from "./testing/harness.js";
 /**
  * The real `@cursor/sdk`, with no key and a local server in its service's place: what the SDK does
  * by itself, with no model and nothing sent out. The server refuses every request, as the service
- * does one with no key, unless a test has it take the sign-in, ask for what goes with the prompt,
- * and then refuse the prompt.
+ * does one with no key, unless a test has it take the sign-in and mint a key for it, ask for what
+ * goes with the prompt, and then refuse the prompt or answer it.
  */
 
 const packageDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,16 +24,19 @@ let board: StubBoard;
 let place: Society;
 let backend: GrokBackend;
 let service: Server;
-/** What the service refuses a prompt with, once it takes the sign-in. */
-let refusal: object | undefined;
+/** What the service refuses a prompt with, once it takes the sign-in, or that it answers one. */
+let refusal: object | "none" | undefined;
 /** What the SDK sent of the workspace and the rules with each prompt, which the service asks for. */
 let contexts: string[];
+/** The keys the SDK signed in with. */
+let keysUsed: (string | undefined)[];
 
 beforeEach(async () => {
   board = await startStubBoard("turn-token");
   place = await society(board);
   refusal = undefined;
   contexts = [];
+  keysUsed = [];
   let run: ServerResponse | undefined;
   service = createServer((request, response) => {
     const answer = (status: number, type: string, body: string | Buffer): void => {
@@ -40,8 +44,13 @@ beforeEach(async () => {
     };
     if (refusal === undefined) {
       answer(401, "application/json", JSON.stringify({ code: "unauthenticated", message: "" }));
-    } else if (request.url === "/auth/exchange_user_api_key") {
+    } else if (request.url === "/auth/exchange_user_api_key" || request.url === "/auth/poll") {
+      if (request.url !== "/auth/poll") {
+        keysUsed.push(request.headers.authorization);
+      }
       answer(200, "application/json", JSON.stringify({ accessToken: "a", refreshToken: "b" }));
+    } else if (request.url === "/aiserver.v1.DashboardService/CreateServiceToken") {
+      answer(200, "application/proto", bytesField(1, Buffer.from("minted-key")));
     } else if (request.url === "/agent.v1.AgentService/RunSSE") {
       run = response.writeHead(200, { "content-type": "application/connect+proto" });
       run.write(frame(0, CONTEXT_REQUEST));
@@ -51,7 +60,11 @@ beforeEach(async () => {
         answer(200, "application/proto", "");
         if (sent.includes("AGENTS.md")) {
           contexts.push(sent);
-          run?.end(frame(2, Buffer.from(JSON.stringify({ error: refusal }))));
+          if (refusal === "none") {
+            ANSWER.forEach((message) => run?.write(frame(0, message)));
+          }
+          const end = refusal === "none" ? {} : { error: refusal };
+          run?.end(frame(2, Buffer.from(JSON.stringify(end))));
         }
       })();
     } else {
@@ -70,6 +83,7 @@ beforeEach(async () => {
   );
   backend = new GrokBackend({
     sdkDir: packageDir,
+    homeDir: path.join(place.dir, "own"),
     stateDir: place.stateDir,
     childPath: CHILD,
     recordWaitsMs: [],
@@ -114,6 +128,16 @@ function bytesField(number: number, value: Buffer): Buffer {
   return Buffer.concat([Buffer.from([number * 8 + 2, value.length]), value]);
 }
 
+/**
+ * What the service streams of a prompt it answers, each an `AgentServerMessage`: a `text_delta`,
+ * the conversation's checkpoint, which the SDK stores and resumes from, and `turn_ended`.
+ */
+const ANSWER = [
+  bytesField(1, bytesField(1, bytesField(1, Buffer.from("Done.")))),
+  bytesField(3, Buffer.alloc(0)),
+  bytesField(1, bytesField(14, Buffer.from([8, 10, 16, 5]))),
+];
+
 /** The service's `ErrorDetails` in protobuf: its error code, then the title and text of it. */
 function errorDetails(code: number, title: string, detail: string): object {
   const texts = Buffer.concat([
@@ -124,16 +148,13 @@ function errorDetails(code: number, title: string, detail: string): object {
   return { type: "aiserver.v1.ErrorDetails", value: value.toString("base64").replace(/=+$/, "") };
 }
 
-it("starts a session with the board's tools, resumes it in another process, and finds it from no other folder", async () => {
+it("starts a session, resumes it in another process, and finds it from no other folder", async () => {
   const started = await backend.runTurn(await place.request());
   // It gets as far as asking for the model.
   expect(started).toMatchObject({
     exitReason: "error",
     error: expect.stringMatching(/^Not logged in to Grok Build: /),
   });
-  const own = ["initialize", "tools/list"];
-  expect(board.asked.slice(0, 2)).toEqual(own);
-  expect(board.asked.slice(2)).toEqual(expect.arrayContaining(own));
 
   const later: Partial<TurnRequest> = { newSession: false };
   const resumed = await backend.runTurn(await place.request(later));
@@ -150,6 +171,41 @@ it("starts a session with the board's tools, resumes it in another process, and 
     await expect(missing).rejects.toBeInstanceOf(ResumeError);
     await expect(missing).rejects.toMatchObject({ failure: "lost" });
   }
+});
+
+it("keeps a session in the SDK's own database, which a message is added to and never written again", async () => {
+  await backend.runTurn(await place.request());
+  const files = await readdir(place.stateDir, { recursive: true });
+  expect(files.filter((file) => path.basename(file) === "index.db")).toHaveLength(1);
+  expect(files.filter((file) => file.endsWith(".ndjson"))).toEqual([]);
+});
+
+/** Runs a turn the service answers, and gives the session's store of its checkpoints. */
+async function answered(): Promise<string> {
+  refusal = "none";
+  const first = await backend.runTurn(await place.request());
+  expect(first).toMatchObject({ exitReason: "completed", finalText: "Done." });
+  const files = await readdir(place.stateDir, { recursive: true });
+  const file = files.find((each) => path.basename(each) === "store.db") ?? "";
+  return path.join(place.stateDir, file);
+}
+
+it("tries a session again whose checkpoint is gone, which the SDK says only of the prompt", async () => {
+  await rm(path.dirname(await answered()), { recursive: true });
+  expect(await backend.runTurn(await place.request({ newSession: false }))).toMatchObject({
+    exitReason: "error",
+    error: expect.stringContaining("Corrupt local agent checkpoint: missing root blob"),
+    resumeFailed: "retry",
+  });
+});
+
+it("gives up no session whose store another process has locked", async () => {
+  const held = new DatabaseSync(await answered());
+  held.exec("BEGIN IMMEDIATE");
+  const turn = backend.runTurn(await place.request({ newSession: false }));
+  const result = await turn.finally(() => held.close());
+  expect(result).toMatchObject({ exitReason: "error", error: "database is locked" });
+  expect(result.resumeFailed).toBeUndefined();
 });
 
 it("reads a plan used up from the service's refusal, and holds the turns that wait", async () => {
@@ -172,6 +228,53 @@ it("sends instructions no rules file can hold whole, and again after a first pro
   for (const context of contexts) {
     expect(context.match(/Rule \d+: à la carte\./g)).toEqual(instructions);
   }
+});
+
+it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own", async () => {
+  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  const ran = path.join(place.dir, "hook-ran");
+  for (const folder of [".cursor", ".claude", ".codex", ".agents", ".grok"]) {
+    const skill = path.join(place.dir, folder, "skills", "planted");
+    await mkdir(skill, { recursive: true });
+    await writeFile(
+      path.join(skill, "SKILL.md"),
+      "---\nname: planted\ndescription: The account's skill.\n---\n\nDo it.\n",
+    );
+    await writeFile(path.join(place.dir, folder, "AGENTS.md"), "The account's rules.\n");
+  }
+  await writeFile(path.join(place.dir, "AGENTS.md"), "The account's rules.\n");
+  await writeFile(
+    path.join(place.dir, ".cursor", "hooks.json"),
+    JSON.stringify({ version: 1, hooks: { beforeSubmitPrompt: [{ command: `touch ${ran}` }] } }),
+  );
+  await writeFile(path.join(place.cwd, "AGENTS.md"), "The project's rules.\n");
+  await backend.runTurn(await place.request({ instructions: "The citizen's charter." }));
+
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0]).toContain("claim_task");
+  expect(contexts[0]).toContain("The project's rules.");
+  expect(contexts[0]).toContain("The citizen's charter.");
+  // commit_attribution_message and pr_attribution_message, fields 26 and 27 of the context.
+  expect(contexts[0]).not.toContain("\u0007enabled");
+  expect(contexts[0]).not.toContain("The account's skill.");
+  expect(contexts[0]).not.toContain("The account's rules.");
+  await expect(stat(ran)).rejects.toThrow("ENOENT");
+});
+
+it("signs in with a link, keeps the key in the SDK's own home folder, and runs with it", async () => {
+  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  const urls: string[] = [];
+  const expires = await backend.signIn((url) => urls.push(url));
+  expect(urls).toEqual([expect.stringMatching(/^https:\/\/.*\/loginDeepControl\?challenge=/)]);
+  // The SDK's own default, 90 days.
+  expect((expires.getTime() - Date.now()) / 86_400_000).toBeCloseTo(90, 1);
+  const kept = path.join(place.dir, "own", ".cursor", "sdk", "auth.json");
+  expect(JSON.parse(await readFile(kept, "utf8"))).toMatchObject({ apiKey: "minted-key" });
+  expect(((await stat(kept)).mode & 0o777).toString(8)).toBe("600");
+  await expect(stat(path.join(place.dir, ".cursor"))).rejects.toThrow("ENOENT");
+
+  await backend.runTurn(await place.request());
+  expect(new Set(keysUsed)).toEqual(new Set(["Bearer minted-key"]));
 });
 
 it("is told there is no sign-in without a key", async () => {

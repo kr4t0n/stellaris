@@ -1,23 +1,22 @@
 import { AntigravityBackend } from "@stellaris/adapter-antigravity";
 import { ClaudeAgentBackend } from "@stellaris/adapter-claude";
 import { CodexBackend, CodexSandboxSchema } from "@stellaris/adapter-codex";
-import type { AgentBackend } from "@stellaris/runner-core";
+import { GrokBackend } from "@stellaris/adapter-grok";
+import type { AgentBackend, RunnerLayout } from "@stellaris/runner-core";
 import type { CliKind } from "@stellaris/shared";
 
-/** What every CLI's backend is built from: the runner's environment and where a CLI's stderr goes. */
+/**
+ * What every CLI's backend is built from: the runner's environment, its data directory, and where
+ * a CLI's stderr goes.
+ */
 export interface BackendSettings {
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly layout: RunnerLayout;
   readonly stderr: (cli: CliKind, line: string) => void;
 }
 
-/**
- * One entry for every CLI kind, so a kind added to `CliKindSchema` fails the build until it has one:
- * its builder, or null for a kind no runner can run yet, so a runner never offers a CLI it has no
- * backend for.
- */
-const BUILDERS: {
-  readonly [K in CliKind]: ((settings: BackendSettings) => AgentBackend) | null;
-} = {
+/** A builder for every CLI kind, so one added to `CliKindSchema` fails the build until it has one. */
+const BUILDERS: { readonly [K in CliKind]: (settings: BackendSettings) => AgentBackend } = {
   claude: ({ env, stderr }) =>
     new ClaudeAgentBackend({
       stderr: (line) => stderr("claude", line),
@@ -38,24 +37,19 @@ const BUILDERS: {
       stderr: (line) => stderr("antigravity", line),
       recordDir: env["STELLARIS_RECORD_DIR"],
     }),
-  grok: null,
+  // The SDK is no part of the runner: `installSdk` puts it in the data directory as it starts.
+  grok: ({ env, layout, stderr }) =>
+    new GrokBackend({
+      ...layout.grok,
+      stderr: (line) => stderr("grok", line),
+      recordDir: env["STELLARIS_RECORD_DIR"],
+    }),
 };
 
-/**
- * A backend for each CLI the runner is configured with, and for no other. Throws for one no runner
- * can run yet, which stops the runner before it registers.
- */
+/** A backend for each CLI the runner is configured with, and for no other. */
 export function buildBackends(
   clis: readonly CliKind[],
   settings: BackendSettings,
 ): Partial<Record<CliKind, AgentBackend>> {
-  return Object.fromEntries(
-    clis.map((cli) => {
-      const build = BUILDERS[cli];
-      if (build === null) {
-        throw new Error(`no runner can run ${cli} yet: leave ${cli} out of STELLARIS_CLIS`);
-      }
-      return [cli, build(settings)];
-    }),
-  );
+  return Object.fromEntries(clis.map((cli) => [cli, BUILDERS[cli](settings)]));
 }

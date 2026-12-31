@@ -22,8 +22,8 @@ imagePullSecrets: []
 society:
   name: stellaris
   # Only the seed roles, `concierge` and `steward`, exist at this point; work roles come later, by
-  # charter. `cli` is `claude`, `codex`, `antigravity`, or `grok`, which no runner can run yet; `model`
-  # is optional and the CLI's default otherwise.
+  # charter. `cli` is `claude`, `codex`, `antigravity`, or `grok`, which a runner offers only when its
+  # settings name it; `model` is optional and the CLI's default otherwise.
   citizens:
     - name: desk
       role: concierge
@@ -244,8 +244,9 @@ runner:
     logLevel: info
     # Turns each runner runs at once: a number, or `unlimited`; empty is 2.
     concurrency: ""
-    # The CLIs it runs turns with, of claude, codex, and antigravity; empty is all three, and
-    # [claude, codex] leaves Antigravity out.
+    # The CLIs it runs turns with, of claude, codex, antigravity, and grok; empty is the first
+    # three, and [claude, codex] leaves Antigravity out. With grok, each pod installs Grok Build's
+    # SDK from npm's registry on its first start, so its egress must reach it.
     clis: []
     # What it offers, matched against what projects and tasks require, such as `gpu`.
     capabilities: []
@@ -260,6 +261,8 @@ runner:
   #   extraEnv:
   #     - name: ANTHROPIC_API_KEY
   #       valueFrom: {secretKeyRef: {name: anthropic, key: api-key}}
+  #     - name: GROK_BUILD_API_KEY
+  #       valueFrom: {secretKeyRef: {name: grok-build, key: api-key}}
   # A CLAUDE_CODE_* variable never reaches Claude Code: the runner drops them before starting it.
   extraEnv: []
   extraEnvFrom: []

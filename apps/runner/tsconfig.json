@@ -11,6 +11,7 @@
     { "path": "../../packages/runner-core" },
     { "path": "../../packages/adapter-claude" },
     { "path": "../../packages/adapter-codex" },
-    { "path": "../../packages/adapter-antigravity" }
+    { "path": "../../packages/adapter-antigravity" },
+    { "path": "../../packages/adapter-grok" }
   ]
 }

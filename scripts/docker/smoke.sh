@@ -3,8 +3,9 @@
 # image creates a society on a fresh volume, starts with its own command, passes its own health
 # check, and serves the interface and the API; the runner image runs as its own user with the CLIs
 # on its PATH, and its own command enrolls with that server, is approved through the API, connects,
-# and with `repoint` connects as itself at another address of the server. Run from the repository
-# root, which it reads only for the version both must report.
+# with `repoint` connects as itself at another address of the server, and starts Grok Build's session
+# process on an SDK it installs in its volume, then again with no registry in reach. Run from the
+# repository root, which it reads only for the version both must report.
 # Usage: smoke.sh <server image> <runner image>
 set -euo pipefail
 
@@ -151,9 +152,10 @@ curl -fs "$url/health" > /dev/null || { logs "$server"; exit 1; }
 curl -fs "$url/" | grep -q "<title>Stellaris</title>" || { echo "the server does not serve the interface"; exit 1; }
 
 api() { curl -fs -H "Authorization: Bearer $user_token" -H "content-type: application/json" "$@"; }
+# Starts the runner against a server's address, with more of `docker run`'s options after it.
 start_runner() {
   docker run --detach --name "$runner" --network "$run" -v "$run-home:/home/stellaris" \
-    -e "STELLARIS_SERVER_URL=$1" "$runner_image" > /dev/null
+    -e "STELLARIS_SERVER_URL=$1" "${@:2}" "$runner_image" > /dev/null
 }
 start_runner "http://$server:4700"
 code=""
@@ -179,15 +181,37 @@ moved="http://$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.I
 repointed=$(docker exec "$runner" stellaris-runner repoint "$moved" 2>&1) || { echo "repoint failed: $repointed"; exit 1; }
 echo "$repointed"
 same "what repoint says of the board at $moved" "$(echo "$repointed" | sed -n 2p)" "The board there knows this runner."
-docker rm --force "$runner" > /dev/null
 gone() { ! connected; }
-for _ in $(seq 1 150); do gone && break; sleep 0.2; done
-gone || { echo "the board still lists the removed container's runner as connected"; exit 1; }
+remove_runner() {
+  docker rm --force "$runner" > /dev/null
+  for _ in $(seq 1 150); do gone && break; sleep 0.2; done
+  gone || { echo "the board still lists the removed container's runner as connected"; exit 1; }
+}
+remove_runner
 start_runner "$moved"
 for _ in $(seq 1 150); do connected && break; sleep 0.2; done
 connected || { echo "the runner did not connect at the server's other address"; logs "$runner"; exit 1; }
 same "the runners the board lists after the move" "$(api "$url/api/runners" |
   node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).map((r) => r.name).join(" "))')" smoke
+
+# Grok Build's SDK is not in the image: a runner that lists grok installs it from npm's registry
+# into its volume, at the versions and hashes it pins. Only the SDK itself, in the session process,
+# says there is no sign-in. The second start has the SDK already, and a registry nobody answers at.
+[ -z "$(docker run --rm --user root "$runner_image" find / -xdev -path '*@cursor*' -print -quit)" ] ||
+  { echo "the runner image holds Cursor's SDK"; exit 1; }
+grok_runner() {
+  remove_runner
+  start_runner "$moved" -e STELLARIS_CLIS=grok "$@"
+  for _ in $(seq 1 300); do connected && break; sleep 0.2; done
+  connected || { echo "the runner did not start with grok"; logs "$runner"; exit 1; }
+  grok_log=$(docker logs "$runner" 2>&1)
+  grep -q '"cli":"grok","gap":"signed_out"' <<< "$grok_log" ||
+    { echo "Grok Build's session process did not load the SDK"; logs "$runner"; exit 1; }
+}
+grok_runner
+grep -q "installing Grok Build's SDK" <<< "$grok_log" || { echo "the runner installed no SDK"; exit 1; }
+grok_runner -e npm_config_registry=http://127.0.0.1:9
+! grep -q "installing Grok Build's SDK" <<< "$grok_log" || { echo "the runner installed the SDK twice"; exit 1; }
 
 health=""
 for _ in $(seq 1 30); do
@@ -196,4 +220,4 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 same "the server's health check" "$health" healthy
-echo "smoke passed: the server $version with its interface and health check, and the runner $version enrolled, connected, and moved to another address"
+echo "smoke passed: the server $version with its interface and health check, and the runner $version enrolled, connected, moved to another address, and started with Grok Build"

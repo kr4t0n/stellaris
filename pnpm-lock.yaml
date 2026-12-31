@@ -236,6 +236,9 @@ importers:
       '@stellaris/adapter-codex':
         specifier: workspace:*
         version: link:../../packages/adapter-codex
+      '@stellaris/adapter-grok':
+        specifier: workspace:*
+        version: link:../../packages/adapter-grok
       '@stellaris/runner-core':
         specifier: workspace:*
         version: link:../../packages/runner-core

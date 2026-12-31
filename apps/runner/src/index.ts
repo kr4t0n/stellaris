@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installSdk } from "@stellaris/adapter-grok";
 import {
   CliSetupCheck,
   GitIdentityCheck,
@@ -15,6 +16,7 @@ import {
 import { STELLARIS_VERSION, loadRunnerConfig } from "@stellaris/shared";
 import pino from "pino";
 import { buildBackends } from "./backends.js";
+import { login } from "./login.js";
 import { repoint } from "./repoint.js";
 
 const VERSION = STELLARIS_VERSION;
@@ -28,18 +30,22 @@ if (args.includes("--help")) {
   console.log(
     [
       "stellaris-runner: runs a Stellaris society's turns on this machine with the CLIs that",
-      "STELLARIS_CLIS names: claude (Claude Code), codex, and antigravity (agy), all three when",
-      "it is unset, so claude,codex leaves Antigravity out. Start it with STELLARIS_SERVER_URL set",
-      "to the board server: the first start prints a code to approve on the board, and the runner",
-      "keeps what approval returns in STELLARIS_RUNNER_DIR (./runner-data) with its other files.",
-      "STELLARIS_RUNNER_TOKEN takes a token registered on the board instead. Every setting is a",
-      "STELLARIS_* variable:",
+      "STELLARIS_CLIS names: claude (Claude Code), codex, antigravity (agy), and grok (Grok Build),",
+      "the first three when it is unset, so claude,codex leaves Antigravity out. Start it with",
+      "STELLARIS_SERVER_URL set to the board server: the first start prints a code to approve on",
+      "the board, and the runner keeps what approval returns in STELLARIS_RUNNER_DIR",
+      "(./runner-data) with its other files. STELLARIS_RUNNER_TOKEN takes a token registered on the",
+      "board instead. Every setting is a STELLARIS_* variable:",
       "https://github.com/kr4t0n/stellaris#environment-variables",
       "",
       "stellaris-runner repoint <new address>: once the board server has moved, points what approval",
       "returned at its new address, so the runner connects there as itself instead of asking to be",
       "approved again. Run it as the runner's account with the runner's STELLARIS_RUNNER_DIR, then",
       "restart the runner with STELLARIS_SERVER_URL set to the same address.",
+      "",
+      "stellaris-runner login grok: signs the runner in to Grok Build through a link to open in any",
+      "browser. Run it as the runner's account with the runner's STELLARIS_RUNNER_DIR, where the",
+      "sign-in is kept, or give the runner an API key in GROK_BUILD_API_KEY instead.",
     ].join("\n"),
   );
   process.exit(0);
@@ -47,21 +53,26 @@ if (args.includes("--help")) {
 if (args[0] === "repoint") {
   process.exit(await repoint(args.slice(1), process.env));
 }
+if (args[0] === "login") {
+  process.exit(await login(args.slice(1), process.env));
+}
 if (args.length > 0) {
   // Not quoted back, since what was typed may be a token.
   console.error(
-    "stellaris-runner takes only repoint <new address>, --version, or --help; with none of them it starts the runner",
+    "stellaris-runner takes only repoint <new address>, login grok, --version, or --help; with none of them it starts the runner",
   );
   process.exit(1);
 }
 
 const config = loadRunnerConfig(process.env);
 const log = pino({ level: config.logLevel });
+const layout = new RunnerLayout(config.dataDir);
 
 const backends = (() => {
   try {
     return buildBackends(config.clis, {
       env: process.env,
+      layout,
       stderr: (cli, line) => log.debug({ [cli]: line.trimEnd() }, "cli stderr"),
     });
   } catch (error) {
@@ -69,7 +80,15 @@ const backends = (() => {
   }
 })();
 
-const layout = new RunnerLayout(config.dataDir);
+// The runner's start waits for it, so no turn finds it missing; once there, it asks nobody anything.
+if (config.clis.includes("grok")) {
+  const installing = (): void => log.info(layout.grok, "installing Grok Build's SDK");
+  await installSdk(layout.grok.sdkDir, { installing }).catch((error: unknown) =>
+    fail(
+      `could not install Grok Build's SDK: ${error instanceof Error ? error.message : String(error)}. Start this runner where npm reaches its registry, or leave grok out of STELLARIS_CLIS.`,
+    ),
+  );
+}
 
 // Checked at startup, before any enrollment, so a gap shows beside the code to approve, each warning
 // again only when its gap changed: the account's git identity, again before every hello, and each

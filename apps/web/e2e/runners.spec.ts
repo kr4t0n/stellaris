@@ -929,6 +929,23 @@ test("the runners view reads numbers missing or old once on opening, and again o
   ]);
 });
 
+test("the runners view asks no runner for Grok Build's quota, which it can't read, and says it is unknown", async ({
+  page,
+}) => {
+  const board = await fakeBoard(page, { quotas: "reads", grok: true });
+  await page.goto("/runners");
+  const grok = page
+    .getByRole("region", { name: "Plan quota" })
+    .locator('[aria-label="Quota by runner"] > li')
+    .filter({ hasText: "grok" });
+  await expect(grok).toContainText("unknown");
+  // Read again is ready once the reads of the opening have been answered.
+  await page.getByRole("button", { name: "Read again" }).click();
+  await expect.poll(() => board.writes.length).toBe(5);
+  expect(board.writes.map((write) => write.path)).not.toContain("/api/runners/pod/quota/grok");
+  await expect(grok).toContainText("unknown");
+});
+
 test("a runner syncing its board copy says how far it has come, and after a failed try why and when the next is, until it is done", async ({
   page,
 }) => {

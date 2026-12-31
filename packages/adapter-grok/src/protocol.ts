@@ -37,7 +37,7 @@ export interface PromptRequest {
 
 /** Every request but the import of the SDK, which each process gets first. */
 export type SdkRequest =
-  | { readonly op: "load"; readonly entry: string }
+  | { readonly op: "load"; readonly entry: string; readonly homeDir: string }
   | OpenRequest
   | PromptRequest
   /** Adds to the prompt in flight; answers whether the model got it, once that is known. */
@@ -47,6 +47,8 @@ export type SdkRequest =
   | { readonly op: "usage" }
   /** Asks the service who the sign-in is, and answers nothing of it. */
   | { readonly op: "check" }
+  /** Signs in: tells where the user does, waits for it, and keeps the key in the SDK's home. */
+  | { readonly op: "login" }
   | { readonly op: "models" }
   | { readonly op: "close" };
 
@@ -57,11 +59,16 @@ export interface SdkFailure {
   readonly message: string;
   readonly name?: string | undefined;
   readonly code?: string | undefined;
+  /** SQLite's primary result code, where its refusal of the session's store is behind it. */
+  readonly sqlite?: number | undefined;
 }
 
-/** Token counts as the SDK gives them: `inputTokens` holds the cached ones too. */
+/**
+ * Token counts as the SDK gives them. A run's `inputTokens` holds the cached ones and the service's
+ * record's doesn't, so neither is read: `totalTokens` counts every token once in both.
+ */
 export interface SdkTokens {
-  readonly inputTokens: number;
+  readonly totalTokens: number;
   readonly outputTokens: number;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;
@@ -99,6 +106,8 @@ export type Answer =
   | { readonly to: "steer"; readonly value: boolean }
   | { readonly to: "usage"; readonly value: SessionRecord }
   | { readonly to: "models"; readonly value: readonly ListedModel[] }
+  /** When the key expires, in epoch milliseconds, and nothing else of it. */
+  | { readonly to: "login"; readonly value: number }
   | { readonly to: "done" };
 
 export type FromSdk =
@@ -106,5 +115,6 @@ export type FromSdk =
   | { readonly type: "refusal"; readonly id: number; readonly failure: SdkFailure }
   /** One of the SDK's messages about the prompt in flight. */
   | { readonly type: "message"; readonly message: SDKMessage }
+  | { readonly type: "login-url"; readonly url: string }
   /** The input of the model request that just ended, on the session's own thread. */
   | { readonly type: "model-call"; readonly inputTokens: number };

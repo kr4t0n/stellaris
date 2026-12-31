@@ -27,15 +27,16 @@ export const STATUS = {
   memoryUpdated: false,
 };
 
-/** A usage record, its input holding the cached tokens as the SDK's does. */
+/** A usage record of the service's, whose input leaves the cached tokens out, as a run's does not. */
 export function record(input: number, output: number, cached: number, cents?: number): unknown {
   return {
-    usage: tokens(input, output, cached),
+    usage: { ...tokens(input, output, cached), totalTokens: input + output + cached },
     ...(cents === undefined ? {} : { cost: { rawCostCents: cents, chargedCents: cents } }),
     runs: [],
   };
 }
 
+/** A run's own counts, whose input holds the cached tokens. */
 export function tokens(input: number, output: number, cached: number): Record<string, number> {
   return {
     inputTokens: input,
@@ -100,10 +101,12 @@ export async function society(board: StubBoard): Promise<Society> {
     path.join(installed, "package.json"),
     JSON.stringify({ name: "@cursor/sdk", version: "1.7.0", type: "module" }),
   );
-  await writeFile(
-    path.join(installed, "dist", "esm", "index.js"),
-    `export * from ${JSON.stringify(FAKE)};\n`,
-  );
+  for (const entry of ["index.js", "sqlite.js"]) {
+    await writeFile(
+      path.join(installed, "dist", "esm", entry),
+      `export * from ${JSON.stringify(FAKE)};\n`,
+    );
+  }
   await writeFile(log, "");
   let scripts = 0;
   return {
@@ -116,6 +119,7 @@ export async function society(board: StubBoard): Promise<Society> {
       await writeFile(file, JSON.stringify(script));
       return new GrokBackend({
         sdkDir: dir,
+        homeDir: path.join(dir, "home"),
         stateDir,
         childPath: CHILD,
         recordWaitsMs: [1],

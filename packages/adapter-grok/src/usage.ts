@@ -17,11 +17,11 @@ export interface TurnUse {
 
 export const NOTHING_USED: SessionTotal = { usage: ZERO_USAGE, costUsd: 0 };
 
-/** The SDK's counts as the board's: the SDK's input holds the tokens the cache gave and took. */
+/** The SDK's counts as the board's, whose input leaves out the tokens the cache gave and took. */
 export function usageOf(tokens: SdkTokens): Usage {
-  const cached = tokens.cacheReadTokens + tokens.cacheWriteTokens;
+  const rest = tokens.outputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens;
   return {
-    inputTokens: Math.max(0, tokens.inputTokens - cached),
+    inputTokens: Math.max(0, tokens.totalTokens - rest),
     outputTokens: tokens.outputTokens,
     cacheReadTokens: tokens.cacheReadTokens,
     cacheWriteTokens: tokens.cacheWriteTokens,

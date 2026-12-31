@@ -1384,7 +1384,8 @@ const CODEX_MODELS = [
  * with its own; with
  * `quotas: "reads"`, pod's Claude numbers are old and its Codex never reported, so opening the
  * runners view reads both, and pod answers Codex's read as a runner from before quota reads; with
- * `quotas: "limited"`, pod's Claude is limited for 40 minutes. With `pooled`, rig, an Antigravity
+ * `quotas: "limited"`, pod's Claude is limited for 40 minutes. With `grok`, pod offers Grok Build
+ * too, whose quota no runner can read. With `pooled`, rig, an Antigravity
  * runner, has its third-party pool spent for two hours while its login and its Gemini pool are not,
  * and runs bo, on a Claude model, and cy, on a Gemini one. With `uploads`, ada shows three
  * screenshots in the task's thread, one of them an image the board does not have and one on the
@@ -1402,6 +1403,7 @@ export async function fakeBoard(
     signedOut?: boolean;
     inFlight?: boolean;
     quotas?: "reads" | "limited";
+    grok?: boolean;
     pooled?: boolean;
     /** What rig, with `pooled`, reported its agy lacked when it last registered. */
     agyGap?: "missing" | "signed_out";
@@ -1490,7 +1492,7 @@ export async function fakeBoard(
     {
       name: named("pod"),
       os: "linux",
-      clis: ["claude", "codex"],
+      clis: ["claude", "codex", ...(options.grok === true ? ["grok"] : [])],
       capabilities: podCapabilities,
       version: "0.3.11",
       gitIdentityMissing: ["email"],

@@ -13,10 +13,17 @@ import type { AgentEvent, ModelOption } from "@stellaris/shared";
 import os from "node:os";
 import { kindOf, wordsOf } from "./failures.js";
 import { modelsOf } from "./models.js";
-import { sdkGap, SdkProcess, SdkRefusal } from "./sdk-process.js";
+import { sdkGap, SdkProcess, SdkRefusal, type SdkProcessHandlers } from "./sdk-process.js";
 import { GrokSession, newSessionId, type GrokSessionOptions } from "./session.js";
 
 export type GrokOptions = GrokSessionOptions;
+
+/** For a process that opens no session, so has nothing to tell of one. */
+const QUIET: SdkProcessHandlers = {
+  message: () => undefined,
+  modelCall: () => undefined,
+  exit: () => undefined,
+};
 
 /** How long the setup check and the model list may wait for the service. */
 const ASK_LIMIT_MS = 30_000;
@@ -71,7 +78,7 @@ export class GrokBackend implements AgentBackend {
       return {
         gap: "missing",
         detail: gap,
-        fix: "install that version there, or leave grok out of STELLARIS_CLIS",
+        fix: "restart the runner, which installs it, or leave grok out of STELLARIS_CLIS",
       };
     }
     try {
@@ -81,21 +88,31 @@ export class GrokBackend implements AgentBackend {
       if (error instanceof SdkRefusal && kindOf(error.failure) === "auth") {
         return {
           gap: "signed_out",
-          detail: `Grok Build takes no key the runner has: ${error.failure.message}`,
-          fix: "sign the SDK in as the account the runner runs as, or set GROK_BUILD_API_KEY",
+          detail: `Grok Build takes no key the runner has: ${error.failure.message.replace(/\.$/, "")}`,
+          fix: "run `stellaris-runner login grok` with the runner's STELLARIS_RUNNER_DIR, or set GROK_BUILD_API_KEY",
         };
       }
       throw error instanceof SdkRefusal ? new Error(wordsOf(error.failure)) : error;
     }
   }
 
+  /**
+   * Signs the runner in: gives `onUrl` the link to open in any browser, waits for the user to
+   * approve it there, for some twenty minutes at most, and answers when the key kept in `homeDir`
+   * expires. The key itself stays in the session's process.
+   */
+  async signIn(onUrl: (url: string) => void): Promise<Date> {
+    const sdk = await SdkProcess.start(this.options, os.tmpdir(), { ...QUIET, loginUrl: onUrl });
+    try {
+      return new Date(await sdk.login());
+    } finally {
+      await sdk.close();
+    }
+  }
+
   /** One question to the service, from a process started for it that opens no session. */
   private async ask<T>(question: (sdk: SdkProcess) => Promise<T>): Promise<T> {
-    const sdk = await SdkProcess.start(this.options, os.tmpdir(), {
-      message: () => undefined,
-      modelCall: () => undefined,
-      exit: () => undefined,
-    });
+    const sdk = await SdkProcess.start(this.options, os.tmpdir(), QUIET);
     let late = false;
     const timer = setTimeout(() => {
       late = true;

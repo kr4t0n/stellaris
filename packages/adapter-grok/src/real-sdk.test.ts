@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { buffer } from "node:stream/consumers";
@@ -133,16 +133,13 @@ function errorDetails(code: number, title: string, detail: string): object {
   return { type: "aiserver.v1.ErrorDetails", value: value.toString("base64").replace(/=+$/, "") };
 }
 
-it("starts a session with the board's tools, resumes it in another process, and finds it from no other folder", async () => {
+it("starts a session, resumes it in another process, and finds it from no other folder", async () => {
   const started = await backend.runTurn(await place.request());
   // It gets as far as asking for the model.
   expect(started).toMatchObject({
     exitReason: "error",
     error: expect.stringMatching(/^Not logged in to Grok Build: /),
   });
-  const own = ["initialize", "tools/list"];
-  expect(board.asked.slice(0, 2)).toEqual(own);
-  expect(board.asked.slice(2)).toEqual(expect.arrayContaining(own));
 
   const later: Partial<TurnRequest> = { newSession: false };
   const resumed = await backend.runTurn(await place.request(later));
@@ -159,6 +156,13 @@ it("starts a session with the board's tools, resumes it in another process, and 
     await expect(missing).rejects.toBeInstanceOf(ResumeError);
     await expect(missing).rejects.toMatchObject({ failure: "lost" });
   }
+});
+
+it("keeps a session in the SDK's own database, which a message is added to and never written again", async () => {
+  await backend.runTurn(await place.request());
+  const files = await readdir(place.stateDir, { recursive: true });
+  expect(files.filter((file) => path.basename(file) === "index.db")).toHaveLength(1);
+  expect(files.filter((file) => file.endsWith(".ndjson"))).toEqual([]);
 });
 
 it("reads a plan used up from the service's refusal, and holds the turns that wait", async () => {
@@ -183,7 +187,7 @@ it("sends instructions no rules file can hold whole, and again after a first pro
   }
 });
 
-it("sends the project's rules and ours, no credit line for Cursor, and nothing of the account's own", async () => {
+it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own", async () => {
   refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
   const ran = path.join(place.dir, "hook-ran");
   const account = path.join(place.dir, ".cursor");
@@ -200,6 +204,7 @@ it("sends the project's rules and ours, no credit line for Cursor, and nothing o
   await backend.runTurn(await place.request({ instructions: "The citizen's charter." }));
 
   expect(contexts).toHaveLength(1);
+  expect(contexts[0]).toContain("claim_task");
   expect(contexts[0]).toContain("The project's rules.");
   expect(contexts[0]).toContain("The citizen's charter.");
   // commit_attribution_message and pr_attribution_message, fields 26 and 27 of the context.

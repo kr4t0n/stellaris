@@ -111,7 +111,7 @@ const failed = async (error: object): Promise<unknown> => {
 
 describe("a turn", () => {
   it("runs one prompt in a process of its own and reports what it said, used, and cost", async () => {
-    const backend = await place.backend({ lines: reports(), usage: [record(160, 12, 60, 25)] });
+    const backend = await place.backend({ lines: reports(), usage: [record(100, 12, 60, 25)] });
     const seen: AgentEvent[] = [];
     const result = await backend.runTurn(await place.request(), (event) => seen.push(event));
 
@@ -139,7 +139,7 @@ describe("a turn", () => {
       local: { cwd: place.cwd, loadParentRules: false, settingSources: ["project", "user"] },
     });
     expect(sent).toMatchObject({ call: "send", text: "Do the work.", outputSchema: {} });
-    expect(rest.map(({ call: name }) => name)).toEqual(["getUsage", "dispose"]);
+    expect(rest.map(({ call: name }) => name)).toEqual(["getUsage", "dispose", "store-dispose"]);
   });
 
   it("gives the SDK a home folder of its own, and the commands it runs the account's", async () => {
@@ -407,6 +407,29 @@ describe("a session", () => {
     expect(await resume({ code: "unavailable", msg: "away" })).toBeInstanceOf(TransientError);
   });
 
+  it("counts a turn from the service's record as it came, whose input leaves the cached tokens out", async () => {
+    // A live turn's own count, and the record once it also held two small requests of the SDK's.
+    const ran = { inputTokens: 62_218, outputTokens: 624, cacheReadTokens: 43_520 };
+    const kept = { inputTokens: 26_638, outputTokens: 706, cacheReadTokens: 43_520 };
+    const backend = await place.backend({
+      lines: says("", {
+        structured: STATUS,
+        usage: { ...ran, cacheWriteTokens: 0, totalTokens: 62_842 },
+      }),
+      usage: [
+        {
+          usage: { ...kept, cacheWriteTokens: 0, totalTokens: 70_864 },
+          cost: { rawCostCents: 6.5487, chargedCents: 6.5487 },
+          runs: [],
+        },
+      ],
+    });
+    const result = await backend.runTurn(await place.request());
+    expect(result).toMatchObject({ usage: kept, sessionUsage: kept });
+    expect(result.costUsd).toBeCloseTo(0.065487);
+    expect((await place.calls()).filter(({ call: name }) => name === "getUsage")).toHaveLength(1);
+  });
+
   it("counts a resumed turn from the board's totals, and one the record lags behind by its own requests", async () => {
     const soFar = {
       ...later,
@@ -417,7 +440,7 @@ describe("a session", () => {
     // Behind at first, then with a sub-agent's 300 on top of the prompt's own.
     const caughtUp = await place.backend({
       lines: reports(),
-      usage: [record(160, 12, 60, 25), record(560, 32, 160, 40)],
+      usage: [record(100, 12, 60, 25), record(400, 32, 160, 40)],
     });
     const second = await caughtUp.runTurn(await place.request(soFar));
     expect(second.usage).toMatchObject({
@@ -428,7 +451,7 @@ describe("a session", () => {
     expect(second.costUsd).toBeCloseTo(0.15);
     expect(second.sessionCostUsd).toBeCloseTo(0.4);
 
-    const behind = await place.backend({ lines: reports(), usage: [record(160, 12, 60, 25)] });
+    const behind = await place.backend({ lines: reports(), usage: [record(100, 12, 60, 25)] });
     const third = await behind.runTurn(await place.request(soFar));
     expect(third).toMatchObject({
       usage: { inputTokens: 40, outputTokens: 10, cacheReadTokens: 60 },
@@ -442,7 +465,7 @@ describe("a session", () => {
     await (await place.backend({ lines: reports() })).runTurn(await place.request());
     const known = await place.backend({
       lines: reports(),
-      usage: [record(1_000, 50, 600, 90), record(1_100, 60, 660, 95)],
+      usage: [record(400, 50, 600, 90), record(440, 60, 660, 95)],
     });
     const result = await known.runTurn(await place.request(later));
     expect(result).toMatchObject({
@@ -466,7 +489,7 @@ describe("a warm session", () => {
   it("keeps its process and session between turns, checks the board before each, and closes both", async () => {
     const backend = await place.backend({
       lines: [...reports(), ...reports()],
-      usage: [record(100, 10, 60), record(200, 20, 120)],
+      usage: [record(40, 10, 60), record(80, 20, 120)],
     });
     const { spec, prompt, ...start } = await place.request();
     const session = await backend.startResident(spec, start);
@@ -486,6 +509,7 @@ describe("a warm session", () => {
       "send",
       "getUsage",
       "dispose",
+      "store-dispose",
     ]);
     await expect(session.runTurn("Late.")).rejects.toThrow("the resident session has ended");
   });

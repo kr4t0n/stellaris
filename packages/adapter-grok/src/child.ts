@@ -1,6 +1,7 @@
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import type { ModelListItem, Run, SDKAgent } from "@cursor/sdk";
+import type { SqliteLocalAgentStore } from "@cursor/sdk/sqlite";
 import type {
   Answer,
   FromSdk,
@@ -20,10 +21,11 @@ import type {
  * nothing of the package as it runs, since it is started as a file of its own.
  */
 
-type Sdk = typeof import("@cursor/sdk");
+type Sdk = typeof import("@cursor/sdk") & typeof import("@cursor/sdk/sqlite");
 
 let sdk: Sdk | undefined;
 let agent: SDKAgent | undefined;
+let store: SqliteLocalAgentStore | undefined;
 /** The prompt in flight, from the moment it is sent; a steer or a cancel waits for its run. */
 let running: Promise<Run> | undefined;
 /** Whether the next prompt is the first since the session was resumed. */
@@ -64,7 +66,7 @@ function opened(): SDKAgent {
 async function load(entry: string, homeDir: string): Promise<void> {
   Object.assign(os, { homedir: () => homeDir });
   syncBuiltinESMExports();
-  sdk = await import(entry);
+  sdk = { ...(await import(entry)), ...(await import(new URL("sqlite.js", entry).href)) };
 }
 
 async function login(): Promise<number> {
@@ -76,7 +78,13 @@ async function login(): Promise<number> {
 }
 
 async function open(request: OpenRequest): Promise<void> {
-  const { Agent, JsonlLocalAgentStore } = loaded();
+  const { Agent, SqliteLocalAgentStore } = loaded();
+  // The SDK shows each message only once its store holds it, and its other one, of JSONL files,
+  // writes the whole session's messages again for each.
+  store = await SqliteLocalAgentStore.open({
+    workspaceRef: request.cwd,
+    stateRoot: request.storeDir,
+  });
   const options = {
     model: { id: request.model.id, params: request.model.params.map((each) => ({ ...each })) },
     mcpServers: {
@@ -93,13 +101,23 @@ async function open(request: OpenRequest): Promise<void> {
       // the user's from the home folder of our own, the only source the SDK's attribution has.
       loadParentRules: false,
       settingSources: ["project" as const, "user" as const],
-      store: new JsonlLocalAgentStore(request.storeDir),
+      store,
     },
   };
   agent = request.newSession
     ? await Agent.create({ ...options, agentId: request.session })
     : await Agent.resume(request.session, options);
   resumed = !request.newSession;
+}
+
+/** Ends the session, with the commands its turns left running. */
+async function close(): Promise<void> {
+  const ending = agent;
+  const kept = store;
+  agent = undefined;
+  store = undefined;
+  await ending?.[Symbol.asyncDispose]();
+  await kept?.dispose();
 }
 
 async function prompt(request: PromptRequest): Promise<PromptEnd> {
@@ -186,9 +204,7 @@ async function act(request: NumberedRequest): Promise<Answer> {
       await loaded().Cursor.me();
       break;
     case "close":
-      // Ends the commands the session's turns left running, too.
-      await agent?.[Symbol.asyncDispose]();
-      agent = undefined;
+      await close();
       break;
   }
   return { to: "done" };
@@ -213,7 +229,7 @@ const LET_GO_MS = 5_000;
 process.on("disconnect", () => {
   setTimeout(() => process.exit(0), LET_GO_MS).unref();
   void (async () => {
-    await agent?.[Symbol.asyncDispose]().catch(() => undefined);
+    await close().catch(() => undefined);
     process.exit(0);
   })();
 });

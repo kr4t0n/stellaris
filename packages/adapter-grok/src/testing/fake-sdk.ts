@@ -63,7 +63,7 @@ interface AgentOptions {
   readonly agentId?: string;
   readonly model?: unknown;
   readonly mcpServers?: unknown;
-  readonly local: { readonly cwd: string; readonly store: JsonlLocalAgentStore };
+  readonly local: { readonly cwd: string; readonly store: SqliteLocalAgentStore };
 }
 
 interface LoginOptions {
@@ -103,11 +103,21 @@ function pass(kind: string): void {
   }
 }
 
-export class JsonlLocalAgentStore {
+/** The store of `@cursor/sdk/sqlite`, an entry of its own that this file plays too. */
+export class SqliteLocalAgentStore {
   readonly root: string;
 
-  constructor(root: string) {
+  private constructor(root: string) {
     this.root = root;
+  }
+
+  static open(options: { readonly stateRoot: string }): Promise<SqliteLocalAgentStore> {
+    return Promise.resolve(new SqliteLocalAgentStore(options.stateRoot));
+  }
+
+  dispose(): Promise<void> {
+    log({ call: "store-dispose" });
+    return Promise.resolve();
   }
 }
 

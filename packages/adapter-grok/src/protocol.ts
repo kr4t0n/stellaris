@@ -61,9 +61,12 @@ export interface SdkFailure {
   readonly code?: string | undefined;
 }
 
-/** Token counts as the SDK gives them: `inputTokens` holds the cached ones too. */
+/**
+ * Token counts as the SDK gives them. A run's `inputTokens` holds the cached ones and the service's
+ * record's doesn't, so neither is read: `totalTokens` counts every token once in both.
+ */
 export interface SdkTokens {
-  readonly inputTokens: number;
+  readonly totalTokens: number;
   readonly outputTokens: number;
   readonly cacheReadTokens: number;
   readonly cacheWriteTokens: number;

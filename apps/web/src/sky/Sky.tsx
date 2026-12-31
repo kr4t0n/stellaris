@@ -31,6 +31,8 @@ interface SkyProps {
   readonly card: ReactNode;
   /** Whether the camera's buttons show: not where the open board leaves them too little sky. */
   readonly camera?: boolean | undefined;
+  /** Whether the sky holds still, as behind the ask box. */
+  readonly held: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export function Sky({
   live,
   card,
   camera = true,
+  held,
 }: SkyProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -129,6 +132,8 @@ export function Sky({
     const observer = new ResizeObserver(() => {
       bounds = canvas.getBoundingClientRect();
       scene.resize(bounds.width, bounds.height, window.devicePixelRatio);
+      // A canvas given a new size is empty, which a held scene would leave it.
+      scene.start();
     });
     observer.observe(canvas);
     // Not a React handler: the listener must be active to stop a pinch from zooming the page.
@@ -181,6 +186,9 @@ export function Sky({
   useEffect(() => {
     sceneRef.current?.setPaused(paused);
   }, [paused]);
+  useEffect(() => {
+    sceneRef.current?.setHeld(held);
+  }, [held]);
   useEffect(() => {
     sceneRef.current?.setHovered(hovered);
   }, [hovered]);

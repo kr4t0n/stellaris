@@ -10,6 +10,7 @@
     { "path": "packages/adapter-claude" },
     { "path": "packages/adapter-codex" },
     { "path": "packages/adapter-antigravity" },
+    { "path": "packages/adapter-grok" },
     { "path": "apps/server" },
     { "path": "apps/runner" },
     { "path": "apps/cli" },

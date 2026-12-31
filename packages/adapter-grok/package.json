@@ -1,0 +1,25 @@
+{
+  "name": "@stellaris/adapter-grok",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AgentBackend for Grok Build over Cursor's TypeScript SDK",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@stellaris/runner-core": "workspace:*",
+    "@stellaris/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@cursor/sdk": "1.7.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}

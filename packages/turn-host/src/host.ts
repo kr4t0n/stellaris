@@ -65,14 +65,17 @@ export interface HostLog {
 }
 
 /**
- * Whether a CLI keeps the instructions a session began with when it resumes the session, whatever it
- * is given then, so that a change must ride in the prompt. agy keeps none: every `session/new` and
- * `session/resume` carries the current ones as the system prompt's append.
+ * Whether a CLI keeps the instructions a session began with when it resumes the session, so that a
+ * change must ride in the prompt. Claude Code and Codex keep them whatever they are given then, and
+ * Grok Build while they come in the same rules files, so its adapter must keep their paths.
+ * agy keeps none: every `session/new` and `session/resume` carries the current ones as the system
+ * prompt's append.
  */
 const KEEPS_FIRST_INSTRUCTIONS: Readonly<Record<CliKind, boolean>> = {
   claude: true,
   codex: true,
   antigravity: false,
+  grok: true,
 };
 
 /** What the host needs to know of the runner a turn goes to. */
@@ -480,10 +483,10 @@ export class TurnHost {
         : { channelPostWaitMs: this.channelPostWaitMs }),
     };
     const instructions = renderInstructions(rendered);
-    // Claude Code and Codex keep the instructions a session began with when they resume it,
-    // whatever they are given then, so a resumed session of theirs whose instructions changed since
-    // it last received them gets them in the prompt, as does one the board knows nothing of, as
-    // from before it kept them. agy takes the current ones on every resume.
+    // Claude Code, Codex, and Grok Build keep the instructions a session began with when they
+    // resume it (`KEEPS_FIRST_INSTRUCTIONS`), so a resumed session of theirs whose instructions
+    // changed since it last received them gets them in the prompt, as does one the board knows
+    // nothing of, as from before it kept them. agy takes the current ones on every resume.
     const instructionsNow = instructionsHash(rendered);
     const instructionsHeld =
       !newSession && lastTurn?.session === recorded ? lastTurn.sessionInstructionsHash : undefined;

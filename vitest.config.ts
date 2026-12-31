@@ -8,7 +8,8 @@ export default defineConfig({
       "scripts/**/*.test.mjs",
     ],
     exclude: ["**/node_modules/**", "**/dist/**"],
-    // On a loaded machine, git-heavy tests run past Vitest's 5 s default.
+    // On a loaded machine, git-heavy tests and hooks run past Vitest's defaults of 5 s and 10 s.
     testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

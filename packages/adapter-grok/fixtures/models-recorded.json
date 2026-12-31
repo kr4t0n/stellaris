@@ -1,0 +1,1059 @@
+[
+  {
+    "id": "grok-4.7",
+    "displayName": "Grok 4.7",
+    "parameters": [
+      {
+        "id": "context",
+        "displayName": "Context",
+        "values": [
+          {
+            "value": "256k",
+            "displayName": "256K"
+          },
+          {
+            "value": "500k",
+            "displayName": "500K"
+          }
+        ]
+      },
+      {
+        "id": "reasoning_effort",
+        "displayName": "Effort",
+        "values": [
+          {
+            "value": "low",
+            "displayName": "Low"
+          },
+          {
+            "value": "medium",
+            "displayName": "Medium"
+          },
+          {
+            "value": "high",
+            "displayName": "High"
+          },
+          {
+            "value": "xhigh",
+            "displayName": "Extra High"
+          }
+        ]
+      },
+      {
+        "id": "fast",
+        "displayName": "Fast",
+        "values": [
+          {
+            "value": "false"
+          },
+          {
+            "value": "true",
+            "displayName": "Fast​​"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Low"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Low Fast​​"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Medium"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Medium Fast​​"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 High"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 High Fast​​"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Extra High"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "256k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Extra High Fast​​"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Low",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Low Fast​​",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Medium",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Medium Fast​​",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 High",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 High Fast​​",
+        "isDefault": true,
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.7 Extra High",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "500k"
+          },
+          {
+            "id": "reasoning_effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.7 Extra High Fast​​",
+        "isMaxMode": true
+      }
+    ]
+  },
+  {
+    "id": "grok-4.6",
+    "displayName": "Grok 4.6",
+    "parameters": [
+      {
+        "id": "effort",
+        "displayName": "Effort",
+        "values": [
+          {
+            "value": "low",
+            "displayName": "Low"
+          },
+          {
+            "value": "medium",
+            "displayName": "Medium"
+          },
+          {
+            "value": "high",
+            "displayName": "High"
+          },
+          {
+            "value": "xhigh",
+            "displayName": "Extra High"
+          }
+        ]
+      },
+      {
+        "id": "fast",
+        "displayName": "Fast",
+        "values": [
+          {
+            "value": "false"
+          },
+          {
+            "value": "true",
+            "displayName": "Fast​​"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.6",
+        "isDefault": true
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.6"
+      }
+    ]
+  },
+  {
+    "id": "composer-2.5",
+    "displayName": "Composer 2.5",
+    "aliases": ["composer-latest", "composer", "composer-2-5"],
+    "parameters": [
+      {
+        "id": "fast",
+        "displayName": "Fast",
+        "values": [
+          {
+            "value": "false"
+          },
+          {
+            "value": "true",
+            "displayName": "Fast"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "params": [
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Composer 2.5",
+        "isDefault": true
+      },
+      {
+        "params": [
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Composer 2.5"
+      }
+    ]
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "displayName": "GPT-6.2 Sol",
+    "parameters": [
+      {
+        "id": "context",
+        "displayName": "Context",
+        "values": [
+          {
+            "value": "272k",
+            "displayName": "272K"
+          },
+          {
+            "value": "1m",
+            "displayName": "1M"
+          }
+        ]
+      },
+      {
+        "id": "reasoning",
+        "displayName": "Reasoning",
+        "values": [
+          {
+            "value": "low",
+            "displayName": "Low"
+          },
+          {
+            "value": "medium",
+            "displayName": "Medium"
+          },
+          {
+            "value": "high",
+            "displayName": "High"
+          },
+          {
+            "value": "xhigh",
+            "displayName": "Extra High"
+          },
+          {
+            "value": "max",
+            "displayName": "Max"
+          }
+        ]
+      },
+      {
+        "id": "fast",
+        "displayName": "Fast",
+        "values": [
+          {
+            "value": "false"
+          },
+          {
+            "value": "true",
+            "displayName": "Fast"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Low"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Low Fast"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Medium"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Medium Fast"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol High"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol High Fast"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Extra High"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Extra High Fast"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "max"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Max"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "272k"
+          },
+          {
+            "id": "reasoning",
+            "value": "max"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol Max Fast"
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Low",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Low Fast",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Medium",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Medium Fast",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M High",
+        "isDefault": true,
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M High Fast",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Extra High",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "xhigh"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Extra High Fast",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "max"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Max",
+        "isMaxMode": true
+      },
+      {
+        "params": [
+          {
+            "id": "context",
+            "value": "1m"
+          },
+          {
+            "id": "reasoning",
+            "value": "max"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "GPT-6.2 Sol 1M Max Fast",
+        "isMaxMode": true
+      }
+    ]
+  },
+  {
+    "id": "grok-4.5",
+    "displayName": "Grok 4.5",
+    "parameters": [
+      {
+        "id": "effort",
+        "displayName": "Effort",
+        "values": [
+          {
+            "value": "low",
+            "displayName": "Low"
+          },
+          {
+            "value": "medium",
+            "displayName": "Medium"
+          },
+          {
+            "value": "high",
+            "displayName": "High"
+          }
+        ]
+      },
+      {
+        "id": "fast",
+        "displayName": "Fast",
+        "values": [
+          {
+            "value": "false"
+          },
+          {
+            "value": "true",
+            "displayName": "Fast​"
+          }
+        ]
+      }
+    ],
+    "variants": [
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.5"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "low"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.5"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.5"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "medium"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.5"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "false"
+          }
+        ],
+        "displayName": "Grok 4.5"
+      },
+      {
+        "params": [
+          {
+            "id": "effort",
+            "value": "high"
+          },
+          {
+            "id": "fast",
+            "value": "true"
+          }
+        ],
+        "displayName": "Grok 4.5",
+        "isDefault": true
+      }
+    ]
+  }
+]

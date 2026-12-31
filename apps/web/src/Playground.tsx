@@ -19,7 +19,6 @@ import { followBoardEvents, refreshFor } from "./lib/events.js";
 import {
   CONTENT_MIN,
   HINT_SIDE,
-  askBoxPlacement,
   besidePanel,
   bothLayoutsFit,
   contentWidth as widthFor,
@@ -140,21 +139,6 @@ export function Playground() {
   // Whether focus last moved by pointer rather than Tab. Chromium matches :focus-visible on a
   // clicked button once any key is pressed, so it cannot tell a keyboard user's control apart.
   const pointerFocus = useRef(true);
-  // Whether the latest press began with the ask box open: that press closes the box, and the
-  // click it ends in on empty sky must not also open the board. Read as the press starts, in the
-  // window's capture phase, before the box's own listener closes it and a render moves on.
-  const askOpenNow = useRef(askOpen);
-  useEffect(() => {
-    askOpenNow.current = askOpen;
-  }, [askOpen]);
-  const pressClosedAsk = useRef(false);
-  useEffect(() => {
-    const onPress = (): void => {
-      pressClosedAsk.current = askOpenNow.current;
-    };
-    window.addEventListener("pointerdown", onPress, { capture: true });
-    return () => window.removeEventListener("pointerdown", onPress, { capture: true });
-  }, []);
   const seen = useSeen();
   const search = useSearch({ strict: false });
   // What is hovered: a star's id, since a citizen in turns in two projects has a star in each, or
@@ -377,7 +361,6 @@ export function Playground() {
       : activeChannel.includes("/")
         ? (activeChannel.split("/")[0] ?? null)
         : SOCIETY_SCOPE);
-  const askBox = askBoxPlacement(width, insets, shown);
   const unread = asksOf(threads.data ?? []).filter((ask) => hasUnseenReply(ask, seen));
   const placeName = (scope: string): string =>
     scope === SOCIETY_SCOPE
@@ -413,159 +396,169 @@ export function Playground() {
         <NamedIdsContext value={reportIds}>
           <SignInContext value={me.data?.signIn}>
             <main className="relative h-full overflow-hidden">
-              <Sky
-                model={model}
-                paused={scheduler.data?.paused ?? false}
-                hovered={hovered}
-                onHover={setHovered}
-                insets={insets}
-                focus={focus}
-                onSelectAnchor={openProject}
-                onSelectStar={openStar}
-                onSelectTask={openTask}
-                onSelectSky={() => {
-                  if (!boardOpen && !pressClosedAsk.current) {
-                    openBoard();
-                  }
-                }}
-                live={live}
-                camera={sky?.camera ?? true}
-                card={
-                  mark !== undefined ? (
-                    <TaskCard
-                      mark={mark}
-                      project={placeName(mark.project)}
-                      members={members.data}
-                    />
-                  ) : star === undefined || member === undefined ? null : (
-                    <CitizenCard member={member} star={star} place={place} now={now} />
-                  )
-                }
-              />
-              <Hud
-                society={society.data?.name}
-                paused={scheduler.data?.paused ?? false}
-                onTogglePause={() => pause.mutate(!(scheduler.data?.paused ?? false))}
-                pauseBusy={pause.isPending}
-                boardOpen={boardOpen}
-                onOpenBoard={openBoard}
-                onSignOut={signOut}
-              />
-              {boardOpen ? (
-                // The same elements in both layouts, so a switch keeps the open view mounted: beside
-                // the sky this holds both islands as one panel's columns, and around it no box at all.
-                <div
-                  className={
-                    beside
-                      ? `absolute top-[72px] bottom-[16px] left-[16px] flex overflow-clip ${ISLAND_SURFACE}`
-                      : "contents"
-                  }
-                  style={beside ? { width: panel.width } : undefined}
-                >
-                  {folded ? (
-                    <NavigatorRail
-                      open={channelsOpen}
-                      onToggle={() => setChannelsAt(channelsOpen ? null : href)}
-                      onClose={closeChannels}
-                    >
-                      {channelsOpen ? (
-                        <Navigator
-                          over
-                          layout={shown}
-                          onLayout={switchLayout}
-                          activeChannel={activeChannel}
-                          activeTasks={activeTasks}
-                          activeCitizen={activeCitizen}
-                          activeScope={activeScope}
-                          activeGovernance={activeGovernance}
-                          activeOverview={activeOverview}
-                          activeView={activeView}
-                        />
-                      ) : null}
-                    </NavigatorRail>
-                  ) : (
-                    <Navigator
-                      layout={shown}
-                      onLayout={switchLayout}
-                      activeChannel={activeChannel}
-                      activeTasks={activeTasks}
-                      activeCitizen={activeCitizen}
-                      activeScope={activeScope}
-                      activeGovernance={activeGovernance}
-                      activeOverview={activeOverview}
-                      activeView={activeView}
-                    />
-                  )}
-                  <Island
-                    label="Board content"
-                    bare={beside}
-                    className={beside ? "min-w-0 flex-1" : "top-[72px] right-[16px] bottom-[16px]"}
-                    style={beside ? undefined : { width: contentWidth }}
-                  >
-                    <ResizeHandle
-                      edge={beside ? "right" : "left"}
-                      width={shownWidth}
-                      min={narrowest}
-                      max={widest}
-                      onResize={resizeContent}
-                      onToggle={toggleContentWidth}
-                    />
-                    {activeView === null ? null : <StatusTabs active={activeView} />}
-                    <Outlet />
-                  </Island>
-                </div>
-              ) : null}
-              {askOpen ? (
-                <AskBox left={askBox.left} width={askBox.width} onClose={closeAsk} />
-              ) : sky?.hint === false ? null : (
-                // While the board is open, its sides keep the hint, however long an unread answer
-                // makes it, clear of the camera's buttons at the room's right foot.
-                <div
-                  className={`pointer-events-none absolute bottom-5 flex justify-center ${sky === null ? "px-16" : ""}`}
-                  style={{
-                    left: insets.left,
-                    right: insets.right,
-                    ...(sky === null ? {} : { paddingLeft: HINT_SIDE, paddingRight: HINT_SIDE }),
+              {/* Behind the open ask box nothing takes a press, focus, or Tab, and nothing moves but
+                  an animated image in a post: the page is blurred again for every frame that changes
+                  under the glass. */}
+              <div
+                inert={askOpen}
+                className={`contents ${askOpen ? "[&_*]:[animation-play-state:paused]" : ""}`}
+              >
+                <Sky
+                  model={model}
+                  paused={scheduler.data?.paused ?? false}
+                  hovered={hovered}
+                  onHover={setHovered}
+                  insets={insets}
+                  focus={focus}
+                  onSelectAnchor={openProject}
+                  onSelectStar={openStar}
+                  onSelectTask={openTask}
+                  onSelectSky={() => {
+                    if (!boardOpen) {
+                      openBoard();
+                    }
                   }}
-                >
-                  <AskHint unread={unread} onOpen={() => setAskAt(pathname)} />
-                </div>
-              )}
-              {model.stars.length === 0 && !boardOpen ? (
-                <p className="pointer-events-none absolute inset-x-0 top-1/2 mt-24 text-center text-meta">
-                  No citizens yet.
-                </p>
-              ) : null}
-              {/* The sky for keyboards and screen readers: focusing a citizen or a task shows its card, choosing it opens it. */}
-              <ul className="sr-only" aria-label="Tasks in play">
-                {model.tasks.map((candidate) => (
-                  <li key={candidate.id}>
-                    <button
-                      type="button"
-                      onFocus={() => setHovered(`task:${candidate.id}`)}
-                      onBlur={() => setHovered(null)}
-                      onClick={() => openTask(candidate.id)}
+                  live={live}
+                  camera={sky?.camera ?? true}
+                  held={askOpen}
+                  card={
+                    mark !== undefined ? (
+                      <TaskCard
+                        mark={mark}
+                        project={placeName(mark.project)}
+                        members={members.data}
+                      />
+                    ) : star === undefined || member === undefined ? null : (
+                      <CitizenCard member={member} star={star} place={place} now={now} />
+                    )
+                  }
+                />
+                <Hud
+                  society={society.data?.name}
+                  paused={scheduler.data?.paused ?? false}
+                  onTogglePause={() => pause.mutate(!(scheduler.data?.paused ?? false))}
+                  pauseBusy={pause.isPending}
+                  boardOpen={boardOpen}
+                  onOpenBoard={openBoard}
+                  onSignOut={signOut}
+                />
+                {boardOpen ? (
+                  // The same elements in both layouts, so a switch keeps the open view mounted: beside
+                  // the sky this holds both islands as one panel's columns, and around it no box at all.
+                  <div
+                    className={
+                      beside
+                        ? `absolute top-[72px] bottom-[16px] left-[16px] flex overflow-clip ${ISLAND_SURFACE}`
+                        : "contents"
+                    }
+                    style={beside ? { width: panel.width } : undefined}
+                  >
+                    {folded ? (
+                      <NavigatorRail
+                        open={channelsOpen}
+                        onToggle={() => setChannelsAt(channelsOpen ? null : href)}
+                        onClose={closeChannels}
+                      >
+                        {channelsOpen ? (
+                          <Navigator
+                            over
+                            layout={shown}
+                            onLayout={switchLayout}
+                            activeChannel={activeChannel}
+                            activeTasks={activeTasks}
+                            activeCitizen={activeCitizen}
+                            activeScope={activeScope}
+                            activeGovernance={activeGovernance}
+                            activeOverview={activeOverview}
+                            activeView={activeView}
+                          />
+                        ) : null}
+                      </NavigatorRail>
+                    ) : (
+                      <Navigator
+                        layout={shown}
+                        onLayout={switchLayout}
+                        activeChannel={activeChannel}
+                        activeTasks={activeTasks}
+                        activeCitizen={activeCitizen}
+                        activeScope={activeScope}
+                        activeGovernance={activeGovernance}
+                        activeOverview={activeOverview}
+                        activeView={activeView}
+                      />
+                    )}
+                    <Island
+                      label="Board content"
+                      bare={beside}
+                      className={
+                        beside ? "min-w-0 flex-1" : "top-[72px] right-[16px] bottom-[16px]"
+                      }
+                      style={beside ? undefined : { width: contentWidth }}
                     >
-                      {markLabel(candidate, placeName(candidate.project))}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <ul className="sr-only" aria-label="Citizens">
-                {model.stars.map((candidate) => (
-                  <li key={candidate.id}>
-                    <button
-                      type="button"
-                      onFocus={() => setHovered(candidate.id)}
-                      onBlur={() => setHovered(null)}
-                      onClick={() => openStar(candidate.id)}
-                    >
-                      {candidate.name}, {candidate.state}
-                      {candidate.state === "working" ? ` at ${placeName(candidate.anchor)}` : ""}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      <ResizeHandle
+                        edge={beside ? "right" : "left"}
+                        width={shownWidth}
+                        min={narrowest}
+                        max={widest}
+                        onResize={resizeContent}
+                        onToggle={toggleContentWidth}
+                      />
+                      {activeView === null ? null : <StatusTabs active={activeView} />}
+                      <Outlet />
+                    </Island>
+                  </div>
+                ) : null}
+                {askOpen || sky?.hint === false ? null : (
+                  // While the board is open, its sides keep the hint, however long an unread answer
+                  // makes it, clear of the camera's buttons at the room's right foot.
+                  <div
+                    className={`pointer-events-none absolute bottom-5 flex justify-center ${sky === null ? "px-16" : ""}`}
+                    style={{
+                      left: insets.left,
+                      right: insets.right,
+                      ...(sky === null ? {} : { paddingLeft: HINT_SIDE, paddingRight: HINT_SIDE }),
+                    }}
+                  >
+                    <AskHint unread={unread} onOpen={() => setAskAt(pathname)} />
+                  </div>
+                )}
+                {model.stars.length === 0 && !boardOpen ? (
+                  <p className="pointer-events-none absolute inset-x-0 top-1/2 mt-24 text-center text-meta">
+                    No citizens yet.
+                  </p>
+                ) : null}
+                {/* The sky for keyboards and screen readers: focusing a citizen or a task shows its card, choosing it opens it. */}
+                <ul className="sr-only" aria-label="Tasks in play">
+                  {model.tasks.map((candidate) => (
+                    <li key={candidate.id}>
+                      <button
+                        type="button"
+                        onFocus={() => setHovered(`task:${candidate.id}`)}
+                        onBlur={() => setHovered(null)}
+                        onClick={() => openTask(candidate.id)}
+                      >
+                        {markLabel(candidate, placeName(candidate.project))}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <ul className="sr-only" aria-label="Citizens">
+                  {model.stars.map((candidate) => (
+                    <li key={candidate.id}>
+                      <button
+                        type="button"
+                        onFocus={() => setHovered(candidate.id)}
+                        onBlur={() => setHovered(null)}
+                        onClick={() => openStar(candidate.id)}
+                      >
+                        {candidate.name}, {candidate.state}
+                        {candidate.state === "working" ? ` at ${placeName(candidate.anchor)}` : ""}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {askOpen ? <AskBox onClose={closeAsk} /> : null}
             </main>
           </SignInContext>
         </NamedIdsContext>

@@ -40,15 +40,15 @@ Open the board
 {{- if not $runner.enabled }}
 
 Connect a runner
-  Turns run on runners, on the machines where the Claude Code, Codex, and Antigravity CLIs and
-  their logins are.
+  Turns run on runners, on the machines where Claude Code, Codex, Antigravity, or Grok Build
+  and its login are.
   Start one there with STELLARIS_SERVER_URL set to an address of this server it can reach:
 
     STELLARIS_SERVER_URL={{ $url }} stellaris-runner
 
   It prints a code and a link; approve it on the board under runners. It keeps the token approval
-  gives it in its data directory and connects with it from then on. Or set runner.enabled to run
-  runners in the cluster.
+  gives it in its data directory and connects with it at that address from then on. Or set
+  runner.enabled to run runners in the cluster.
 {{- end }}
 {{- end }}
 {{- if $runner.enabled }}
@@ -73,6 +73,11 @@ Runners in the cluster
     kubectl -n {{ $ns }} exec -it {{ $runnerName }}-0 -c runner -- claude auth login
     kubectl -n {{ $ns }} exec -it {{ $runnerName }}-0 -c runner -- codex login --device-auth
     kubectl -n {{ $ns }} exec -it {{ $runnerName }}-0 -c runner -- agy acp --login --disable-telemetry
+{{- range $sets.sets }}
+{{- if has "grok" .values.config.clis }}
+    kubectl -n {{ $ns }} exec -it {{ .name }}-0 -c runner -- stellaris-runner login grok
+{{- end }}
+{{- end }}
 {{- if $enrolls }}
     kubectl -n {{ $ns }} logs {{ $runnerName }}-0 -c runner | grep approve
 

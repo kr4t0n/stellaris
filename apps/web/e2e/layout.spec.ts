@@ -210,11 +210,10 @@ test("beside the sky, the content's right edge widens it, the width is the one a
 
 for (const size of [
   { width: 1440, height: 900 },
-  // Under 1300 the room between the islands is too narrow for the box, but not the room beside the panel.
   { width: 1245, height: 800 },
   { width: 1024, height: 768 },
 ]) {
-  test(`beside the sky, the ask box and its hint keep to the middle of the sky's room (${size.width}×${size.height})`, async ({
+  test(`beside the sky, the ask hint keeps to the middle of the sky's room (${size.width}×${size.height})`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -223,19 +222,56 @@ for (const size of [
     await page.goto("/c/general");
     const content = await boxOf(page.getByRole("region", { name: "Board content" }));
     const room = { left: content.x + content.width + 16, right: size.width };
-    const roomMiddle = (room.left + room.right) / 2;
-    expect(await middle(page.getByRole("button", { name: /to ask$/ }))).toBeCloseTo(roomMiddle, 0);
+    const hint = await middle(page.getByRole("button", { name: /to ask$/ }));
+    expect(hint).toBeCloseTo((room.left + room.right) / 2, 0);
+  });
+}
 
+for (const { board, width, height } of [
+  { board: "closed", width: 1440, height: 900 },
+  { board: "around", width: 1440, height: 900 },
+  { board: "beside", width: 1440, height: 900 },
+  // The narrowest window that shows the board around the sky.
+  { board: "around", width: 724, height: 640 },
+  { board: "closed", width: 320, height: 640 },
+  { board: "beside", width: 320, height: 640 },
+  // Too short for the composer at its tallest over the whole list.
+  { board: "closed", width: 1440, height: 300 },
+] as const) {
+  test(`the ask box and the asks under it sit in the middle of the window (board ${board}, ${width}×${height})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    if (board === "beside") {
+      await besideTheSky(page);
+    }
+    await fakeBoard(page, { asks: true });
+    await page.goto(board === "closed" ? "/" : "/c/general");
+    await expect(page.getByRole("list", { name: "Citizens", exact: true })).toBeAttached();
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
     });
     await page.keyboard.press("Space");
-    const ask = await boxOf(page.getByRole("region", { name: "Ask", exact: true }));
-    expect(ask.x).toBeGreaterThanOrEqual(room.left + 16);
-    expect(ask.x + ask.width).toBeLessThanOrEqual(room.right - 16);
-    expect(ask.x + ask.width / 2).toBeCloseTo(roomMiddle, 0);
+    const box = page.getByRole("region", { name: "Ask", exact: true });
+    const list = box.getByRole("list", { name: "Your asks" });
+    await expect(list).toBeVisible();
+    const centred = async () => {
+      const ask = await boxOf(box);
+      expect(ask.x + ask.width / 2).toBeCloseTo(width / 2, 0);
+      expect(ask.y + ask.height / 2).toBeCloseTo(height / 2, 0);
+      expect(ask.width).toBe(Math.min(560, width - 32));
+      expect(ask.y).toBeGreaterThanOrEqual(16);
+      const asks = await boxOf(list);
+      expect(asks.y + asks.height).toBeCloseTo(ask.y + ask.height, 0);
+      return ask;
+    };
+    const { height: before } = await centred();
+
+    // It keeps to the middle, and inside the window, as the composer grows to its tallest.
+    await box.getByRole("textbox", { name: "Ask the front desk" }).fill("a line\n".repeat(20));
+    expect((await centred()).height).toBeGreaterThan(before + 50);
   });
 }
 

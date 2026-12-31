@@ -4,6 +4,7 @@ import {
   CHANNEL_POST_WAIT_MS,
   channelConversation,
   channelRef,
+  CliKindSchema,
   conversationPart,
   durationInWords,
   IsoDateTimeSchema,
@@ -20,6 +21,7 @@ import {
   RunnerSchema,
   SEED_ROLES,
   sessionKey,
+  SessionsFileSchema,
   TaskFrontmatterSchema,
   turnStatusJsonSchema,
   VERB_DESCRIPTIONS,
@@ -418,6 +420,16 @@ describe("tool output", () => {
     expect(capOutput("ok")).toBe("ok");
     const long = `${"a".repeat(30)}${"b".repeat(30)}`;
     expect(capOutput(long, 20)).toBe(`${"a".repeat(10)}\n… 40 characters cut …\n${"b".repeat(10)}`);
+  });
+});
+
+describe("a conversation's sessions", () => {
+  it("keeps a session id for every CLI", () => {
+    const kept = Object.fromEntries(CliKindSchema.options.map((cli) => [cli, `${cli}-session`]));
+    expect(SessionsFileSchema.parse({ ...kept, runner: "pod" })).toEqual({
+      ...kept,
+      runner: "pod",
+    });
   });
 });
 

@@ -1013,11 +1013,13 @@ describe("Board", () => {
       claude: "task-session",
       runner: "pod",
     });
-    // Each CLI's session is kept beside the others', Antigravity's included.
+    // Each CLI's session is kept beside the others'.
     await board.writeSession("eng-1", "demo", "antigravity", "agy-session", "pod", task.id);
+    await board.writeSession("eng-1", "demo", "grok", "grok-session", "pod", task.id);
     expect(await board.readSessions("eng-1", "demo", task.id)).toEqual({
       claude: "task-session",
       antigravity: "agy-session",
+      grok: "grok-session",
       runner: "pod",
     });
     // Two turns in one scope at once: each pairs its start with its own end.

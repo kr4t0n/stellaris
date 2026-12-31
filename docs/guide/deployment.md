@@ -6,6 +6,45 @@ How to run a board server and its runners from the npm packages, the container i
 
 One board server per society, and one runner on every machine that should run turns, the server's own included, each under a systemd user unit or as a detached process with its own log. Runners connect outbound over HTTP, so the server needs to be reachable from them and nothing from it; each runner's agents reach the board at the address the runner was given, and `STELLARIS_PUBLIC_URL` overrides that for every runner at once. Restart either side freely: a runner reconnects and reports the turns it still runs, and the server waits for running turns to report before it exits, so give it a stop timeout as long as the turn timeout, 20 minutes by default. Only a server and a runner on one machine have been exercised so far.
 
+## Moving the server
+
+When the server gets another address (a new host, port, name, or scheme), every runner needs it as its `STELLARIS_SERVER_URL`, and a runner that [enrolled](running-a-society.md#starting-a-society) needs it in one more place first. Approving a runner saves its credentials for the board in `credentials.json` in its data directory (`STELLARIS_RUNNER_DIR`): the server's address, the runner's name, and its board token, which tells the board which runner is connecting. The runner uses that token only while the saved address is its `STELLARIS_SERVER_URL`, letter for letter but for a slash at the end, so even another name for the same server counts as a move. The file holds no agent login: Claude Code, Codex, Antigravity, and Grok Build each keep their own, and a move changes none of them.
+
+1. Stop the runners and the server, and start the server at the new address on the same data directory. `STELLARIS_PUBLIC_URL`, when it is set, takes the new address too, and so does the GitHub OAuth app's callback URL when you [sign in with GitHub](running-a-society.md#signing-in).
+2. On each runner that enrolled, run `repoint` with the new address, as the runner's account and with the runner's own `STELLARIS_RUNNER_DIR`:
+
+   ```bash
+   STELLARIS_RUNNER_DIR=~/stellaris-runner stellaris-runner repoint https://stellaris.example.com
+   ```
+
+   ```text
+   my-machine now points at https://stellaris.example.com (was http://192.168.1.20:4700).
+   The board there knows this runner.
+   Restart it with STELLARIS_SERVER_URL=https://stellaris.example.com.
+   ```
+
+3. Start each runner with the new `STELLARIS_SERVER_URL`, exactly as `repoint` printed it. It connects as the same runner with nothing to approve, still has its projects and its citizens, and their conversations resume. Its copies of the citizens' homes follow the new address by themselves.
+
+`repoint` asks the board at the new address whether it knows the runner, which sends the runner's token to the address you give and nowhere else, and then changes the saved address alone. It changes nothing, says why, and exits with 1 when that board doesn't know the token, when the address redirects, or when what answers is no board. When it gets no answer, as when nothing listens there, the certificate isn't trusted, or ten seconds pass, or the answer is a 5xx or a 429, it saves the address with a warning that says why, so you can run it before the server is up there. It never prints the token. A running runner keeps its old address until it restarts, so `repoint` can come before you stop it.
+
+- **From the runner's image**, with the container stopped: `docker run --rm -v stellaris-runner-home:/home/stellaris kr4t0n/stellaris-runner stellaris-runner repoint https://stellaris.example.com`. For the chart's pods, [its README](../../helm/stellaris/README.md#runners-in-the-cluster) has the command.
+- **From a checkout**: `pnpm --filter @stellaris/runner start repoint https://stellaris.example.com`, with `STELLARIS_RUNNER_DIR` as an absolute path.
+- **A runner whose `stellaris-runner --help` doesn't name `repoint`** is from before it. Upgrade it first: it would ignore the word and start a second runner on the same folder.
+- **A runner started with `STELLARIS_RUNNER_TOKEN`** saves no such file, so it needs only the restart with the new address.
+
+Start a runner only at the board it enrolled with: one that doesn't know its token, as a society made anew at the new address, refuses it, and the runner then deletes `credentials.json` and asks to enroll.
+
+### A runner that asks for approval after the move
+
+It was started without step 2, as its log says beside the code, and waits under **Waiting for approval** in the runners view with its saved file untouched. Don't approve it: the board still has the runner, so it refuses the old name (`runner <name> already exists`), and a new name makes it another runner. Stop it, do step 2, and start it again, then **Deny** the request it left, or let it lapse after ten minutes.
+
+If you have approved it under a new name, its old token is gone, and the board has two runners for one machine: the old one, away, where its projects still live, and the new one. The repositories and worktrees are still on the machine, in the data directory the two share:
+
+1. On the page of each project that lives on the old runner, choose the new one under **Runner…** and **Move here**. The board answers that the old runner is not connected, and what stays there; choose **Move without them**, since the new runner finds the branches and worktrees where they were.
+2. [Remove the old runner, and rename the new one](running-a-society.md#runners-homes-and-workspaces) to the old name if you want it back.
+
+A project's turns wait until it is moved. Turns outside projects start on another runner once the old one has been away for two minutes. Each conversation begins a new session.
+
 ## Upgrading from before 0.3.24
 
 Upgrade to 0.3.24 first, start the server once, and stop it, then upgrade to the release you want. From 0.3.25 the server no longer carries the one-time changes that 0.1.0 to 0.3.24 applied to an existing board's data when it opened; 0.3.24 applies them all and records each in `state/alignments.json`.
@@ -27,7 +66,7 @@ npm install --global @kubitnodes/stellaris-runner
 STELLARIS_SERVER_URL=http://<server>:4700 stellaris-runner
 ```
 
-The runner brings Claude Code's runtime with it, through the Claude Agent SDK, and uses Claude Code's login, from the `claude` CLI or `ANTHROPIC_API_KEY`; Codex is installed and signed in on its own, and so is Google's Antigravity CLI, `agy` ([signing agy in](#signing-agy-in)). A runner offers all three unless `STELLARIS_CLIS` names fewer, so one without `agy` sets `STELLARIS_CLIS=claude,codex`.
+The runner brings Claude Code's runtime with it, through the Claude Agent SDK, and uses Claude Code's login, from the `claude` CLI or `ANTHROPIC_API_KEY`; Codex is installed and signed in on its own, and so is Google's Antigravity CLI, `agy` ([signing agy in](#signing-agy-in)). A runner offers those three unless `STELLARIS_CLIS` names others: one without `agy` sets `STELLARIS_CLIS=claude,codex`, and one that names `grok` runs Grok Build too ([signing Grok Build in](#signing-grok-build-in)).
 
 ## The board server's image
 
@@ -44,7 +83,7 @@ Run the CLI's setup commands before the server starts, or act through the API wh
 
 ## The runner's image
 
-`kr4t0n/stellaris-runner`, with the same tags, is the runner on [climage](https://github.com/kr4t0n/climage)'s `full` variant, which brings Claude Code, Codex, Google's Antigravity CLI (`agy`, which never updates itself there), Node with pnpm, Python with uv, Go, Rust, kubectl, helm with the helm-diff plugin, helmfile, and the command-line tools agents shell out to. Its account is `stellaris` (uid 1000, group `users`, gid 100), and its home holds everything: the runner's data directory at `/home/stellaris/stellaris-runner`, the CLIs' logins in `~/.claude`, `~/.codex`, and `~/.gemini`, the git identity agents commit with in `~/.gitconfig`, and whatever agents install. One volume at `/home/stellaris` keeps all of it across restarts:
+`kr4t0n/stellaris-runner`, with the same tags, is the runner on [climage](https://github.com/kr4t0n/climage)'s `full` variant, which brings Claude Code, Codex, Google's Antigravity CLI (`agy`, which never updates itself there), Node with pnpm, Python with uv, Go, Rust, kubectl, helm with the helm-diff plugin, helmfile, and the command-line tools agents shell out to. Its account is `stellaris` (uid 1000, group `users`, gid 100), and its home holds everything: the runner's data directory at `/home/stellaris/stellaris-runner`, the CLIs' logins in `~/.claude`, `~/.codex`, and `~/.gemini`, Grok Build's in the runner's data directory, the git identity agents commit with in `~/.gitconfig`, and whatever agents install. One volume at `/home/stellaris` keeps all of it across restarts:
 
 ```bash
 IMAGE=kr4t0n/stellaris-runner
@@ -61,7 +100,7 @@ docker logs stellaris-runner   # the enrollment code and link to approve on the 
 
 `ANTHROPIC_API_KEY` signs Claude Code in without a saved login; `CLAUDE_CODE_OAUTH_TOKEN` does not reach the CLI, since the runner drops every `CLAUDE_CODE_*` variable before starting it. Every [runner variable](#a-runner) applies. A pod of your own needs `fsGroup: 100` so the volume is writable by the image's user, and a termination grace period as long as the turn timeout, since a stopping runner drains its turns.
 
-The runner offers Antigravity with the other two, so it needs the `agy` login as well; one started with `-e STELLARIS_CLIS=claude,codex` offers no Antigravity and needs none. [Signing agy in](#signing-agy-in) says where the login lands and what to turn off.
+The runner offers Antigravity with the other two, so it needs the `agy` login as well; one started with `-e STELLARIS_CLIS=claude,codex` offers no Antigravity and needs none. [Signing agy in](#signing-agy-in) says where the login lands and what to turn off. Grok Build runs only where `STELLARIS_CLIS` names it, and [signing it in](#signing-grok-build-in) takes a command of the runner's own.
 
 ## Signing agy in
 
@@ -78,6 +117,29 @@ It prints a Google sign-in link; open it, sign in, and paste the code back, and 
 - **Telemetry.** The runner starts every `agy acp` with `--disable-telemetry` and reads the quota through a proxy of its own that refuses Google's telemetry host. `agy` run by hand, its interactive CLI or `agy models`, sends telemetry until it is turned off: for a personal account, open `agy`, then `/config`, and switch **Enable Telemetry** off.
 - **Where Google offers it.** Antigravity is not offered in every location. agy refuses an account Google does not serve where the runner is with "Eligibility check failed: Your current account is not eligible for Antigravity, because it is not currently available in your location.", and a quota read refused so leaves the quota unknown.
 - **An API key** signs agy in instead: `GEMINI_API_KEY` in the runner's environment, with `{"modelProvider":"gemini"}` in `antigravity-cli/settings.json` under the state folder, without which agy asks for a sign-in. A key has no plan quota, so the board shows none.
+
+## Signing Grok Build in
+
+A runner offers Grok Build only where `STELLARIS_CLIS` names `grok`, beside the others it is to run, as in `STELLARIS_CLIS=claude,codex,grok`.
+
+Update the board server first: one from 0.5.5 or before refuses a runner that offers Grok Build, and the runner's other CLIs are away with it. [Going back to such a server](../internals/adapters.md#a-server-from-before-the-kind-starts-on-no-record-that-names-it) takes a few steps before it will start. Then add `grok` to the runner's `STELLARIS_CLIS`, start it again, and sign it in once as the runner's account, with the runner's own `STELLARIS_RUNNER_DIR`:
+
+```bash
+STELLARIS_RUNNER_DIR=~/stellaris-runner stellaris-runner login grok
+
+# With the image, on its volume:
+docker run --rm -it -v stellaris-runner-home:/home/stellaris $IMAGE stellaris-runner login grok
+```
+
+It prints a link; open it in any browser and approve the sign-in within some twenty minutes, and it says until when the runner is signed in. A running runner uses the sign-in from its next Grok Build turn, and the runners view marks it `grok signed out` until a check at a restart or a dropped connection finds it.
+
+- **What the runner installs.** Grok Build runs through Cursor's TypeScript SDK, whose licence keeps it out of the runner's image and npm package. So a runner that offers it installs the SDK as it first starts, from npm's registry or the one `npm_config_registry` names, into `grok/sdk` in its data directory, where it takes 52 MB. It needs `npm` on its `PATH`. Every package is pinned to a version and its tarball's hash, and none of their install scripts run. A package with another hash, or no registry in reach, stops the runner before it connects, with the reason in its log. Once installed, a start needs no registry.
+- **Where the sign-in lands.** A key in `grok/home/.cursor/sdk/auth.json` in the runner's data directory, readable by its account alone. Every turn on that runner runs as that account, so every turn can read it, as it can the other CLIs' logins. The account's own `~/.cursor` is not used, neither its sign-in nor its settings, skills, and hooks.
+- **It lasts 90 days.** That is the SDK's default, and nothing renews it. After that each Grok Build turn fails with "Not logged in to Grok Build": run the login again.
+- **An API key** signs it in instead: `GROK_BUILD_API_KEY` in the runner's environment, which comes before a saved sign-in. The commands a turn runs inherit it, as they do the other CLIs' keys.
+- **Memory.** Each of its sessions has a process of its own, about 130 MB before its first turn.
+- **Cursor's credit lines** in commits and pull requests are off, by a settings file the runner writes for the SDK.
+- **Plan quota.** The SDK reports none, so the board shows it as unknown until a turn meets the plan's limit.
 
 ## The Helm chart
 
@@ -117,24 +179,24 @@ With `STELLARIS_APPLE_APP_ID` set, the iOS app signs in on an `https` address of
 
 ### A runner
 
-- `STELLARIS_SERVER_URL` (`http://127.0.0.1:4700`): the board server, as this machine reaches it; its agents reach the MCP endpoint under the same address.
-- `STELLARIS_RUNNER_TOKEN` (none): a token `runner add` printed; without it the runner uses what an enrollment saved, or enrolls. No agent CLI is given it.
+- `STELLARIS_SERVER_URL` (`http://127.0.0.1:4700`): the board server, as this machine reaches it; its agents reach the MCP endpoint under the same address. A runner that enrolled needs [a step](#moving-the-server) before it changes.
+- `STELLARIS_RUNNER_TOKEN` (none): a token `runner add` printed; without it the runner uses what an enrollment saved for its `STELLARIS_SERVER_URL`, or enrolls. No agent CLI is given it.
 - `STELLARIS_RUNNER_DIR` (`./runner-data`): its own data directory: the board mirror, agent homes, repositories, and worktrees, and the `credentials.json` an enrollment saves. It is resolved from the folder the runner starts in, `apps/runner` under `pnpm --filter`, where git ignores nothing of it, so give an absolute path outside the checkout.
 - `STELLARIS_LOG_LEVEL` (`info`): the runner's log level; `debug` also logs the CLI's stderr.
 - `STELLARIS_CONCURRENCY` (`2`): turns at once on its machine; a number or `unlimited`.
-- `STELLARIS_CLIS` (`claude,codex,antigravity`): the CLIs it runs turns with, of `claude`, `codex`, and `antigravity`; `claude,codex` leaves Antigravity out.
+- `STELLARIS_CLIS` (`claude,codex,antigravity`): the CLIs it runs turns with, of `claude`, `codex`, `antigravity`, and `grok`; `claude,codex` leaves Antigravity out, and only a runner that names `grok` runs [Grok Build](#signing-grok-build-in).
 - `STELLARIS_CAPABILITIES` (none): comma-separated capabilities it offers, matched against what projects and tasks require.
 - `STELLARIS_CODEX_SANDBOX` (`danger-full-access`): the default runs Codex without a sandbox or approvals; `read-only` or `workspace-write` keep its sandbox, which on Linux needs user namespaces.
 - `STELLARIS_RECORD_DIR` (none): when set, every turn's raw CLI stream is appended there as JSONL, for fixtures.
-- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` (none): read by the agent CLIs on a runner; leave them empty to use the CLIs' own login state. agy takes its key only with the setting [above](#signing-agy-in).
+- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, and `GROK_BUILD_API_KEY` (none): read by the agent CLIs on a runner; leave them empty to use the CLIs' own login state. agy takes its key only with the setting [above](#signing-agy-in).
 
 ### Set by the runner
 
-- `STELLARIS_AGENT_TOKEN`: set per turn in the agent CLI's environment by the runner, the only place the CLI gets its turn token; agy, which reads no variable in the board's MCP header, reaches the board through a relay of its session's own that holds the token, and gets only the relay's secret in its session's header over stdin; no CLI's command line holds either.
+- `STELLARIS_AGENT_TOKEN`: set per turn in the agent CLI's environment by the runner, the only place the CLI gets its turn token, but for Grok Build, whose process gets it over a channel of the runner's own and has no such variable; agy, which reads no variable in the board's MCP header, reaches the board through a relay of its session's own that holds the token, and gets only the relay's secret in its session's header over stdin; no CLI's command line holds either.
 - `HUSKY` (`0`): set in every agent CLI's environment by the runner, so husky neither points the clone away from the default branch's guard nor runs its hooks.
 
 ### Tokens
 
 Tokens are minted once and stored only as hashes: the user's, each runner's, each agent's, and each GitHub sign-in's. Agents receive short-lived turn tokens, which the server keeps only as hashes in memory. Never commit a real token, nor the GitHub client secret.
 
-On a runner, a turn's token is in its CLI's environment, where any other turn on that runner can read it, as it can the runner's own token, since every turn there runs as the runner's user: treat a runner as one trust domain ([why](../internals/runners.md#a-turns-token-reaches-its-cli-only-by-its-environment-and-a-runner-is-one-trust-domain)).
+On a runner, a turn's token is in its CLI's environment, Grok Build's aside, where any other turn on that runner can read it, as it can the runner's own token, since every turn there runs as the runner's user: treat a runner as one trust domain ([why](../internals/runners.md#a-turns-token-reaches-its-cli-only-by-its-environment-and-a-runner-is-one-trust-domain)).

@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ASK_NARROWEST,
   CONTENT_MIN,
-  askBoxPlacement,
   besidePanel,
   bothLayoutsFit,
   contentWidth,
@@ -14,17 +12,7 @@ import {
   skyRoom,
   toggledWidth,
   widestContentWidth,
-  type BoardLayout,
 } from "./layout.js";
-
-/** Where the ask box goes at a window's width, with the content at its default. */
-function placed(window: number, layout: BoardLayout) {
-  return askBoxPlacement(
-    window,
-    skyRoom(layout, contentWidth(window, null, layout), window),
-    layout,
-  );
-}
 
 /** What the sky's room holds beside the sky, with the content 420 px wide. */
 function besideHolds(window: number, root: number) {
@@ -162,47 +150,6 @@ describe("a narrow window", () => {
     expect(shownLayout("beside", 1440)).toBe("beside");
     expect(bothLayoutsFit(723)).toBe(false);
     expect(bothLayoutsFit(724)).toBe(true);
-  });
-});
-
-describe("the ask box", () => {
-  it("around the sky, sits in the middle of the room, or of the window when the room is under 460", () => {
-    // 1440: a room of 544 from 288.
-    expect(placed(1440, "around")).toEqual({ left: 304, width: 512 });
-    // 1280: a room of 448, so the box takes the window's middle at its widest.
-    expect(placed(1280, "around")).toEqual({ left: 360, width: 560 });
-  });
-
-  it("beside the sky, sits in the middle of the room, narrowing with it", () => {
-    // 1440: a room of 576 from 864.
-    expect(placed(1440, "beside")).toEqual({ left: 880, width: 544 });
-    // 1246: a room of 460 from 786.
-    expect(placed(1246, "beside")).toEqual({ left: 802, width: 428 });
-    // 1024: a room of 316 from 708, under the 460 that sends it to the window's middle around the sky.
-    expect(placed(1024, "beside")).toEqual({ left: 724, width: 284 });
-  });
-
-  it("beside the sky, keeps inside the room at every width it fits, and to the window's right margin once it can't", () => {
-    const wrong = [];
-    const seen = { fits: 0, narrowest: 0 };
-    for (let window = 320; window <= 2560; window += 1) {
-      const room = skyRoom("beside", contentWidth(window, null, "beside"), window);
-      const sky = window - room.left;
-      const { left, width } = placed(window, "beside");
-      const fits = sky - 32 >= ASK_NARROWEST;
-      seen[fits ? "fits" : "narrowest"] += 1;
-      const right = fits
-        ? left - room.left === (sky - width) / 2 &&
-          left >= room.left + 16 &&
-          left + width <= window - 16
-        : width === ASK_NARROWEST && left + width === window - 16;
-      if (!right) {
-        wrong.push({ window, left, width, room: room.left });
-      }
-    }
-    expect(wrong).toEqual([]);
-    // Both cases were met: the box fits from 1020 up and keeps to the margin below.
-    expect(seen).toEqual({ fits: 2560 - 1020 + 1, narrowest: 1020 - 320 });
   });
 });
 

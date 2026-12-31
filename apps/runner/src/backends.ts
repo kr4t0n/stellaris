@@ -1,19 +1,21 @@
 import { AntigravityBackend } from "@stellaris/adapter-antigravity";
 import { ClaudeAgentBackend } from "@stellaris/adapter-claude";
 import { CodexBackend, CodexSandboxSchema } from "@stellaris/adapter-codex";
-import type { AgentBackend } from "@stellaris/runner-core";
+import { GrokBackend } from "@stellaris/adapter-grok";
+import type { AgentBackend, RunnerLayout } from "@stellaris/runner-core";
 import type { CliKind } from "@stellaris/shared";
 
-/** What every CLI's backend is built from: the runner's environment and where a CLI's stderr goes. */
+/**
+ * What every CLI's backend is built from: the runner's environment, its data directory, and where
+ * a CLI's stderr goes.
+ */
 export interface BackendSettings {
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly layout: RunnerLayout;
   readonly stderr: (cli: CliKind, line: string) => void;
 }
 
-/**
- * One builder for every CLI kind, so a kind added to `CliKindSchema` fails the build until a runner
- * can run it, and a runner never offers a CLI it has no backend for.
- */
+/** A builder for every CLI kind, so one added to `CliKindSchema` fails the build until it has one. */
 const BUILDERS: { readonly [K in CliKind]: (settings: BackendSettings) => AgentBackend } = {
   claude: ({ env, stderr }) =>
     new ClaudeAgentBackend({
@@ -33,6 +35,13 @@ const BUILDERS: { readonly [K in CliKind]: (settings: BackendSettings) => AgentB
   antigravity: ({ env, stderr }) =>
     new AntigravityBackend({
       stderr: (line) => stderr("antigravity", line),
+      recordDir: env["STELLARIS_RECORD_DIR"],
+    }),
+  // The SDK is no part of the runner: `installSdk` puts it in the data directory as it starts.
+  grok: ({ env, layout, stderr }) =>
+    new GrokBackend({
+      ...layout.grok,
+      stderr: (line) => stderr("grok", line),
       recordDir: env["STELLARIS_RECORD_DIR"],
     }),
 };

@@ -154,6 +154,18 @@ describe("a runner that lists grok", () => {
     expect(await readFile(moved, "utf8")).toBe("Kept.");
   });
 
+  it("stops with a line in its log when 0.6.0's folder has nowhere to go", async () => {
+    await mkdir(path.join(dataDir, "grok", "sdk"), { recursive: true });
+    await writeFile(path.join(dataDir, "clis"), "");
+    const { code, output } = await run([]);
+    expect(code).toBe(1);
+    const now = path.join(dataDir, "clis", "grok");
+    expect(output.trimEnd().split("\n")).toEqual([expect.stringContaining(`mkdir '${now}'`)]);
+    expect(output).toContain("could not move Grok Build's folder: ENOTDIR: ");
+    expect(await readdir(path.join(dataDir, "grok"))).toEqual(["sdk"]);
+    expect(asked).toEqual([]);
+  });
+
   it("stops before it asks the board for anything when the SDK can't be installed", async () => {
     await npm(`echo 'npm error code EINTEGRITY' >&2; exit 1`);
     const { code, output } = await run([]);

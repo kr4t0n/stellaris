@@ -31,10 +31,9 @@ const BUILDERS: { readonly [K in CliKind]: (settings: BackendSettings) => AgentB
       // sandbox back sets STELLARIS_CODEX_SANDBOX; on Linux that needs user namespaces.
       sandbox: CodexSandboxSchema.parse(env["STELLARIS_CODEX_SANDBOX"] ?? "danger-full-access"),
     }),
-  // agy on the PATH with its state in ~/.gemini, as the runner's image has them. Its quota read,
-  // print mode, takes no --gemini-dir and reads $HOME/.gemini, so the folder is agy's own.
-  antigravity: ({ env, stderr }) =>
+  antigravity: ({ env, layout, stderr }) =>
     new AntigravityBackend({
+      geminiDir: layout.geminiDir,
       stderr: (line) => stderr("antigravity", line),
       recordDir: env["STELLARIS_RECORD_DIR"],
     }),

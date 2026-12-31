@@ -73,7 +73,15 @@ describe("the runner's backends", () => {
     return (await readFile(given, "utf8")).trimEnd();
   }
 
-  it.each([["codex", "codex", 'home="${CODEX_HOME:-$HOME/.codex}"', "codex/home"]] as const)(
+  it.each([
+    ["codex", "codex", 'home="${CODEX_HOME:-$HOME/.codex}"', "codex/home"],
+    [
+      "antigravity",
+      "agy",
+      'home="$HOME/.gemini"; [ "$5" = --gemini-dir ] && home="$6"',
+      "antigravity/home/.gemini",
+    ],
+  ] as const)(
     "starts %s on a folder with none of the account's own files",
     async (cli, program, home, own) => {
       for (const file of [
@@ -98,11 +106,9 @@ describe("the runner's backends", () => {
     },
   );
 
-  it("starts the agy on the PATH, with telemetry off and its own state folder", async () => {
+  it("starts the agy on the PATH with telemetry off", async () => {
     const given = await started("antigravity", "agy", 'printf "%s\\n" "$@"');
     expect(given.split("\n")[0]).toBe("acp");
     expect(given.split("\n")).toContain("--disable-telemetry");
-    // agy keeps its state in ~/.gemini, where its quota read, which takes no flag, looks too.
-    expect(given.split("\n")).not.toContain("--gemini-dir");
   });
 });

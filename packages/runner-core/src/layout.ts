@@ -65,6 +65,11 @@ export class RunnerLayout {
     return path.join(this.root, "codex", "home");
   }
 
+  /** The folder Antigravity has in place of the account's `~/.gemini`, by the name it asks for. */
+  get geminiDir(): string {
+    return path.join(this.root, "antigravity", "home", ".gemini");
+  }
+
   /**
    * What Grok Build keeps: the SDK the runner installs, the home folder the SDK has in place of
    * the account's, with its sign-in, and the sessions.

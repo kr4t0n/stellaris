@@ -1,7 +1,8 @@
 import { once } from "node:events";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
@@ -14,7 +15,7 @@ import { CHILD, society, type Society } from "./testing/harness.js";
  * The real `@cursor/sdk`, with no key and a local server in its service's place: what the SDK does
  * by itself, with no model and nothing sent out. The server refuses every request, as the service
  * does one with no key, unless a test has it take the sign-in and mint a key for it, ask for what
- * goes with the prompt, and then refuse the prompt.
+ * goes with the prompt, and then refuse the prompt or answer it.
  */
 
 const packageDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,8 +24,8 @@ let board: StubBoard;
 let place: Society;
 let backend: GrokBackend;
 let service: Server;
-/** What the service refuses a prompt with, once it takes the sign-in. */
-let refusal: object | undefined;
+/** What the service refuses a prompt with, once it takes the sign-in, or that it answers one. */
+let refusal: object | "none" | undefined;
 /** What the SDK sent of the workspace and the rules with each prompt, which the service asks for. */
 let contexts: string[];
 /** The keys the SDK signed in with. */
@@ -59,7 +60,11 @@ beforeEach(async () => {
         answer(200, "application/proto", "");
         if (sent.includes("AGENTS.md")) {
           contexts.push(sent);
-          run?.end(frame(2, Buffer.from(JSON.stringify({ error: refusal }))));
+          if (refusal === "none") {
+            ANSWER.forEach((message) => run?.write(frame(0, message)));
+          }
+          const end = refusal === "none" ? {} : { error: refusal };
+          run?.end(frame(2, Buffer.from(JSON.stringify(end))));
         }
       })();
     } else {
@@ -123,6 +128,16 @@ function bytesField(number: number, value: Buffer): Buffer {
   return Buffer.concat([Buffer.from([number * 8 + 2, value.length]), value]);
 }
 
+/**
+ * What the service streams of a prompt it answers, each an `AgentServerMessage`: a `text_delta`,
+ * the conversation's checkpoint, which the SDK stores and resumes from, and `turn_ended`.
+ */
+const ANSWER = [
+  bytesField(1, bytesField(1, bytesField(1, Buffer.from("Done.")))),
+  bytesField(3, Buffer.alloc(0)),
+  bytesField(1, bytesField(14, Buffer.from([8, 10, 16, 5]))),
+];
+
 /** The service's `ErrorDetails` in protobuf: its error code, then the title and text of it. */
 function errorDetails(code: number, title: string, detail: string): object {
   const texts = Buffer.concat([
@@ -163,6 +178,34 @@ it("keeps a session in the SDK's own database, which a message is added to and n
   const files = await readdir(place.stateDir, { recursive: true });
   expect(files.filter((file) => path.basename(file) === "index.db")).toHaveLength(1);
   expect(files.filter((file) => file.endsWith(".ndjson"))).toEqual([]);
+});
+
+/** Runs a turn the service answers, and gives the session's store of its checkpoints. */
+async function answered(): Promise<string> {
+  refusal = "none";
+  const first = await backend.runTurn(await place.request());
+  expect(first).toMatchObject({ exitReason: "completed", finalText: "Done." });
+  const files = await readdir(place.stateDir, { recursive: true });
+  const file = files.find((each) => path.basename(each) === "store.db") ?? "";
+  return path.join(place.stateDir, file);
+}
+
+it("tries a session again whose checkpoint is gone, which the SDK says only of the prompt", async () => {
+  await rm(path.dirname(await answered()), { recursive: true });
+  expect(await backend.runTurn(await place.request({ newSession: false }))).toMatchObject({
+    exitReason: "error",
+    error: expect.stringContaining("Corrupt local agent checkpoint: missing root blob"),
+    resumeFailed: "retry",
+  });
+});
+
+it("gives up no session whose store another process has locked", async () => {
+  const held = new DatabaseSync(await answered());
+  held.exec("BEGIN IMMEDIATE");
+  const turn = backend.runTurn(await place.request({ newSession: false }));
+  const result = await turn.finally(() => held.close());
+  expect(result).toMatchObject({ exitReason: "error", error: "database is locked" });
+  expect(result.resumeFailed).toBeUndefined();
 });
 
 it("reads a plan used up from the service's refusal, and holds the turns that wait", async () => {

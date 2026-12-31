@@ -102,6 +102,23 @@ export function kindOf(failure: SdkFailure): FailureKind {
   return "other";
 }
 
+/**
+ * SQLite's result codes for what the machine won't give it, whatever the database holds: one that
+ * is busy or locked, no memory, a read-only file, an I/O error, a full disk, a file it can't open.
+ */
+const MACHINE_CODES = new Set([5, 6, 7, 8, 10, 13, 14]);
+
+/**
+ * Whether the SDK refused a saved session for a reason of its own, as a store that has lost what it
+ * kept. A sign-in, a limit, the service out of reach, or the machine says nothing of the session.
+ */
+export function refusesSession(failure: SdkFailure): boolean {
+  return (
+    kindOf(failure) === "other" &&
+    (failure.sqlite === undefined || !MACHINE_CODES.has(failure.sqlite))
+  );
+}
+
 /** A failure in words the board reads its reason from: a limit's and a sign-in's in its own. */
 export function wordsOf(failure: SdkFailure, kind = kindOf(failure)): string {
   const before =

@@ -59,6 +59,8 @@ export interface SdkFailure {
   readonly message: string;
   readonly name?: string | undefined;
   readonly code?: string | undefined;
+  /** SQLite's primary result code, where its refusal of the session's store is behind it. */
+  readonly sqlite?: number | undefined;
 }
 
 /**

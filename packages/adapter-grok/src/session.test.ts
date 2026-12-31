@@ -7,7 +7,7 @@ import { RUNNER_TOKEN_ENV, type AgentEvent } from "@stellaris/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitRules } from "./session.js";
 import { closedUrl, startStubBoard, type StubBoard } from "./testing/board.js";
-import type { Line } from "./testing/fake-sdk.js";
+import type { Failure, Line } from "./testing/fake-sdk.js";
 import {
   CHILD,
   parseLine,
@@ -401,7 +401,7 @@ describe("a session", () => {
 
   it("tries a resume again that the SDK refused for its own reason, and drops nothing for a sign-in", async () => {
     await (await place.backend({ lines: reports() })).runTurn(await place.request());
-    const resume = async (failure: { code: string; msg: string }): Promise<unknown> => {
+    const resume = async (failure: Failure): Promise<unknown> => {
       const backend = await place.backend({ lines: [{ k: "threw", v: failure }] });
       return backend.runTurn(await place.request(later)).catch((error: unknown) => error);
     };
@@ -412,6 +412,50 @@ describe("a session", () => {
       message: "Not logged in to Grok Build: Invalid User API Key",
     });
     expect(await resume({ code: "unavailable", msg: "away" })).toBeInstanceOf(TransientError);
+    const locked = await resume({ code: "ERR_SQLITE_ERROR", msg: "locked", errcode: 5 });
+    expect(locked).not.toBeInstanceOf(ResumeError);
+    expect(locked).toMatchObject({ message: "locked" });
+  });
+
+  it("tries a resume again whose store the SDK can't read once it is sent the prompt, and keeps one the machine held up", async () => {
+    const missing = { name: "UnknownAgentError", msg: "Corrupt local agent checkpoint" };
+    const send = async (failure: Failure, more: Partial<TurnRequest> = later) => {
+      const backend = await place.backend({ lines: [{ k: "open" }, { k: "threw", v: failure }] });
+      return backend.runTurn(await place.request(more));
+    };
+    // Nothing is saved yet to resume, so there is nothing to give up.
+    expect((await send(missing, {})).resumeFailed).toBeUndefined();
+    for (const failure of [missing, { ...missing, errcode: 11 }, { ...missing, errcode: 26 }]) {
+      expect(await send(failure)).toMatchObject({
+        exitReason: "error",
+        error: missing.msg,
+        resumeFailed: "retry",
+      });
+    }
+    // SQLITE_BUSY, its extended SQLITE_BUSY_RECOVERY, SQLITE_READONLY, and SQLITE_FULL.
+    for (const errcode of [5, 261, 8, 13]) {
+      const held = await send({ ...missing, errcode });
+      expect(held).toMatchObject({ exitReason: "error", error: missing.msg });
+      expect(held.resumeFailed).toBeUndefined();
+    }
+    const signIn = await send({ code: "unauthenticated", msg: "Invalid User API Key" });
+    expect(signIn.resumeFailed).toBeUndefined();
+  });
+
+  it("gives up no session that has run a prompt since it was resumed", async () => {
+    await (await place.backend({ lines: reports() })).runTurn(await place.request());
+    const threw: Line = { k: "threw", v: { name: "UnknownAgentError", msg: "Corrupt" } };
+    const backend = await place.backend({ lines: [...reports(), threw] });
+    const { spec, ...start } = await place.request(later);
+    const session = await backend.startResident(spec, start);
+    try {
+      expect((await session.runTurn("One.")).exitReason).toBe("completed");
+      const failed = await session.runTurn("Two.");
+      expect(failed).toMatchObject({ exitReason: "error", error: "Corrupt" });
+      expect(failed.resumeFailed).toBeUndefined();
+    } finally {
+      await session.close();
+    }
   });
 
   it("counts a turn from the service's record as it came, whose input leaves the cached tokens out", async () => {

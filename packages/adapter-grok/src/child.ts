@@ -1,6 +1,6 @@
 import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
-import type { ModelListItem, Run, SDKAgent } from "@cursor/sdk";
+import type { ModelListItem, Run, RunResult, SDKAgent } from "@cursor/sdk";
 import type { SqliteLocalAgentStore } from "@cursor/sdk/sqlite";
 import type {
   Answer,
@@ -42,7 +42,24 @@ function failureOf(error: unknown): SdkFailure {
     return { message: String(error) };
   }
   const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
-  return { message: error.message, name: error.name, ...(code === undefined ? {} : { code }) };
+  const sqlite = sqliteCodeOf(error);
+  return {
+    message: error.message,
+    name: error.name,
+    ...(code === undefined ? {} : { code }),
+    ...(sqlite === undefined ? {} : { sqlite }),
+  };
+}
+
+/** The result code of Node's SQLite, which the SDK keeps only as the cause of an error of its own. */
+function sqliteCodeOf(error: unknown): number | undefined {
+  if (!(error instanceof Error)) {
+    return undefined;
+  }
+  // The low byte is the primary code of an extended one.
+  return "errcode" in error && typeof error.errcode === "number"
+    ? error.errcode & 0xff
+    : sqliteCodeOf(error.cause);
 }
 
 function loaded(): Sdk {
@@ -120,6 +137,17 @@ async function close(): Promise<void> {
   await kept?.dispose();
 }
 
+function endOf(end: RunResult): PromptEnd {
+  return {
+    status: end.status,
+    ...(end.result === undefined ? {} : { result: end.result }),
+    ...(end.structuredOutput === undefined ? {} : { structured: end.structuredOutput }),
+    ...(end.error === undefined ? {} : { error: end.error }),
+    ...(end.usage === undefined ? {} : { usage: end.usage }),
+  };
+}
+
+/** Runs one prompt to its end, or throws when the SDK takes none, before any model call. */
 async function prompt(request: PromptRequest): Promise<PromptEnd> {
   // A run that a killed process left open would refuse the session's next prompt; forced, the
   // prompt ends that run first.
@@ -143,14 +171,10 @@ async function prompt(request: PromptRequest): Promise<PromptEnd> {
     } catch {
       // The run's end below says what cut its stream off.
     }
-    const end = await run.wait();
-    return {
-      status: end.status,
-      ...(end.result === undefined ? {} : { result: end.result }),
-      ...(end.structuredOutput === undefined ? {} : { structured: end.structuredOutput }),
-      ...(end.error === undefined ? {} : { error: end.error }),
-      ...(end.usage === undefined ? {} : { usage: end.usage }),
-    };
+    // A refusal says that the prompt never ran, so whatever fails a run is how it ended.
+    return await run
+      .wait()
+      .then(endOf, (error: unknown) => ({ status: "error", error: failureOf(error) }));
   } finally {
     running = undefined;
   }

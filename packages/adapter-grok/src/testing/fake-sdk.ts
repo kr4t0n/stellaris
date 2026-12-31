@@ -35,10 +35,12 @@ export interface Script {
   readonly login?: Failure | undefined;
 }
 
-interface Failure {
+export interface Failure {
   readonly name?: string;
   readonly code?: string;
   readonly msg: string;
+  /** SQLite's result code, which an error of its own has and the SDK's holds as its cause. */
+  readonly errcode?: number;
 }
 
 /** What the fake logs, one line a call. */
@@ -82,6 +84,9 @@ function log(call: Call): void {
 function thrown(failure: Failure): Error {
   const error = new Error(failure.msg);
   error.name = failure.name ?? "CursorAgentError";
+  if (failure.errcode !== undefined) {
+    error.cause = Object.assign(new Error(failure.msg), { errcode: failure.errcode });
+  }
   return Object.assign(error, failure.code === undefined ? {} : { code: failure.code });
 }
 

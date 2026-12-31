@@ -50,6 +50,9 @@ const KEPT = [
 /** Codex looks no deeper for a skill below a skills folder. */
 const SKILL_DEPTH = 6;
 
+/** Codex takes integers of 64 bits, and a number holds fewer whole. */
+const READ = { integersAsBigInt: "asNeeded" } as const;
+
 function isTable(value: unknown): value is Table {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -103,8 +106,10 @@ async function writeConfig(
     skills: { config: skills.map((skill) => ({ path: skill, enabled: false })) },
     // Codex writes the projects it trusts, by folder, as it starts their first thread.
     projects: { ...tableOf(ours["projects"]), ...tableOf(theirs["projects"]) },
+    // Which hooks may run, by the file that holds them, so that a trusted project's own do.
+    hooks: { state: tableOf(tableOf(theirs["hooks"])["state"]) },
   };
-  if (isDeepStrictEqual(ours, parse(stringify(wanted)))) {
+  if (isDeepStrictEqual(ours, parse(stringify(wanted), READ))) {
     return;
   }
   const staged = `${file}.${randomUUID()}`;
@@ -126,7 +131,7 @@ async function readConfig(file: string): Promise<Table> {
   }
   let where = "";
   try {
-    return parse(raw);
+    return parse(raw, READ);
   } catch (error) {
     // The parser's own words quote the lines around the mistake, which may hold a key.
     where = error instanceof TomlError ? ` at line ${error.line}, column ${error.column}` : "";

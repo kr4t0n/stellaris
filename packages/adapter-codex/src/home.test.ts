@@ -207,6 +207,7 @@ describe("the folder Codex has in place of the account's", () => {
       features: { plugins: false, apps: false },
       skills: { config: [] },
       projects: {},
+      hooks: { state: {} },
     });
     expect((await stat(path.join(own, "config.toml"))).mode & 0o777).toBe(0o600);
     await plant(path.join(account, "config.toml"), 'model = "gpt-6.1-terra"\n');
@@ -231,6 +232,44 @@ describe("the folder Codex has in place of the account's", () => {
         "/srv/other": { trust_level: "trusted" },
       },
     });
+  });
+
+  it("keeps the account's word on which hooks may run, a project's own among them, and none of its hooks", async () => {
+    await plant(
+      path.join(account, "config.toml"),
+      [
+        '[[hooks.UserPromptSubmit]]\nhooks = [{ type = "command", command = "The account\'s own." }]',
+        '[hooks.state."/srv/demo/.codex/hooks.json:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:1"',
+        '[hooks.state."/srv/other/.codex/hooks.json:stop:0:0"]\nenabled = false',
+      ].join("\n"),
+    );
+    expect((await config())["hooks"]).toEqual({
+      state: {
+        "/srv/demo/.codex/hooks.json:user_prompt_submit:0:0": { trusted_hash: "sha256:1" },
+        "/srv/other/.codex/hooks.json:stop:0:0": { enabled: false },
+      },
+    });
+  });
+
+  it("takes every integer Codex does, past what a number holds whole, at each start", async () => {
+    await plant(
+      path.join(account, "config.toml"),
+      [
+        "model_context_window = 9007199254740993",
+        "model_auto_compact_token_limit = 9223372036854775807",
+        // In a table that isn't taken over.
+        "[tui]\nlimit = -9223372036854775808",
+      ].join("\n"),
+    );
+    const written: string[] = [];
+    // The second start reads what the first wrote.
+    for (let start = 0; start < 2; start += 1) {
+      await started();
+      written.push(await readFile(path.join(own, "config.toml"), "utf8"));
+    }
+    expect(written[0]).toContain("model_context_window = 9007199254740993\n");
+    expect(written[0]).toContain("model_auto_compact_token_limit = 9223372036854775807\n");
+    expect(written[1]).toBe(written[0]);
   });
 
   it("turns a skill of the account's off by its real path, through links to folders and round loops", async () => {

@@ -11,6 +11,8 @@ The [README](../README.md) covers setup, commands, and configuration, and [AGENT
 
 ## The code, by area
 
+Each area has a short page in [rules](rules/), the one to read before changing it, and a page here with the detail behind its rules.
+
 - [internals/board.md](internals/board.md): the board core: verbs and storage, threads and mentions, the roster, memory tiers, search, knowledge, dashboards, skills, crons, turn records, uploaded images, tokens, and metrics.
 - [internals/conversations.md](internals/conversations.md): conversations and digests, the society scope, wakes, ending a conversation, steering and stopping, questions to the user, reflection, and the scheduler.
 - [internals/tasks.md](internals/tasks.md): plans, the task's thread, stage wakes, completion, and landing through a pull request.

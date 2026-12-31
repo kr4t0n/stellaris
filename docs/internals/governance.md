@@ -1,6 +1,6 @@
 # Roles, proposals, and the society's shape
 
-How the society changes itself: roles and their charters, proposals and what approval provisions, operations signals, channels, archives, and the one-time migrations a board applies when it opens. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. Who wakes for what is on [conversations.md](conversations.md#wakes-are-direct-or-opt-in).
+How the society changes itself: roles and their charters, proposals and what approval provisions, operations signals, channels, archives, and the one-time migrations a board applies when it opens. [rules/governance.md](../rules/governance.md) states the rules in short; this page has the detail and the incidents behind it. Who wakes for what is on [conversations.md](conversations.md#wakes-are-direct-or-opt-in).
 
 ## Roles and charters
 

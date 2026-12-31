@@ -1,6 +1,6 @@
 # Runners and the server
 
-The board server and the runners that run its turns: what a job carries, how runners connect, enroll, and stay connected, how people sign in, and what the server keeps about each runner's CLIs. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. The protocol itself is [docs/plan.md section 7.1](../plan.md#71-the-runner-protocol); what each CLI's adapter does is on [adapters.md](adapters.md), and worktrees on [workspaces.md](workspaces.md).
+The board server and the runners that run its turns: what a job carries, how runners connect, enroll, and stay connected, how people sign in, and what the server keeps about each runner's CLIs. [rules/runners.md](../rules/runners.md) states the rules in short; this page has the detail and the incidents behind it. The protocol itself is [docs/plan.md section 7.1](../plan.md#71-the-runner-protocol); what each CLI's adapter does is on [adapters.md](adapters.md), and worktrees on [workspaces.md](workspaces.md).
 
 ## The server runs no turns
 
@@ -83,7 +83,7 @@ A move between sites can be slow: a 17 MB repository left one runner at about 34
 - **The runner.** The old runner's push and the new runner's clone are timed by the pack's size, `moveTransferMs`: ten minutes plus the bytes at `MOVE_FLOOR_BYTES_PER_SECOND`, 16 KiB/s, half the slowest rate measured, so about 4 h 40 min for a pack at the cap. The import carries the size the export measured as `bytes`, which a runner that predates it ignores, timing its clone for the cap. git's low-speed limit, `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME` in its environment, ends a transfer that moves under 1,000 bytes a second for five minutes, so a dead one ends long before its clock.
 - **The hub.** It waits for an export as long as a pack at the cap may take, and for an import as long as the exported size may, each plus its request timeout, rather than its ten-minute request clock alone. A runner that leaves fails its requests at once.
 
-Home pushes take the same route, so the same holds for them. A fetch's answer is still read whole before it is sent (Technical debt in `AGENTS.md`).
+Home pushes take the same route, so the same holds for them. A fetch's answer is still read whole before it is sent ([known debt](../rules/runners.md#known-debt)).
 
 ### A runner is renamed only by the user, once nothing runs there, with every record that names it
 

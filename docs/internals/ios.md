@@ -1,6 +1,6 @@
 # The iOS client
 
-How the native client's code is laid out, how the app signs in and keeps its place, how it stays in step with the server, and how it is tested. [AGENTS.md](../../AGENTS.md) states the rules in short, and the commands are under [Running the tests](#running-the-tests).
+How the native client's code is laid out, how the app signs in and keeps its place, how it stays in step with the server, and how it is tested. [rules/ios.md](../rules/ios.md) states the rules in short, and the commands are under [Running the tests](#running-the-tests).
 
 ## Layout
 

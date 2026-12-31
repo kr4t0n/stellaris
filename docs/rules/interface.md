@@ -1,0 +1,32 @@
+# The interface: rules
+
+The detail behind these, and the incidents that shaped them, are in [internals/interface.md](../internals/interface.md).
+
+## Rules
+
+- The sky is a projection: `skyModel` decides every anchor, star, and state, purely, and `SkyScene` only eases and draws. A new element of the sky is a field on the model.
+- The board is islands over the sky, and every view is an address: routes are code-based in `router.ts`, views are lazy, and server state lives in TanStack Query. The islands sit around the sky or, as one panel, beside it, as each browser chose; both layouts are one tree of elements, so a switch never remounts the open view; a window under 724 px shows the board beside the sky whatever the browser chose, keeping the choice, with no switch (`shownLayout`), and beside the sky a window under 708 px folds the navigator to a rail with the content still the panel's second column; their places and widths are pixels, as `lib/layout.ts` counts them, never rems, so a larger default font moves no island ([the board](../internals/interface.md#the-board-is-islands-over-the-sky-and-every-view-is-an-address)).
+- The HUD holds the app's icon, the society's name, and two icons, pause and sign out; the board opens from a click on the sky, and from the keyboard through a button shown only while focused ([the HUD](../internals/interface.md#the-hud-holds-two-icons-and-a-click-on-the-sky-opens-the-board)). The society's status views share the navigator's status row and `StatusTabs`; a new one joins `statusViewOf` ([the status views](../internals/interface.md#the-societys-status-views-share-one-row-and-a-strip-of-tabs)).
+- An event refreshes what it touched: `staleKeys` in `lib/events.ts` maps each event type to the query keys it makes stale, so a new query whose data an event can change needs an entry there.
+- Live turns are a projection of the turn stream (`LiveStore`, `applyLive`), keyed like the scheduler's sessions, and a stored transcript folds through the same `applyLive`.
+- While the ask box is open, everything else is in one `inert` wrapper under frosted glass, and nothing there moves but an animated image in a post, since the browser blurs the page again for every frame that changes: the wrapper pauses CSS animations, and one driven by script stops itself, as the sky does (`SkyScene.setHeld`) ([the glass](../internals/interface.md#the-ask-box-covers-the-page-with-glass-and-holds-it-still)).
+- A new write the interface makes needs a fake in `apps/web/e2e/board.ts`.
+- The API gzips (or deflates) its JSON answers of a kilobyte or more when asked (`compressJson`) and nothing else, since a compressor would hold an event stream's events back: a route that streams answers as `text/event-stream`, never as JSON ([the rule](../internals/interface.md#the-api-compresses-its-json-answers-and-never-an-event-stream)).
+- A task's view is its thread under a fixed top: it opens at the newest message and follows, `TaskTop`'s rows open in place within half the room and close again on the next visit, Approve is the thread box's action, and `/thread/<task id>` lands there ([the view](../internals/interface.md#a-tasks-view-is-its-thread-under-a-fixed-top)).
+- A post shows from its answer: the composer puts the message into the cached read and leaves the read to the board's event, and `MessageItem` and `Markdown` are memoized, `Markdown` parsing again only when its text or what it names changes (`entitiesKey`), so keep their props stable; once answered, what went leaves the box and only what was typed after it stays (`afterSent`) ([the rule](../internals/interface.md#a-post-shows-from-its-answer-and-goes-again-with-its-key)).
+- What needs the user is derived, never stored.
+- A view with nothing to show yet says what it reads through `readNote` in `lib/api.ts`: "Reading the task…" while it asks, and "Could not read the task: <the failure's words>" once the read has failed, after what a 404 means (`namesNothing`), never a note that checks only whether data has come; whatever else shows a failed read's words takes them from `failureOf`, never an error's `message`, which for an answer the schemas refuse is every issue as JSON ([the rule](../internals/interface.md#a-view-whose-read-fails-says-it-could-not-read-it)).
+- Ids and worktree paths in text read as what they name (`entityIndex`, `linkTarget`), and an uploaded image is `image:<id>`.
+- The look is argus's: theme tokens in `@theme` in `styles.css`, mirrored at the top of `scene.ts`; one type ladder (`text-heading`, `text-section`, `text-sm`, `text-meta`, and `text-caps` for field labels only); monospace only for code. Every composer is one row, a capsule box with a round Send beside it (and an action's round button after it, at the row's end: a task's check, or a proposal's check then cross), under a row of its images' thumbnails while it holds any. Views explain themselves through headings, labels, values, and states, with no intro lines ([the rule](../internals/interface.md#views-carry-no-intro-lines)).
+
+## Gotchas
+
+- The web app reads `@stellaris/shared` from its build output, so run `pnpm build` before `pnpm web:dev` or `pnpm build:web`; a stale build shows as schema errors in the browser alone. With `NODE_ENV=development` in the environment, `apps/web`'s `vite build` bundles React's development build.
+- The served interface is the build in `apps/web/dist`, read on every request, and needs a board server from the same build.
+- The interface parses every answer with the shared schemas, so one invalid item fails a whole list.
+- The router keeps a route's view mounted when only its params change; key state by the id it belongs to.
+- `applyLive` takes its step cap as an options object, since `reduce` passes the index as a third argument. Event payloads name their subject differently: `threadId`, `taskId`, and a message's `channel` and `thread`.
+- EventSource cannot send an authorization header, so the event streams are read over `fetch`; never put a token in a query string.
+- A `line-clamp-*` beside `block` clamps nothing. Chromium drops the `::-webkit-scrollbar` styles on any element that sets `scrollbar-width` or `scrollbar-color`, which is why `styles.css` sets those for Firefox alone.
+- The web dev and preview servers bind 127.0.0.1. `@lobehub/icons` stays out: the CLI marks are path data in `marks.ts`.
+- The core's first seat is at the center of the sky, so a click at the canvas's center opens a citizen, not the society.

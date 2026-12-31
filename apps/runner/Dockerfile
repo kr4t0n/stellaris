@@ -53,10 +53,10 @@ COPY --from=build /out/runner /opt/stellaris-runner
 RUN printf '#!/bin/sh\nexec node /opt/stellaris-runner/dist/index.js "$@"\n' > /usr/local/bin/stellaris-runner \
  && chmod +x /usr/local/bin/stellaris-runner
 USER stellaris
-# Everything the runner keeps sits in the home, beside the CLIs' logins in ~/.claude, ~/.codex, and
-# ~/.gemini and whatever agents install, so one volume at /home/stellaris carries all of it across
-# restarts: its saved credentials, the agents' homes, the repositories and worktrees of its projects,
-# and Grok Build's SDK and sign-in, which a runner that offers it puts there.
+# Everything the runner keeps sits in the home, beside the CLIs' logins in ~/.claude, ~/.codex,
+# ~/.gemini, and ~/.cursor and whatever agents install, so one volume at /home/stellaris carries all
+# of it across restarts: its saved credentials, the agents' homes, the repositories and worktrees of
+# its projects, and Grok Build's SDK, which a runner that offers it puts there.
 ENV STELLARIS_RUNNER_DIR=/home/stellaris/stellaris-runner
 # climage's entrypoint stays, behind tini, which reaps the CLI and git processes turns start and
 # hands SIGTERM to the runner so it drains its turns.

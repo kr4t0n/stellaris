@@ -251,7 +251,7 @@ Four paths exist per turn, and nothing else. No agent has database access, write
 
 ### 5.1 Identity and home
 
-An agent is a name, a role charter, a home directory, memberships, a CLI binding, and a home runner. Neither CLI's configuration directory is moved per agent: each turn's instructions, MCP endpoint, and token reach the CLI through its adapter, and the runner renders the same into the home's `.claude/` and `.codex/` as a record. So Codex still reads the runner account's own configuration ([internals/adapters.md](internals/adapters.md)).
+An agent is a name, a role charter, a home directory, memberships, a CLI binding, and a home runner. No CLI's configuration directory is moved per agent: each turn's instructions, MCP endpoint, and token reach the CLI through its adapter, and the runner renders the same into the home's `.claude/` and `.codex/` as a record. The CLIs share the runner account's sign-in and saved sessions, and none of its owner's own files reaches a turn ([internals/adapters.md](internals/adapters.md#a-turn-gets-the-accounts-sign-in-and-none-of-its-owners-own-files)).
 
 **The board server is the source of truth; runners hold copies.** An agent's home is a git repository on the server, which every runner it works on clones: before a turn the runner takes what other runners pushed, and after it the runner commits what the agent changed and pushes it (section 7.1). Memory and skills are small text, and git's history keeps every change a citizen made to them.
 

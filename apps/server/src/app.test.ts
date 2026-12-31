@@ -5,7 +5,8 @@ import { serve } from "@hono/node-server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Board } from "@stellaris/board-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import pino from "pino";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApp } from "./app.js";
 import { addWorkRoles } from "./testing/scripted-backend.js";
@@ -65,6 +66,53 @@ describe("board server", () => {
     expect((await app.request("/api/me")).status).toBe(401);
     const me = await app.request("/api/me", { headers: { authorization: `Bearer ${engToken}` } });
     expect(await me.json()).toEqual({ name: "eng-1", role: "engineer" });
+  });
+
+  it("logs an unexpected error once, with nothing else the request carried", async () => {
+    const lines: string[] = [];
+    const log = pino({}, { write: (line: string) => void lines.push(line) });
+    const app = createApp({ board, version: "test", log });
+    const wake = (body: string) =>
+      app.request("/api/wake?from=in-query", {
+        method: "POST",
+        headers: { authorization: `Bearer ${userToken}`, "content-type": "application/json" },
+        body,
+      });
+    const body = { agent: "eng-1", project: "demo", reason: "in-body" };
+
+    vi.spyOn(board, "requestWake").mockRejectedValueOnce(new TypeError("the queue is gone"));
+    const thrown = await wake(JSON.stringify(body));
+    expect(thrown.status).toBe(500);
+    expect(await thrown.json()).toEqual({ error: "INTERNAL", message: "the queue is gone" });
+    // A parser's message quotes the body, to the client that sent it but never in the log.
+    const malformed = await wake("in-body");
+    expect(malformed.status).toBe(500);
+    expect(await malformed.json()).toMatchObject({ message: expect.stringContaining("in-body") });
+    // What the board refuses is no surprise.
+    expect((await wake(JSON.stringify({ ...body, agent: "nobody" }))).status).toBe(404);
+    expect((await wake("{}")).status).toBe(400);
+
+    const route = { level: 50, method: "POST", path: "/api/wake" };
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        ...route,
+        error: {
+          name: "TypeError",
+          message: "the queue is gone",
+          stack: expect.stringMatching(/^TypeError: the queue is gone\n {4}at .*app\.test\.ts/),
+        },
+      }),
+      expect.objectContaining({
+        ...route,
+        error: {
+          name: "SyntaxError",
+          stack: expect.stringMatching(/^SyntaxError: …\n {4}at JSON\.parse/),
+        },
+      }),
+    ]);
+    for (const carried of [userToken, "in-query", "in-body"]) {
+      expect(lines.join("")).not.toContain(carried);
+    }
   });
 
   it("runs verbs over HTTP with board errors mapped to status codes", async () => {

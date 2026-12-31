@@ -73,8 +73,13 @@ export interface AppDependencies {
   readonly enrollments?: EnrollmentDesk | undefined;
   /** Reverse proxies whose X-Forwarded-For entries name the client, for the rate limits; 0 by default. */
   readonly trustedProxies?: number | undefined;
-  /** Where refusals by a rate limit are logged. */
-  readonly log?: { warn(details: object, message: string): void } | undefined;
+  /** Where refusals by a rate limit and unexpected errors are logged. */
+  readonly log?:
+    | {
+        warn(details: object, message: string): void;
+        error(details: object, message: string): void;
+      }
+    | undefined;
   /** How long a board-event stream waits for an append before it writes a ping; 15 seconds by default. */
   readonly eventStreamPingMs?: number | undefined;
   /** The scheduler's `channelPostWaitMs`, which `subscribe`'s description over MCP names. */
@@ -141,6 +146,16 @@ function bearer(c: Context<Env>): string | null {
 }
 
 /**
+ * What the log keeps of an unexpected error. A `SyntaxError` goes without its message, which quotes
+ * the text that didn't parse, most often the request's body.
+ */
+function loggable({ name, message, stack }: Error): object {
+  return name === "SyntaxError"
+    ? { name, stack: stack?.replace(message, "…") }
+    : { name, message, stack };
+}
+
+/**
  * The board server's HTTP surface: health, an authenticated API for the user and tools, the MCP
  * endpoint, and the built interface.
  */
@@ -167,6 +182,10 @@ export function createApp(deps: AppDependencies): Hono<Env> {
     if (error instanceof MoveSourceAwayError) {
       return c.json({ error: "SOURCE_AWAY", message: error.message }, 409);
     }
+    deps.log?.error(
+      { method: c.req.method, path: c.req.path, error: loggable(error) },
+      "answered an unexpected error with a 500",
+    );
     return c.json({ error: "INTERNAL", message: error.message }, 500);
   });
 

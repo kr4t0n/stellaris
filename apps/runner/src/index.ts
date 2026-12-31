@@ -83,7 +83,11 @@ const backends = (() => {
 
 // The runner's start waits for it, so no turn finds it missing; once there, it asks nobody anything.
 if (config.clis.includes("grok")) {
-  await moveGrok(layout, (line) => log.warn(line));
+  await moveGrok(layout, (line) => log.warn(line)).catch((error: unknown) =>
+    fail(
+      `could not move Grok Build's folder: ${error instanceof Error ? error.message : String(error)}. Clear the way for the new one, or leave grok out of STELLARIS_CLIS.`,
+    ),
+  );
   const installing = (): void => log.info(layout.grok, "installing Grok Build's SDK");
   await installSdk(layout.grok.sdkDir, { installing }).catch((error: unknown) =>
     fail(

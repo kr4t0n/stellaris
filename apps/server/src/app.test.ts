@@ -1,13 +1,17 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { serve } from "@hono/node-server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Board } from "@stellaris/board-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { RunnerHub, TurnHost } from "@stellaris/turn-host";
+import pino from "pino";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApp } from "./app.js";
+import { EnrollmentDesk } from "./enrollment.js";
 import { addWorkRoles } from "./testing/scripted-backend.js";
 
 const USER = { name: "user", role: "user" } as const;
@@ -18,8 +22,16 @@ const MCP_BODY_LIMIT = 1024 * 1024;
 /** The most edits a call to write a text takes, on every route, restated for the same reason. */
 const TEXT_EDIT_LIMIT = 100;
 
+/** A log as the server's is, whose lines the test reads. */
+function logged() {
+  const lines: string[] = [];
+  return { lines, log: pino({}, { write: (line: string) => void lines.push(line) }) };
+}
+
 /** Serves the app on a free local port, for clients that speak real HTTP. */
-function listen(app: ReturnType<typeof createApp>): Promise<{ url: string; close: () => void }> {
+function listen(
+  app: Pick<ReturnType<typeof createApp>, "fetch">,
+): Promise<{ url: string; close: () => void }> {
   return new Promise((resolve) => {
     const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, (info) =>
       resolve({ url: `http://127.0.0.1:${info.port}/mcp`, close: () => server.close() }),
@@ -65,6 +77,112 @@ describe("board server", () => {
     expect((await app.request("/api/me")).status).toBe(401);
     const me = await app.request("/api/me", { headers: { authorization: `Bearer ${engToken}` } });
     expect(await me.json()).toEqual({ name: "eng-1", role: "engineer" });
+  });
+
+  it("logs an unexpected error once, with nothing else the request carried", async () => {
+    const { lines, log } = logged();
+    const app = createApp({ board, version: "test", log });
+    const wake = (body: string) =>
+      app.request("/api/wake?from=in-query", {
+        method: "POST",
+        headers: { authorization: `Bearer ${userToken}`, "content-type": "application/json" },
+        body,
+      });
+    const body = { agent: "eng-1", project: "demo", reason: "in-body" };
+
+    vi.spyOn(board, "requestWake").mockRejectedValueOnce(new TypeError("the queue is gone"));
+    const thrown = await wake(JSON.stringify(body));
+    expect(thrown.status).toBe(500);
+    expect(await thrown.json()).toEqual({ error: "INTERNAL", message: "the queue is gone" });
+    // A parser's message quotes the body, to the client that sent it but never in the log.
+    const malformed = await wake("in-body");
+    expect(malformed.status).toBe(500);
+    expect(await malformed.json()).toMatchObject({ message: expect.stringContaining("in-body") });
+    // What the board refuses is no surprise.
+    expect((await wake(JSON.stringify({ ...body, agent: "nobody" }))).status).toBe(404);
+    expect((await wake("{}")).status).toBe(400);
+
+    const route = { level: 50, method: "POST", path: "/api/wake" };
+    expect(lines.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        ...route,
+        error: {
+          name: "TypeError",
+          message: "the queue is gone",
+          stack: expect.stringMatching(/^TypeError: the queue is gone\n {4}at .*app\.test\.ts/),
+        },
+      }),
+      expect.objectContaining({
+        ...route,
+        error: {
+          name: "SyntaxError",
+          stack: expect.stringMatching(/^SyntaxError: …\n {4}at JSON\.parse/),
+        },
+      }),
+    ]);
+    for (const carried of [userToken, "in-query", "in-body"]) {
+      expect(lines.join("")).not.toContain(carried);
+    }
+  });
+
+  it("logs nothing for a client that hung up mid-body, but an error once one has left", async () => {
+    const { lines, log } = logged();
+    const app = createApp({ board, version: "test", log });
+    let left = Promise.withResolvers<void>();
+    /** Posts a wake, leaves once the server has taken it, and tells what it would have answered. */
+    const abandon = async (body: string, length: number): Promise<number> => {
+      left = Promise.withResolvers<void>();
+      const taken = Promise.withResolvers<void>();
+      const answer = Promise.withResolvers<number>();
+      const served = await listen({
+        fetch: async (request, ...rest) => {
+          request.signal.addEventListener("abort", () => left.resolve());
+          taken.resolve();
+          const response = await app.fetch(request, ...rest);
+          answer.resolve(response.status);
+          return response;
+        },
+      });
+      const { hostname, port } = new URL(served.url);
+      const socket = connect(Number(port), hostname);
+      socket.write(
+        `POST /api/wake HTTP/1.1\r\nhost: board\r\nauthorization: Bearer ${userToken}\r\n` +
+          `content-type: application/json\r\ncontent-length: ${length}\r\n\r\n${body}`,
+      );
+      await taken.promise;
+      socket.destroy();
+      try {
+        return await answer.promise;
+      } finally {
+        served.close();
+      }
+    };
+
+    expect(await abandon('{"agent":', 500)).toBe(500);
+    expect(lines).toEqual([]);
+
+    vi.spyOn(board, "requestWake").mockImplementationOnce(async () => {
+      await left.promise;
+      throw new TypeError("the queue is gone");
+    });
+    const body = JSON.stringify({ agent: "eng-1", project: "demo" });
+    expect(await abandon(body, body.length)).toBe(500);
+    expect(lines).toEqual([expect.stringContaining("TypeError: the queue is gone")]);
+  });
+
+  it("answers a runner's poll that isn't JSON with a 400 and logs nothing, since anyone may send one", async () => {
+    const { lines, log } = logged();
+    const host = new TurnHost({ board, mcpUrl: "http://board/mcp", residentIdleMs: 60_000 });
+    const hub = new RunnerHub({ board, host, version: "test" });
+    const enrollments = new EnrollmentDesk(board);
+    const app = createApp({ board, version: "test", runners: hub, enrollments, log });
+    for (const body of ["x", '{"deviceCode":', ""]) {
+      const answer = await app.request("/runner/enroll/poll", { method: "POST", body });
+      expect(answer.status).toBe(400);
+      expect(await answer.json()).toMatchObject({ error: "VALIDATION" });
+    }
+    expect(lines).toEqual([]);
+    await hub.close();
   });
 
   it("runs verbs over HTTP with board errors mapped to status codes", async () => {

@@ -46,8 +46,8 @@ nothing happens off the record.
 - **Memory that travels.** Each citizen's memory, skills, and profile live in a home
   kept as a git repository, across projects and machines. A scheduled reflection
   consolidates them, and a skill can be promoted to the whole society.
-- **Four CLIs.** Each citizen runs on Claude Code, Codex, Google's Antigravity CLI, or
-  Grok Build, on the runners that offer it, and the user can switch it.
+- **Four CLIs.** Each citizen runs on Claude Code, Codex, Antigravity, or Grok Build, on
+  the runners that offer it, and the user can switch it.
 - **Runners anywhere.** The board server runs no turns. A runner on any machine
   connects out to it, enrolls with a code the user approves, copies the board before
   its first turn, showing its progress, and runs the turns of the projects that live
@@ -155,9 +155,9 @@ The runner keeps its token, the agents' homes, and the projects' repositories in
 ### 4. Sign in and ask
 
 Open `http://127.0.0.1:4700`, enter the user token, and approve the runner's code
-under **Runners**, where its row shows the board's copy coming in. Then press Space
-to ask: the front desk answers, proposes the roles
-and citizens a project needs, and plans the work.
+under **Runners**, where its row shows the board's copy coming in. Then press Space to
+ask: the front desk answers, proposes the roles and citizens a project needs, and plans
+the work.
 [docs/guide/running-a-society.md](./docs/guide/running-a-society.md) goes on from here.
 
 ## Run, build, test
@@ -253,10 +253,8 @@ interface, deploying, and the iOS app on an iPhone, and the code's internals by 
 ## Project status
 
 Phases 0 to 8 and 11 of the [build order](./docs/plan.md#12-build-order) are done, and
-phases 9, 10, and 12 are under way. Claude Code and Codex citizens take real turns:
-from one post by the user, a society plans a task, staffs it, does the work, reviews it
-at a gate, and lands it on the project's default branch or through its GitHub pull
-request.
+phases 9, 10, and 12 are under way. From one post by the user, a society plans a task,
+staffs it, does the work, reviews it at a gate, and lands it.
 
 ## License
 

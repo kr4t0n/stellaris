@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -104,6 +104,10 @@ async function installed(): Promise<string[]> {
   return [...beside, ...inside.filter((name) => !name.startsWith("."))];
 }
 
+function ago(minutes: number): Date {
+  return new Date(Date.now() - minutes * 60_000);
+}
+
 describe("installing the SDK", () => {
   it("puts exactly the pinned packages in the folder and runs none of their scripts", async () => {
     expect(await install()).toBe(true);
@@ -167,6 +171,33 @@ describe("installing the SDK", () => {
     packages["@cursor/sdk"] = { ...(await publish("@cursor/sdk", "1.7.1")), version: "1.7.1" };
     await expect(install()).rejects.toThrow(`is 1.7.1, not ${SDK_VERSION}`);
     expect(await installed()).toEqual([]);
+  });
+
+  it.each(["global=true", "location=global"])(
+    "installs into its folder for an account whose npm has %s",
+    async (setting) => {
+      await writeFile(path.join(dir, ".npmrc"), `${setting}\n`);
+      await install();
+      expect(await installed()).toEqual(["sdk", "@cursor", "helper", "zod"]);
+    },
+  );
+
+  it("clears what an install cut short left long ago, and nothing of one that may be running", async () => {
+    for (const [name, minutes] of [
+      ["sdk-cut", 11],
+      ["sdk-new", 5],
+      ["sessions", 60],
+    ] as const) {
+      const folder = path.join(path.dirname(sdkDir), name);
+      await mkdir(path.join(folder, "node_modules"), { recursive: true });
+      await utimes(folder, ago(minutes), ago(minutes));
+    }
+    await install();
+    expect((await readdir(path.dirname(sdkDir))).toSorted()).toEqual([
+      "sdk",
+      "sdk-new",
+      "sessions",
+    ]);
   });
 
   it("says what stopped it: no registry in reach, or no npm", async () => {

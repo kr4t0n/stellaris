@@ -213,7 +213,7 @@ A runner that offers it installs it there itself (`installSdk`), in `grok/sdk` i
 
 - **Everything is pinned by hash.** `sdk-lock.ts` names each package an install takes, nine with the native half of every platform, with its version and its tarball's sha512. The installer writes npm a lockfile of them and runs `npm ci`, which installs those and nothing else and refuses a tarball with another hash (`EINTEGRITY`). None of their scripts run (`--ignore-scripts`). `sdk-lock.test.ts` holds the list to `pnpm-lock.yaml` and to what the installed packages ask for, so a new version changes the list and the development dependency together.
 - **The native half is asked for by name.** The SDK has it as an optional package, and npm goes on without an optional one it can't install, one with another hash included.
-- **It comes whole or not at all.** npm works in a folder beside `sdkDir`, which takes its place only once the SDK is in it.
+- **It comes whole or not at all.** npm works in a folder beside `sdkDir`, which takes its place only once the SDK is in it. A runner stopped meanwhile leaves that folder, which a start ten minutes or more later clears.
 - **A failed install stops the runner**, before it registers, with npm's words in its log. With no network and nothing installed that took 71 s, npm's own retries.
 - **An install that is there asks nobody for anything**, so a runner starts with no network. It counts as there when its lockfile is the one the installer would write, which names the platform too, so a volume moved to another kind of machine is installed again.
 

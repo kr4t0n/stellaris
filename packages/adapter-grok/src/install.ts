@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { SDK_PACKAGES, type LockedPackage } from "./sdk-lock.js";
@@ -34,6 +34,7 @@ export interface InstallOptions {
 export async function installSdk(sdkDir: string, options: InstallOptions = {}): Promise<void> {
   const packages = options.packages ?? SDK_PACKAGES;
   const lock = lockfile(packages);
+  await clearCutShort(sdkDir);
   if (await holds(sdkDir, lock)) {
     return;
   }
@@ -59,6 +60,22 @@ export async function installSdk(sdkDir: string, options: InstallOptions = {}): 
   }
 }
 
+/**
+ * Removes the folder an install left beside `sdkDir` when its process was stopped. One that may be
+ * another process's, still running, is younger than twice the time npm gets.
+ */
+async function clearCutShort(sdkDir: string): Promise<void> {
+  const beside = path.dirname(sdkDir);
+  const names = await readdir(beside).catch(() => []);
+  for (const name of names.filter((each) => each.startsWith(`${path.basename(sdkDir)}-`))) {
+    const staged = path.join(beside, name);
+    const changed = await stat(staged).catch(() => null);
+    if (changed !== null && Date.now() - changed.mtimeMs > 2 * INSTALL_LIMIT_MS) {
+      await rm(staged, { recursive: true, force: true });
+    }
+  }
+}
+
 /** Whether `sdkDir` was installed from this lockfile, which names the kind of machine too. */
 async function holds(sdkDir: string, lock: string): Promise<boolean> {
   const kept = await readFile(path.join(sdkDir, "package-lock.json"), "utf8").catch(() => null);
@@ -73,6 +90,9 @@ async function npmInstall(
     "ci",
     "--prefix",
     folder,
+    // Against an account whose own settings install everything globally, which `ci` refuses.
+    "--global=false",
+    "--location=project",
     "--ignore-scripts",
     "--no-audit",
     "--no-fund",

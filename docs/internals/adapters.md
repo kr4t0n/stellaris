@@ -175,14 +175,7 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 `packages/adapter-grok` drives Grok Build, the product Cursor became, through Cursor's TypeScript SDK, `@cursor/sdk` 1.7.0. A runner builds it only where `STELLARIS_CLIS` names `grok`: unset, it names the other three.
 
-**No turn has run on a real sign-in through a runner yet.** The runs below drove the SDK by itself, and everything since has been offline: against the SDK's stand-in in the tests, or the real SDK refused by a local server. These have to pass on a real sign-in before a citizen moves to it:
-
-1. A short turn, with the plan's usage read before and after it, against the charge the SDK reports.
-2. The instructions at their full size and the real status format, on Grok and on Composer.
-3. A steer and a stop on Composer, and a second turn in a session kept open.
-4. How long the usage record lags behind a turn.
-5. Which model a sub-agent the project defines runs on, and whether the adapter sees it.
-6. A commit made in a turn, which should carry no credit line of Cursor's.
+**Eleven turns have run on a real sign-in through a runner**, on 2026-12-31, against a board of their own, with SDK 1.7.0 on `grok-4.7` at low effort and on `composer-2.5`. The sections below call them the live turns. By the service's record they drew 95 cents of the plan, and after the first, the plan's own usage page had gone up by 7 cents, where its record said 6.5. No live turn has met a usage limit, run on an account with another plan, or made a commit on Composer.
 
 `KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules files. So its adapter keeps their paths for a session's whole life. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
 
@@ -191,7 +184,7 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 So a change that comes with a new path can reach the model by itself, and a second time in the host's block.
 
-What the next sections say was seen comes from runs of SDK 1.7.0 on `grok-4.7` and `composer-2.5` on 2026-12-30, against a stand-in board, unless it names a test. Cursor's published changelog stopped at 1.5.4 that day, so what the SDK's types and code say of 1.7.0 is the only other source.
+What else the next sections say was seen comes from runs of the SDK by itself, 1.7.0 on `grok-4.7` and `composer-2.5` on 2026-12-30, against a stand-in board, unless it names a test. Cursor's published changelog stopped at 1.5.4 that day, so what the SDK's types and code say of 1.7.0 is the only other source.
 
 ### A server from before the kind starts on no record that names it
 
@@ -228,7 +221,7 @@ A runner that offers it installs it there itself (`installSdk`), in `grok/sdk` i
 
 `child.ts` answers the SDK's question for the account's home folder (`os.homedir`) with `homeDir`, `grok/home` in the runner's data directory, before it loads the SDK, which takes no option for it. The commands an agent runs keep the account's `HOME`, so git finds its identity.
 
-- **It turns Cursor's credit lines off.** The SDK tells the model to credit Cursor in commits and pull requests unless the user's `cli-config.json` says otherwise, and reads that file only where `settingSources` names `user`. The adapter writes it, with `attributeCommitsToAgent` and `attributePRsToAgent` off. By `real-sdk.test.ts`, what the SDK then sends the service holds neither `commit_attribution_message` nor `pr_attribution_message`, each `enabled` before.
+- **It turns Cursor's credit lines off.** The SDK tells the model to credit Cursor in commits and pull requests unless the user's `cli-config.json` says otherwise, and reads that file only where `settingSources` names `user`. The adapter writes it, with `attributeCommitsToAgent` and `attributePRsToAgent` off. By `real-sdk.test.ts`, what the SDK then sends the service holds neither `commit_attribution_message` nor `pr_attribution_message`, each `enabled` before. A commit a live turn made on `grok-4.7` held its message alone, with no credit line.
 - **It keeps the account's own settings out.** `user` also loads what the account's `~/.cursor` holds, its skills and hooks among it. With the account's home in place, a planted skill was sent to the model and a planted hook ran; with ours, neither.
 - **The sign-in lands there**, in `.cursor/sdk/auth.json`, readable by the account alone. `stellaris-runner login grok` (`GrokBackend.signIn`) has the SDK make it: a link the user opens in any browser, then a key that lasts 90 days, the SDK's default, and that nothing in its code renews. The runner is given the date and never the key. A key in the environment (`GROK_BUILD_API_KEY`, `CURSOR_API_KEY`, `CURSOR_API_KEY_FILE`, or `CURSOR_SERVICE_ACCOUNT_KEY`) comes before it, by the SDK's code.
 
@@ -238,17 +231,18 @@ The SDK runs in the process that imports it and writes its log to stdout. So eac
 
 `child.ts` is started as a file, not imported. It imports only types from the package, so a build that bundles the package must bundle it as an entry of its own: `scripts/npm/pack.mjs` puts it beside the runner's file, where the adapter looks unless `childPath` names another place. Both smoke tests start it from what is shipped. The tests run its source as it is, which works only while its syntax is one Node can strip.
 
-A process held 127 MiB once its session was open, before any prompt (Node 24.24.0, 2026-12-30).
+A process held 127 MiB once its session was open, before any prompt (Node 24.24.0, 2026-12-30). A live turn in a session kept open took 4.6 s and drew 5.4 cents, where the session's first, with 128 KB of instructions, had taken 23.0 s and 14.5 cents.
 
 ### A session is a folder that holds the SDK's store and its rules files
 
 The adapter chooses a session's id, and keeps the session under `<stateDir>/<id>`: the SDK's store in `store/`, and the instructions in `rules/AGENTS.md`, a folder passed as one of the session's `dirs`. The service refused a system prompt for the account the runs used, which is why they come as a rules file. It is written as the session begins and stays as it was, whatever the instructions are later, for the reason above. The workspace's own rules and settings load beside it, and neither a parent folder's nor the account's do (`loadParentRules: false`, and [a home folder of the SDK's own](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in)).
 
-- **The SDK cuts any rules file at 102,400 bytes**, by its code, and tells the model so but not its caller. So what of the instructions doesn't fit goes on in `rules-2/AGENTS.md`, then `rules-3`, each a folder of `dirs` too. The first prompt can't carry it: one the service refuses is never seen again, while the host counts a new session's instructions as given. `real-sdk.test.ts` has a local server ask the SDK for the rules, and gets them whole and in order, of a session resumed after a refused first prompt too. A project's own `AGENTS.md` past that size is cut.
+- **The SDK cuts any rules file at 102,400 bytes**, by its code, and tells the model so but not its caller. So what of the instructions doesn't fit goes on in `rules-2/AGENTS.md`, then `rules-3`, each a folder of `dirs` too. The first prompt can't carry it: one the service refuses is never seen again, while the host counts a new session's instructions as given. `real-sdk.test.ts` has a local server ask the SDK for the rules, and gets them whole and in order, of a session resumed after a refused first prompt too. Of 128 KB in two files, a live turn on each model named the three code words planted in them, in order. A project's own `AGENTS.md` past that size is cut.
+- **The store is the SDK's SQLite one**, on Node's own `node:sqlite`, with `store/index.db` for what the turns said. The SDK shows a message only once its store holds it, and its other store, of JSONL files, writes all of the session's messages again for each. On a live turn that put 0.3 to 1 s between any two messages, one word of thinking included, so the board saw a post's step 13 s after the post. On one runner's disk, 200 messages took that store 9.05 s and SQLite 0.02 s.
 - **A session is found only from the working folder it began in.** From another, as for an id it doesn't know, the SDK answers `agent_not_found`, which fails the resume as `lost`, and so does a session whose folder is gone. Any other refusal of the SDK's own is a `retry`, while one for a sign-in or a service out of reach says nothing of the session, which stays.
 - **A session that doesn't open within a minute fails its turn for now**, since a turn's own time limit starts only once its session is open.
 - **The first prompt after a resume is forced** (`local.force`), which ends a run that a killed process left open and that would otherwise refuse the prompt.
-- **Nothing prunes `stateDir`**, `grok/sessions` in the runner's data directory. A new session that never started removes its folder; every other one stays. With 150 KB of instructions, about a citizen's, a session left those 150 KB and some 2 KB more for each prompt that was refused; what a finished turn adds has not been measured. The other CLIs' stores aren't pruned by the runner either: on one runner on 2026-12-30 Claude Code's held 3.2 GB in 1,050 transcript files, the oldest 44 days old, agy's 1.3 GB, and Codex's 110 MB.
+- **Nothing prunes `stateDir`**, `grok/sessions` in the runner's data directory. A new session that never started removes its folder; every other one stays. With 150 KB of instructions, about a citizen's, a session left those 150 KB and some 2 KB more for each prompt that was refused. Four sessions of one to four live turns held 0.6 to 1.1 MB each, their instructions included. The SDK also keeps a transcript of each session, 7 to 26 KB for those, under `.cursor/projects` in [its home folder](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in), and nothing prunes that either. The other CLIs' stores aren't pruned by the runner either: on one runner on 2026-12-30 Claude Code's held 3.2 GB in 1,050 transcript files, the oldest 44 days old, agy's 1.3 GB, and Codex's 110 MB.
 
 ### The board is asked before every turn, since the SDK runs one without it
 
@@ -258,27 +252,40 @@ A board call shows as a call of the SDK's `mcp` tool, the server and the tool in
 
 ### A turn ends with the status object, by schema where the model takes one
 
-On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. Composer refuses a prompt that has one, before any model call, so there the prompt asks for the object in words. Either way a turn that ended without a valid one is asked once more.
+On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. Composer refuses a prompt that has one, before any model call, so there the prompt asks for the object in words. Either way a turn that ended without a valid one is asked once more. Every live turn that ran to its end, on both models, ended with a valid one.
 
 ### A steer is taken at once and shown once the model has it
 
-`run.steer` settles only when the model has the text, after the request or the command that is running, which can outlast the board's wait for an answer. So the adapter takes a steer at once and emits `steered` when the SDK says it was delivered; one the prompt ended without shows no step, and its posts stay unread for the next turn. A stop cancels the run, and kills the process if the turn has not ended within 15 s.
+`run.steer` settles only when the model has the text, which can be after the request that is running and outlast the board's wait for an answer. A command that is running need not hold it: on a live turn on Composer the SDK moved the command to the background, and the model had the text 0.2 s after it was posted. So the adapter takes a steer at once and emits `steered` when the SDK says it was delivered; one the prompt ended without shows no step, and its posts stay unread for the next turn. A stop cancels the run, and kills the process if the turn has not ended within 15 s. A live turn on Composer, stopped while a command ran, ended within 1 s with the command gone, and the session's next turn carried on from it in a new process.
 
 ### Four models are offered, and a sub-agent on any other stops the turn
 
 The SDK lists every model the account may use, 45 in the runs. The adapter offers `grok-4.7`, `grok-4.6`, `grok-4.5`, and `composer-2.5`, and refuses a turn on any other. By Cursor's pricing page, read on 2026-12-30, those four are in every paid plan's included use, and other companies' models, which most of the rest are, always cost extra on the X Subscription. Every prompt sets `fast` off and, on `grok-4.7`, the 256k context, since the service's defaults are the other way.
 
-The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in) now, and it writes no hook there yet. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which. What that leaves:
+The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-holds-the-sign-in) now, and it writes no hook there yet. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which.
+
+The tool that starts a sub-agent has names of its own for the models: `composer-2.5`, and the Grok ones with an effort, such as `grok-4.7-low`, `cursor-grok-4.6-low`, and `cursor-grok-4.5-high`. It refuses a plain `grok-4.5`. So the rules file says to use the tool's names, and `offersSubagent` reads them.
+
+The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. On live turns the service ran such a one on its file's model and named that model in the call, where the adapter sees it, unless the turn's own model had named another, which then won. So one whose file names another company's model should stop the turn, which no live turn has tried.
+
+What that leaves:
 
 - **Its first request may have been sent by then**, and charged.
 - **A sub-agent that a sub-agent starts is not seen.**
-- **One the project defines may run on the model its file names.** The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. Against a local server that called such a one on its file's model, the call the adapter saw named none, the SDK sent the sub-agent's request on that model, and the turn ended as any other. Whether Cursor's service also runs it on the file's model, and whether it names the model in the call, which would stop the turn, is not known.
+- **A sub-agent may run on a model's fast variant**, since `fast` is a setting of the prompt's model alone. One whose file said `grok-4.5` ran as `cursor-grok-4.5-high-fast`, and drew 8.2 cents for its 31,560 tokens.
 
 ### A turn's use comes from the service's record, which counts sub-agents
 
-A run's own `usage` leaves out its sub-agents, and some 6,100 to 6,500 input tokens of a new session that the service's record of the session (`getUsage`) holds: one run with a sub-agent reported 41,634 tokens of input, and its record 69,570. So a turn is what the record grew by since the session's last turn, as `usageSoFar` and `costSoFarUsd` gave it, and its cost what the record's `chargedCents` grew by. Cursor's docs say that is 0 for use the plan includes. Yet the live runs of 2026-12-30, all on included models, were reported as charged, and they counted in the plan's own usage. So a turn's `costUsd` is what it drew, which need not be billed on top. The record's input counts hold the cached tokens, which the adapter takes out.
+A run's own `usage` leaves out its sub-agents, and some 6,100 to 6,500 input tokens of a new session that the service's record of the session (`getUsage`) holds: one run with a sub-agent reported 41,634 tokens of input, and its record 69,570. So a turn is what the record grew by since the session's last turn, as `usageSoFar` and `costSoFarUsd` gave it, and its cost what the record's `chargedCents` grew by. Cursor's docs say that is 0 for use the plan includes. Yet the live runs of 2026-12-30, all on included models, were reported as charged, and they counted in the plan's own usage. So a turn's `costUsd` is what it drew, which need not be billed on top.
 
-The record can lag. The adapter reads it again for up to 5 s, until it holds at least what the turn's own prompts reported, and otherwise counts those, so that the next turn counts what was missing. `contextTokens` is the input of the last request the session's own thread made.
+The two count input differently: a run's `inputTokens` holds the cached tokens, and the record's leaves them out. A live turn's run said 62,218 of input with 43,520 read from the cache, and its record 18,698 beside the same 43,520. `totalTokens` counts every token once in both, so the adapter takes the input from that.
+
+The record can lag. The adapter reads it again for up to 5 s, until it holds at least what the turn's own prompts reported, and otherwise counts those, so that the next turn counts what was missing. On live turns the record held a request some 1.5 s after its answer. Two things still come too late for a turn's count, and count in the session's next turn, or in none after its last:
+
+- **A request the SDK makes for itself**, one a turn, of some 8,000 to 11,000 tokens and about 0.3 cents, when it comes after the turn's end.
+- **The last requests of a turn that started a sub-agent.** The sub-agent's tokens make the record look complete before they are in it. The three live turns that had one recorded 1.2 to 1.7 cents less than the 6.5 to 21.1 they drew.
+
+`contextTokens` is the input of the last request the session's own thread made.
 
 ### A plan used up holds the turns that wait, and a service that is away brings them back
 

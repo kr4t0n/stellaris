@@ -120,7 +120,7 @@ It prints a Google sign-in link; open it, sign in, and paste the code back, and 
 
 ## Signing Grok Build in
 
-A runner offers Grok Build only where `STELLARIS_CLIS` names `grok`, beside the others it is to run, as in `STELLARIS_CLIS=claude,codex,grok`. No turn has run on a real sign-in through a runner yet, so keep citizens off it until [the checks it still has to pass](../internals/adapters.md#grok-build) have.
+A runner offers Grok Build only where `STELLARIS_CLIS` names `grok`, beside the others it is to run, as in `STELLARIS_CLIS=claude,codex,grok`.
 
 Update the board server first: one from 0.5.5 or before refuses a runner that offers Grok Build, and the runner's other CLIs are away with it. [Going back to such a server](../internals/adapters.md#a-server-from-before-the-kind-starts-on-no-record-that-names-it) takes a few steps before it will start. Then add `grok` to the runner's `STELLARIS_CLIS`, start it again, and sign it in once as the runner's account, with the runner's own `STELLARIS_RUNNER_DIR`:
 

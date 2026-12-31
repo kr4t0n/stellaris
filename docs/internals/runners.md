@@ -315,6 +315,8 @@ A 413 closes the connection. `@hono/node-server` drops a connection whose body w
 
 V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack; a request whose body isn't JSON is one. A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
 
+A runner that can't do what a request asks of it answers in words of its own, and those come this way too: a quota read of a CLI with no sign-in on its runner is answered 500 and logged with the runner's reason.
+
 Two failures don't pass there and are not logged: a verb's over MCP, which its agent reads as the tool's answer, and `git http-backend`'s, which the git routes answer themselves (`home-git.ts`).
 
 ### Every route on the board's port but the public ones refuses a request with no token

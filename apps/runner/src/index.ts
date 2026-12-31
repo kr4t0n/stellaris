@@ -44,8 +44,8 @@ if (args.includes("--help")) {
       "restart the runner with STELLARIS_SERVER_URL set to the same address.",
       "",
       "stellaris-runner login grok: signs the runner in to Grok Build through a link to open in any",
-      "browser. Run it as the runner's account with the runner's STELLARIS_RUNNER_DIR, where the",
-      "sign-in is kept, or give the runner an API key in GROK_BUILD_API_KEY instead.",
+      "browser. Run it as the runner's account, whose ~/.cursor/sdk keeps the sign-in, with the",
+      "runner's STELLARIS_RUNNER_DIR, or give the runner an API key in GROK_BUILD_API_KEY instead.",
     ].join("\n"),
   );
   process.exit(0);

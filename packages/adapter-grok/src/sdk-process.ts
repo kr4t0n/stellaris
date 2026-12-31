@@ -137,16 +137,15 @@ async function shareSignIn(options: SdkProcessOptions): Promise<void> {
   );
   if (moved) {
     const [from, to] = [path.join(aside, "auth.json"), path.join(account, "auth.json")];
-    const carried = await copyFile(from, to, constants.COPYFILE_EXCL).then(
-      () => true,
-      () => false,
+    const refused = await copyFile(from, to, constants.COPYFILE_EXCL).then(
+      () => null,
+      (error: NodeJS.ErrnoException) => error.code ?? error.message,
     );
-    if (carried) {
+    if (refused === null || refused === "ENOENT") {
       await rm(aside, { recursive: true });
     } else {
-      options.stderr?.(
-        `the account has a sign-in of its own, so the runner's was left in ${aside}`,
-      );
+      const why = refused === "EEXIST" ? "the account has one" : `copying it failed (${refused})`;
+      options.stderr?.(`the runner's own sign-in was left in ${aside}, since ${why}`);
     }
   }
   await linkTo(own, account);

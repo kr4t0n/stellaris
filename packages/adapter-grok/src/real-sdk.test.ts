@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -331,6 +331,14 @@ it("keeps the account's sign-in over one the runner kept itself, which it leaves
   expect(linked).toBe("sdk");
   const kept = path.join(own, ".cursor", left, "auth.json");
   expect(await readFile(kept, "utf8")).toContain("runner-key");
+});
+
+it("leaves nothing beside the link where the runner's folder held no sign-in", async () => {
+  const own = path.join(place.dir, "own");
+  await mkdir(path.join(own, ".cursor", "sdk"), { recursive: true });
+  expect(await backend.checkSetup()).toMatchObject({ gap: "signed_out" });
+  expect(await signInFolders(own)).toEqual(["sdk"]);
+  expect((await lstat(path.join(own, ".cursor", "sdk"))).isSymbolicLink()).toBe(true);
 });
 
 it("is told there is no sign-in without a key", async () => {

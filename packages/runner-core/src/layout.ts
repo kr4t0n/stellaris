@@ -60,6 +60,11 @@ export class RunnerLayout {
     return path.join(this.root, "credentials.json");
   }
 
+  /** The folder Codex has in place of the account's `~/.codex`. */
+  get codexHome(): string {
+    return path.join(this.root, "codex", "home");
+  }
+
   /**
    * What Grok Build keeps: the SDK the runner installs, the home folder the SDK has in place of
    * the account's, with its sign-in, and the sessions.

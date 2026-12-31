@@ -22,8 +22,9 @@ const BUILDERS: { readonly [K in CliKind]: (settings: BackendSettings) => AgentB
       stderr: (line) => stderr("claude", line),
       recordDir: env["STELLARIS_RECORD_DIR"],
     }),
-  codex: ({ env, stderr }) =>
+  codex: ({ env, layout, stderr }) =>
     new CodexBackend({
+      homeDir: layout.codexHome,
       stderr: (line) => stderr("codex", line),
       recordDir: env["STELLARIS_RECORD_DIR"],
       // Full access by default: no sandbox, no approvals. A runner that wants Codex's own

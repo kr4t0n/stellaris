@@ -19,12 +19,18 @@ import {
   type AppServerSessionOptions,
   type SpawnAppServer,
 } from "./app-server.js";
+import { ownHome } from "./home.js";
 
 export const CodexSandboxSchema = z.enum(["read-only", "workspace-write", "danger-full-access"]);
 export type CodexSandbox = z.infer<typeof CodexSandboxSchema>;
 
 export interface CodexOptions {
   readonly codexPath?: string | undefined;
+  /**
+   * The folder Codex has in place of the account's `~/.codex`, made as each server starts. Without
+   * one it reads the account's own, its owner's instructions and skills included.
+   */
+  readonly homeDir?: string | undefined;
   readonly model?: string | undefined;
   /** Defaults to `danger-full-access`: no sandbox and no approvals. The other modes keep Codex's sandbox. */
   readonly sandbox?: CodexSandbox | undefined;
@@ -58,18 +64,18 @@ export class CodexBackend implements AgentBackend {
     return Promise.resolve(`${PENDING_THREAD_PREFIX}${randomUUID()}`);
   }
 
-  startResident(spec: AgentSpec, start: ResidentStart): Promise<ResidentSession> {
-    return CodexAppServerSession.start(this.sessionOptions(), spec, start);
+  async startResident(spec: AgentSpec, start: ResidentStart): Promise<ResidentSession> {
+    return CodexAppServerSession.start(await this.sessionOptions(), spec, start);
   }
 
   /** The models the app server offers, asked of a server started for the question. */
-  listModels(): Promise<ModelOption[]> {
-    return listAppServerModels(this.sessionOptions());
+  async listModels(): Promise<ModelOption[]> {
+    return listAppServerModels(await this.sessionOptions());
   }
 
   /** The plan quota from `account/rateLimits/read`, asked of a server started for the question. */
-  readQuota(): Promise<CliQuota> {
-    return readAppServerQuota(this.sessionOptions());
+  async readQuota(): Promise<CliQuota> {
+    return readAppServerQuota(await this.sessionOptions());
   }
 
   async runTurn(
@@ -77,7 +83,11 @@ export class CodexBackend implements AgentBackend {
     onEvent?: (event: AgentEvent) => void,
     control?: TurnControl,
   ): Promise<TurnResult> {
-    const session = await CodexAppServerSession.start(this.sessionOptions(), request.spec, request);
+    const session = await CodexAppServerSession.start(
+      await this.sessionOptions(),
+      request.spec,
+      request,
+    );
     try {
       return await session.runTurn(request.prompt, onEvent, control);
     } finally {
@@ -85,15 +95,24 @@ export class CodexBackend implements AgentBackend {
     }
   }
 
-  private sessionOptions(): AppServerSessionOptions {
+  private async sessionOptions(): Promise<AppServerSessionOptions> {
     const { options } = this;
+    const env =
+      options.homeDir === undefined
+        ? options.env
+        : {
+            ...options.env,
+            ...(await ownHome(options.homeDir, { ...process.env, ...options.env }, (line) =>
+              options.stderr?.(line),
+            )),
+          };
     return {
       sandbox: options.sandbox ?? "danger-full-access",
       ...(options.spawn === undefined ? {} : { spawn: options.spawn }),
       ...(options.codexPath === undefined ? {} : { codexPath: options.codexPath }),
       ...(options.model === undefined ? {} : { model: options.model }),
       ...(options.extraConfig === undefined ? {} : { extraConfig: options.extraConfig }),
-      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(env === undefined ? {} : { env }),
       ...(options.stderr === undefined ? {} : { stderr: options.stderr }),
       ...(options.recordDir === undefined ? {} : { recordDir: options.recordDir }),
       ...(options.now === undefined ? {} : { now: options.now }),

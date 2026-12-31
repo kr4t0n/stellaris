@@ -20,6 +20,7 @@ export { GitIdentityCheck } from "./git-identity.js";
 export { CliSetupCheck, cliSetupWarning } from "./cli-setup.js";
 export type { GitAuthor, GitOps, GuardOutcome } from "./git.js";
 export { RunnerLayout } from "./layout.js";
+export { accountHome, linkTo } from "./own-home.js";
 export { readTreeStream, TreeCopy } from "./sync.js";
 export type { RemoteTree, TreeProgress, TreeStream } from "./sync.js";
 export { syncBoard } from "./board-sync.js";

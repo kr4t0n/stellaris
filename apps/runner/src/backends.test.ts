@@ -1,16 +1,23 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RunnerLayout } from "@stellaris/runner-core";
-import { CliKindSchema, loadRunnerConfig } from "@stellaris/shared";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { CliKindSchema, loadRunnerConfig, type CliKind } from "@stellaris/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildBackends } from "./backends.js";
 
 const settings = { env: {}, layout: new RunnerLayout("runner-data"), stderr: () => undefined };
 
 describe("the runner's backends", () => {
-  afterEach(() => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-backends-"));
+  });
+
+  afterEach(async () => {
     vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
   });
 
   it("builds a backend for every CLI it is configured with, and for no other", () => {
@@ -48,24 +55,54 @@ describe("the runner's backends", () => {
     expect(() => loadRunnerConfig({ STELLARIS_CLIS: "gemini" })).toThrow('"invalid_value"');
   });
 
+  /**
+   * What a stand-in for the CLI on the PATH, a shell script, prints as the runner starts it. It
+   * exits at once, so the question it is started for fails.
+   */
+  async function started(cli: CliKind, program: string, script: string): Promise<string> {
+    const given = path.join(dir, "given");
+    await writeFile(path.join(dir, program), `#!/bin/sh\n{ ${script}; } > '${given}'\n`, {
+      mode: 0o755,
+    });
+    vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env["PATH"] ?? ""}`);
+    vi.stubEnv("HOME", path.join(dir, "account"));
+    vi.stubEnv("CODEX_HOME", undefined);
+    const layout = new RunnerLayout(path.join(dir, "runner"));
+    const backends = buildBackends([cli], { ...settings, layout });
+    await expect(backends[cli]?.listModels?.()).rejects.toThrow("exited");
+    return (await readFile(given, "utf8")).trimEnd();
+  }
+
+  it.each([["codex", "codex", 'home="${CODEX_HOME:-$HOME/.codex}"', "codex/home"]] as const)(
+    "starts %s on a folder with none of the account's own files",
+    async (cli, program, home, own) => {
+      for (const file of [
+        ".codex/AGENTS.md",
+        ".codex/skills/planted/SKILL.md",
+        ".codex/agents/planted.toml",
+        ".gemini/GEMINI.md",
+        ".gemini/config/AGENTS.md",
+        ".gemini/config/skills/planted/SKILL.md",
+        ".gemini/skills/planted/SKILL.md",
+      ]) {
+        await mkdir(path.dirname(path.join(dir, "account", file)), { recursive: true });
+        await writeFile(path.join(dir, "account", file), "The account's own.\n");
+      }
+      const printed = await started(
+        cli,
+        program,
+        `${home}; echo "$home"; find -L "$home" -type f -exec cat {} +`,
+      );
+      expect(printed).not.toContain("The account's own.");
+      expect(printed.split("\n")[0]).toBe(path.join(dir, "runner", own));
+    },
+  );
+
   it("starts the agy on the PATH, with telemetry off and its own state folder", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-backends-"));
-    try {
-      const args = path.join(dir, "args");
-      await writeFile(path.join(dir, "agy"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\n`, {
-        mode: 0o755,
-      });
-      vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env["PATH"] ?? ""}`);
-      const backends = buildBackends(["antigravity"], settings);
-      // The stand-in exits at once, so the question fails once agy has been started.
-      await expect(backends.antigravity?.listModels?.()).rejects.toThrow("agy acp exited");
-      const given = (await readFile(args, "utf8")).trimEnd().split("\n");
-      expect(given[0]).toBe("acp");
-      expect(given).toContain("--disable-telemetry");
-      // agy keeps its state in ~/.gemini, where its quota read, which takes no flag, looks too.
-      expect(given).not.toContain("--gemini-dir");
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    const given = await started("antigravity", "agy", 'printf "%s\\n" "$@"');
+    expect(given.split("\n")[0]).toBe("acp");
+    expect(given.split("\n")).toContain("--disable-telemetry");
+    // agy keeps its state in ~/.gemini, where its quota read, which takes no flag, looks too.
+    expect(given.split("\n")).not.toContain("--gemini-dir");
   });
 });

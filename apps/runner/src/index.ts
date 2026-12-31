@@ -16,6 +16,7 @@ import {
 import { STELLARIS_VERSION, loadRunnerConfig } from "@stellaris/shared";
 import pino from "pino";
 import { buildBackends } from "./backends.js";
+import { moveGrok } from "./grok-folder.js";
 import { login } from "./login.js";
 import { repoint } from "./repoint.js";
 
@@ -82,6 +83,7 @@ const backends = (() => {
 
 // The runner's start waits for it, so no turn finds it missing; once there, it asks nobody anything.
 if (config.clis.includes("grok")) {
+  await moveGrok(layout, (line) => log.warn(line));
   const installing = (): void => log.info(layout.grok, "installing Grok Build's SDK");
   await installSdk(layout.grok.sdkDir, { installing }).catch((error: unknown) =>
     fail(

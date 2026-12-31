@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -114,6 +114,44 @@ describe("a runner that lists grok", () => {
     expect(again.output).not.toContain("installing");
     expect(again.output).toContain(REFUSED);
     expect(await npmRuns()).toEqual(["ci"]);
+  });
+
+  it("goes on with what 0.6.0 kept in a folder of another name, two starts at once too", async () => {
+    await run([]);
+    // As 0.6.0 left them, its sign-in in the home folder itself.
+    const [before, now] = [path.join(dataDir, "grok"), path.join(dataDir, "clis", "grok")];
+    await rename(now, before);
+    await rm(path.join(root, "home", ".cursor"), { recursive: true });
+    await rm(path.join(before, "home", ".cursor", "sdk"));
+    for (const file of ["home/.cursor/sdk/auth.json", "sessions/one/rules"]) {
+      await mkdir(path.dirname(path.join(before, file)), { recursive: true });
+      await writeFile(path.join(before, file), "Kept.");
+    }
+
+    for (const { output } of await Promise.all([run([]), run([])])) {
+      expect(output).toContain(REFUSED);
+      expect(output).not.toContain("installing");
+      expect(output).not.toContain("stays where it is");
+    }
+    expect(await npmRuns()).toEqual(["ci"]);
+    expect(await readFile(path.join(now, "sessions/one/rules"), "utf8")).toBe("Kept.");
+    const signIn = path.join(root, "home", ".cursor", "sdk", "auth.json");
+    expect(await readFile(signIn, "utf8")).toBe("Kept.");
+    await expect(stat(before)).rejects.toThrow("ENOENT");
+  });
+
+  it("leaves of 0.6.0's folder what the new one has too, and says which", async () => {
+    await run([]);
+    for (const file of ["home/settings", "sessions/one/rules"]) {
+      await mkdir(path.dirname(path.join(dataDir, "grok", file)), { recursive: true });
+      await writeFile(path.join(dataDir, "grok", file), "Kept.");
+    }
+    const { output } = await run([]);
+    expect(output).toContain(`${path.join(dataDir, "grok", "home")} stays where it is`);
+    expect(output).toContain(REFUSED);
+    expect(await readdir(path.join(dataDir, "grok"))).toEqual(["home"]);
+    const moved = path.join(dataDir, "clis", "grok", "sessions/one/rules");
+    expect(await readFile(moved, "utf8")).toBe("Kept.");
   });
 
   it("stops before it asks the board for anything when the SDK can't be installed", async () => {

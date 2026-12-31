@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { lstat, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -7,7 +7,7 @@ import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { GrokBackend } from "./backend.js";
+import { GrokBackend, type GrokOptions } from "./backend.js";
 import { startStubBoard, type StubBoard } from "./testing/board.js";
 import { CHILD, society, type Society } from "./testing/harness.js";
 
@@ -22,6 +22,7 @@ const packageDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 let board: StubBoard;
 let place: Society;
+let options: GrokOptions;
 let backend: GrokBackend;
 let service: Server;
 let backendUrl: string;
@@ -83,7 +84,7 @@ beforeEach(async () => {
     ]),
   );
   backendUrl = url;
-  backend = new GrokBackend({
+  options = {
     sdkDir: packageDir,
     homeDir: path.join(place.dir, "own"),
     stateDir: place.stateDir,
@@ -95,7 +96,8 @@ beforeEach(async () => {
       CURSOR_API_BASE_URL: url,
       CURSOR_BACKEND_URL: url,
     },
-  });
+  };
+  backend = new GrokBackend(options);
 });
 
 afterEach(async () => {
@@ -191,6 +193,23 @@ async function answered(): Promise<string> {
   const file = files.find((each) => path.basename(each) === "store.db") ?? "";
   return path.join(place.stateDir, file);
 }
+
+it("resumes a session whose folder has moved, with the SDK's home folder", async () => {
+  await answered();
+  const moved = path.join(place.dir, "clis", "grok");
+  await mkdir(moved, { recursive: true });
+  const [homeDir, stateDir] = [path.join(moved, "home"), path.join(moved, "sessions")];
+  await rename(options.homeDir, homeDir);
+  await rename(options.stateDir, stateDir);
+  backend = new GrokBackend({ ...options, homeDir, stateDir });
+  expect(await backend.runTurn(await place.request({ newSession: false }))).toMatchObject({
+    exitReason: "completed",
+    finalText: "Done.",
+  });
+  // Neither is made again where it was.
+  await expect(stat(options.homeDir)).rejects.toThrow("ENOENT");
+  await expect(stat(options.stateDir)).rejects.toThrow("ENOENT");
+});
 
 it("tries a session again whose checkpoint is gone, which the SDK says only of the prompt", async () => {
   await rm(path.dirname(await answered()), { recursive: true });

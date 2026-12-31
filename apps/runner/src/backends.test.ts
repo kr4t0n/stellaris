@@ -74,12 +74,12 @@ describe("the runner's backends", () => {
   }
 
   it.each([
-    ["codex", "codex", 'home="${CODEX_HOME:-$HOME/.codex}"', "codex/home"],
+    ["codex", "codex", 'home="${CODEX_HOME:-$HOME/.codex}"', "clis/codex/home"],
     [
       "antigravity",
       "agy",
       'home="$HOME/.gemini"; [ "$5" = --gemini-dir ] && home="$6"',
-      "antigravity/home/.gemini",
+      "clis/antigravity/home/.gemini",
     ],
   ] as const)(
     "starts %s on a folder with none of the account's own files",

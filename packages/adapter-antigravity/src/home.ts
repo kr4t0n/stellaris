@@ -8,9 +8,9 @@ const STATE = "antigravity-cli";
 /**
  * Makes `geminiDir` ready as the folder agy has in place of the account's `~/.gemini`, so that
  * nothing the account's owner keeps there for themselves reaches a turn: their `GEMINI.md`,
- * skills, plugins, and MCP servers. It holds one link, to the account's state folder. The whole
- * folder is linked because agy renews its sign-in by putting a new file in the old one's place,
- * which would take a link to the file alone with it.
+ * skills, plugins, and MCP servers. It holds one link, to the account's state folder, and what the
+ * owner put in that one does count. The whole folder is linked because agy renews its sign-in by
+ * putting a new file in the old one's place, which would take a link to the file alone with it.
  */
 export async function ownGeminiDir(
   geminiDir: string,

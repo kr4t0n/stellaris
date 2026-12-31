@@ -104,10 +104,13 @@ The runner offers Antigravity with the other two, so it needs the `agy` login as
 
 ## What a turn takes from the runner's account
 
-Every CLI a runner starts uses the sign-in of the account it runs as, and none of what the account's owner keeps in its home for themselves: their global `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`, their skills, hooks, and MCP servers, and the plugins and connectors of their ChatGPT account. A project's own files load as always, and the owner's own use of each CLI there is unchanged.
+Every CLI a runner starts uses the sign-in of the account it runs as, and none of what the account's owner keeps in its home for themselves: their global `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md`, their skills, hooks, and MCP servers, and the plugins and connectors of their ChatGPT account. The exceptions are below. A project's own files load as always, and the owner's own use of each CLI there is unchanged.
 
-- **Settings that still count.** Codex takes its model, reasoning effort, provider, and sign-in settings, and the projects it trusts, from the account's `~/.codex/config.toml`. agy takes all of `~/.gemini/antigravity-cli`: its `settings.json` and any skill in its `skills` folder.
+- **Codex's settings.** From the account's `~/.codex/config.toml` it takes the model, reasoning effort, provider, and sign-in settings, and which projects and which of their hooks are trusted. Every other setting there is for the owner's own Codex alone.
+- **agy's own folder.** agy takes all of `~/.gemini/antigravity-cli`, where its sign-in is: `settings.json`, and whatever `skills`, `agents`, `rules`, `plugins`, `hooks.json`, and `mcp_config.json` the owner put there. Skills, plugins, and MCP servers kept in `~/.gemini/config` count in the owner's own agy and in no turn.
 - **A Codex sign-in in the system's keyring** isn't found by a turn. Codex keeps its sign-in in a file unless told otherwise; where `cli_auth_credentials_store` says `keyring` or `auto`, set it to `file` and sign in again.
+- **A sign-in to an MCP server** made with `codex mcp login` isn't found by a turn either, so a project's own server that needs one refuses it. One that takes a token from the environment (`bearer_token_env_var`) works.
+- **A session begun on 0.6.0 or before** in Codex or Claude Code keeps the instructions it began with until its conversation starts a new one.
 - **Claude Code's notes on a project** (`~/.claude/projects/…/memory`) reach the turns of that project when they were saved in the runner's own clone of it.
 
 Up to 0.6.0 some of these files did reach turns: Codex's and agy's instructions, skills, and MCP servers, and Claude Code's instructions. A runner updated from there needs no step: the CLIs' logins, their saved sessions, and a Grok Build sign-in made on 0.6.0 carry over, and a runner put back on 0.6.0 finds them too. What each CLI has in a turn, and how it was measured, is in [the adapters' page](../internals/adapters.md#the-accounts-own-files).

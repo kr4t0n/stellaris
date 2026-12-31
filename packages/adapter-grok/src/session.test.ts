@@ -2,7 +2,13 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { ResumeError, TransientError, TurnControl, type TurnRequest } from "@stellaris/runner-core";
+import {
+  ResumeError,
+  TransientError,
+  TurnControl,
+  type TurnRequest,
+  type TurnResult,
+} from "@stellaris/runner-core";
 import { RUNNER_TOKEN_ENV, type AgentEvent } from "@stellaris/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitRules } from "./session.js";
@@ -417,16 +423,21 @@ describe("a session", () => {
     expect(locked).toMatchObject({ message: "locked" });
   });
 
+  /** A turn whose session opens and whose prompt the SDK refuses. */
+  async function refusedPrompt(
+    failure: Failure,
+    more: Partial<TurnRequest> = later,
+  ): Promise<TurnResult> {
+    const backend = await place.backend({ lines: [{ k: "open" }, { k: "threw", v: failure }] });
+    return backend.runTurn(await place.request(more));
+  }
+
   it("tries a resume again whose store the SDK can't read once it is sent the prompt, and keeps one the machine held up", async () => {
     const missing = { name: "UnknownAgentError", msg: "Corrupt local agent checkpoint" };
-    const send = async (failure: Failure, more: Partial<TurnRequest> = later) => {
-      const backend = await place.backend({ lines: [{ k: "open" }, { k: "threw", v: failure }] });
-      return backend.runTurn(await place.request(more));
-    };
     // Nothing is saved yet to resume, so there is nothing to give up.
-    expect((await send(missing, {})).resumeFailed).toBeUndefined();
+    expect((await refusedPrompt(missing, {})).resumeFailed).toBeUndefined();
     for (const failure of [missing, { ...missing, errcode: 11 }, { ...missing, errcode: 26 }]) {
-      expect(await send(failure)).toMatchObject({
+      expect(await refusedPrompt(failure)).toMatchObject({
         exitReason: "error",
         error: missing.msg,
         resumeFailed: "retry",
@@ -434,11 +445,11 @@ describe("a session", () => {
     }
     // SQLITE_BUSY, its extended SQLITE_BUSY_RECOVERY, SQLITE_READONLY, and SQLITE_FULL.
     for (const errcode of [5, 261, 8, 13]) {
-      const held = await send({ ...missing, errcode });
+      const held = await refusedPrompt({ ...missing, errcode });
       expect(held).toMatchObject({ exitReason: "error", error: missing.msg });
       expect(held.resumeFailed).toBeUndefined();
     }
-    const signIn = await send({ code: "unauthenticated", msg: "Invalid User API Key" });
+    const signIn = await refusedPrompt({ code: "unauthenticated", msg: "Invalid User API Key" });
     expect(signIn.resumeFailed).toBeUndefined();
   });
 
@@ -450,9 +461,9 @@ describe("a session", () => {
     const session = await backend.startResident(spec, start);
     try {
       expect((await session.runTurn("One.")).exitReason).toBe("completed");
-      const failed = await session.runTurn("Two.");
-      expect(failed).toMatchObject({ exitReason: "error", error: "Corrupt" });
-      expect(failed.resumeFailed).toBeUndefined();
+      const second = await session.runTurn("Two.");
+      expect(second).toMatchObject({ exitReason: "error", error: "Corrupt" });
+      expect(second.resumeFailed).toBeUndefined();
     } finally {
       await session.close();
     }

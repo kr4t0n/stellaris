@@ -86,7 +86,7 @@ function rulesOf(instructions: string): string {
     "",
     "## Sub-agents",
     "",
-    `Start a sub-agent only on ${OFFERED_NAMES}. A turn that starts one on any other model is stopped.`,
+    `Start a sub-agent only on ${OFFERED_NAMES}, by the names its tool lists them under, such as cursor-grok-4.5-high. A turn that starts one on any other model is stopped.`,
     "",
   ].join("\n");
 }

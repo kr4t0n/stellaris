@@ -293,6 +293,13 @@ describe("a turn", () => {
     expect(await place.calls()).toEqual([]);
   });
 
+  it("lets a sub-agent run on Grok 4.5 by the name the tool that starts one has for it", async () => {
+    const [, ...rest] = reports();
+    const lines: Line[] = [{ k: "run" }, task("1", "cursor-grok-4.5-high-fast"), ...rest];
+    const result = await (await place.backend({ lines })).runTurn(await place.request());
+    expect(result).toMatchObject({ exitReason: "completed", status: STATUS });
+  });
+
   it("stops the turn when a sub-agent starts on another company's model", async () => {
     const backend = await place.backend({
       lines: [

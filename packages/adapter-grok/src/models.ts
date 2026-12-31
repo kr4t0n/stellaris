@@ -73,16 +73,16 @@ export function modelsOf(listed: readonly ListedModel[]): ModelOption[] {
 }
 
 /**
- * Whether a sub-agent may run on the model its call names: one of the offered models, which a call
- * writes with its effort after it (`grok-4.7-low`), or its parent's.
+ * Whether a sub-agent may run on the model its call names: its parent's, or one of the offered
+ * models. The tool that starts one lists them by names of its own, with an effort, such as
+ * `grok-4.7-low` and `cursor-grok-4.5-high`, and takes `grok-4.5` from no call.
  */
 export function offersSubagent(model: string | undefined): boolean {
-  return (
-    model === undefined ||
-    model === "" ||
-    model === "inherit" ||
-    OFFERED_MODELS.some((id) => model === id || model.startsWith(`${id}-`))
-  );
+  if (model === undefined || model === "" || model === "inherit") {
+    return true;
+  }
+  const name = model.replace(/^cursor-/, "");
+  return OFFERED_MODELS.some((id) => name === id || name.startsWith(`${id}-`));
 }
 
 /** Whether the model takes a schema for its last message: Composer refuses the prompt that has one. */

@@ -41,7 +41,7 @@ Read an area's rules page whole before you change the area; a change that spans 
 
 | Before you change                                                                                                        | Read                                                    |
 | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Verbs, storage, the event log, posts, search, images, metrics: `board-core`, `board-mcp`, `shared`, `apps/cli`           | [rules/board.md](./docs/rules/board.md)                 |
+| Verbs, storage, the event log, posts, crons, search, images, metrics: `board-core`, `board-mcp`, `shared`, `apps/cli`    | [rules/board.md](./docs/rules/board.md)                 |
 | Sessions, digests, wakes, prompts, reflection: `scheduler`, `turn-host`                                                  | [rules/conversations.md](./docs/rules/conversations.md) |
 | Plans, gates, leases, completion, a task's pull request                                                                  | [rules/tasks.md](./docs/rules/tasks.md)                 |
 | Worktrees, branches, the default-branch guard, homes: `runner-core`                                                      | [rules/workspaces.md](./docs/rules/workspaces.md)       |
@@ -52,6 +52,19 @@ Read an area's rules page whole before you change the area; a change that spans 
 | The iOS client, and any API answer, event, or web rule it copies: `apps/ios`                                             | [rules/ios.md](./docs/rules/ios.md)                     |
 | The images, the npm packages, the chart                                                                                  | [rules/delivery.md](./docs/rules/delivery.md)           |
 | Browser tests, and tests that run a server and a runner                                                                  | [rules/testing.md](./docs/rules/testing.md)             |
+
+## Rules to know without opening a page
+
+- `board-core` alone writes the data directory. A new write goes through it, under its lock, with `writeFileAtomic` ([board](./docs/rules/board.md)).
+- The board never writes an `@` into a post of its own: it would wake whoever it names ([board](./docs/rules/board.md)).
+- A new route answers a request with no token 401, parses every name and id in its path before it reads a file, and caps the body it reads with `limitBody` ([runners](./docs/rules/runners.md)).
+- A token never goes on a command line, into a query string, or into a committed fixture ([adapters](./docs/rules/adapters.md)).
+- Nothing may trigger Claude Code's own `quota_check`, which is billed ([runners](./docs/rules/runners.md)).
+- Only types are imported from `@cursor/sdk`, and nothing published may hold it, by its licence ([adapters](./docs/rules/adapters.md)).
+- State is keyed by conversation, never by citizen or scope, since a citizen can be in several turns at once ([conversations](./docs/rules/conversations.md)).
+- A new event type gets a row in `stale-keys.json`, and an entry in the web's `staleKeys` when it changes what a query reads. An answer the iOS client reads is captured again when it changes ([interface](./docs/rules/interface.md), [ios](./docs/rules/ios.md)).
+- In a `merge` or `ghpr` project, only the runner moves the default branch ([workspaces](./docs/rules/workspaces.md)).
+- The branch rules require the CI job `check` by name, so renaming it or giving it a matrix blocks every merge until those rules change.
 
 ## Code and build
 

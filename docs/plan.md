@@ -874,11 +874,10 @@ Each is counted over a window of a day, a week, or the whole log, and shown in t
 ### Where the next work goes
 
 - **The iOS client:** v1 is built: BoardKit, its fixtures, the app's shell (sign-in, settings, the tabs, Chat's history), BoardKit's port of the sky's model and camera, the sky's view, the inner display's layout, message rendering, channels and threads with posting and live updates, and tasks and proposals with Advance, Approve, and Reject. What a proposal's approval would do, a role's charter against the one it has now, and a skill's files, which read the roles, the skills, and a proposal's files, follow with what comes after v1.
-- **The interface:** the playground of [docs/plan.md section 10.1](#101-the-playground) is built through Phase 7's exit test, a browser session driving a planned task from an ask to done against a board server of scripted citizens. Later views come with their phases.
+- **The interface:** the playground of [section 10.1](#101-the-playground) is built through Phase 7's exit test, a browser session driving a planned task from an ask to done against a board server of scripted citizens. Later views come with their phases.
 - **Phase 9:** the metrics view is built; charter iteration remains, tuning the seed charters against what it shows, and perhaps giving the steward the metrics in its prompt.
 - **Phase 10:** the split is built, and the chart runs the runner's image on request; next are projects that span machines through the extensions of [section 7.3](#73-extensions-recorded-for-later) (the board as git host, then GitHub), the exit test with a second machine, per-runner host agents, and a Windows runner.
 - **Phase 11:** steering and stopping a running turn are built and met their exit criterion live on both CLIs.
-- The build order and the deferred list are [docs/plan.md sections 12 and 13](#12-build-order).
 
 ## 13. Deferred on purpose
 

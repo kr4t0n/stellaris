@@ -1,4 +1,5 @@
 import { randomUUID, type UUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +14,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  accountHome,
   CLI_ENV,
   parseTurnStatus,
   ResumeError,
@@ -967,6 +969,26 @@ class ClaudeResident implements ResidentSession {
 }
 
 /**
+ * The instruction files the account's owner keeps for themselves, as patterns for the CLI to skip.
+ * With the project's settings alone it still reads the instructions of every folder above the
+ * workspace, and the runner's data directory is by default below the account's home.
+ */
+function accountInstructions(env: Readonly<Record<string, string | undefined>>): string[] {
+  const home = accountHome(env);
+  const homes = new Set([home]);
+  try {
+    homes.add(realpathSync(home));
+  } catch {
+    // No such folder, so nothing to skip there either.
+  }
+  return [...homes].flatMap((each) => {
+    // The CLI takes no escape in a pattern, so a sign of one in the path matches any character.
+    const literal = each.replace(/[\\*?[\]{}()|]/g, "?");
+    return ["CLAUDE.md", "AGENTS.md", ".claude/**"].map((name) => path.join(literal, name));
+  });
+}
+
+/**
  * Claude Code through the Claude Agent SDK: one query per turn resuming the pair's session, or a
  * resident session that stays open between turns. Instructions, permissions, and the board's MCP
  * endpoint travel as options, so no token is written to disk.
@@ -1251,6 +1273,7 @@ export class ClaudeAgentBackend implements AgentBackend {
         snapshot: true,
       },
       settingSources: ["project"],
+      settings: { claudeMdExcludes: accountInstructions({ ...process.env, ...this.options.env }) },
       mcpServers: {
         board: {
           type: "http",

@@ -78,6 +78,8 @@ export interface Society {
   readonly dir: string;
   readonly cwd: string;
   readonly stateDir: string;
+  /** The home of the account the backend runs as. */
+  readonly account: string;
   /** A backend whose sessions play a script. */
   backend(script: Script, options?: Partial<GrokOptions>): Promise<GrokBackend>;
   request(more?: Partial<TurnRequest>): Promise<TurnRequest>;
@@ -93,6 +95,7 @@ export async function society(board: StubBoard): Promise<Society> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "stellaris-grok-"));
   const cwd = path.join(dir, "work");
   const stateDir = path.join(dir, "state");
+  const account = path.join(dir, "account");
   const log = path.join(dir, "calls.jsonl");
   const installed = path.join(dir, "node_modules", "@cursor", "sdk");
   await mkdir(cwd);
@@ -113,6 +116,7 @@ export async function society(board: StubBoard): Promise<Society> {
     dir,
     cwd,
     stateDir,
+    account,
     backend: async (script, options = {}) => {
       scripts += 1;
       const file = path.join(dir, `script-${scripts}.json`);
@@ -124,7 +128,7 @@ export async function society(board: StubBoard): Promise<Society> {
         childPath: CHILD,
         recordWaitsMs: [1],
         ...options,
-        env: { FAKE_SDK_SCRIPT: file, FAKE_SDK_LOG: log, ...options.env },
+        env: { HOME: account, FAKE_SDK_SCRIPT: file, FAKE_SDK_LOG: log, ...options.env },
       });
     },
     request: async (more = {}) => ({

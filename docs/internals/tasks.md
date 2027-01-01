@@ -1,6 +1,6 @@
 # Tasks, plans, and landing
 
-A task's plan of stages, its thread, how its stages wake whoever may take them, and how a finished task lands. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. The task's branch and worktrees are on [workspaces.md](workspaces.md), and the wake rule as a whole on [conversations.md](conversations.md#wakes-are-direct-or-opt-in).
+A task's plan of stages, its thread, how its stages wake whoever may take them, and how a finished task lands. [rules/tasks.md](../rules/tasks.md) states the rules in short; this page has the detail and the incidents behind it. The task's branch and worktrees are on [workspaces.md](workspaces.md), and the wake rule as a whole on [conversations.md](conversations.md#wakes-are-direct-or-opt-in).
 
 ## Plans
 

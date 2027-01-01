@@ -1,6 +1,6 @@
 # Workspaces and git
 
-Where each conversation works on a runner, how a task's branch moves between holders, how the runner keeps a project's clone current without merging anyone's work, how it guards the default branch, and how citizens' homes are kept as git repositories. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. How a finished task lands is on [tasks.md](tasks.md).
+Where each conversation works on a runner, how a task's branch moves between holders, how the runner keeps a project's clone current without merging anyone's work, how it guards the default branch, and how citizens' homes are kept as git repositories. [rules/workspaces.md](../rules/workspaces.md) states the rules in short; this page has the detail and the incidents behind it. How a finished task lands is on [tasks.md](tasks.md).
 
 ## Task branches and the hand-back
 

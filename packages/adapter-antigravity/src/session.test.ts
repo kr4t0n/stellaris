@@ -260,7 +260,10 @@ describe("AntigravityBackend", () => {
       envs.push(options.env);
       return fake.spawn(given, options);
     };
-    const result = await new AntigravityBackend({ spawn, geminiDir: "/srv/agy" }).runTurn(
+    const dir = await mkdtemp(join(os.tmpdir(), "stellaris-agy-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const geminiDir = join(dir, "own", ".gemini");
+    const result = await new AntigravityBackend({ spawn, geminiDir, env: { HOME: dir } }).runTurn(
       request(),
     );
     expect(result.exitReason).toBe("completed");
@@ -271,7 +274,7 @@ describe("AntigravityBackend", () => {
         "--dangerously-skip-permissions",
         "--disable-telemetry",
         "--gemini-dir",
-        "/srv/agy",
+        geminiDir,
       ],
     ]);
     // The token is no argument; it travels in the agent's variable, and the relay sends it to the board.

@@ -1,6 +1,6 @@
 # Testing
 
-How the tests are laid out, what makes them slow or flaky, and the probes that check what a test cannot. [AGENTS.md](../../AGENTS.md) states the rules in short; the commands are in the [README](../../README.md#run-build-test), and CI's chain is on [delivery.md](delivery.md#ci).
+How the tests are laid out, what makes them slow or flaky, and the probes that check what a test cannot. [AGENTS.md](../../AGENTS.md) and [rules/testing.md](../rules/testing.md) state the rules in short; the commands are in the [README](../../README.md#run-build-test), and CI's chain is on [delivery.md](delivery.md#ci).
 
 ## Running the checks
 

@@ -1,6 +1,6 @@
 # The web interface
 
-The web app in `apps/web`: the sky, the board's islands and their routes, how views follow the board, and the conventions of individual views. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. The interface as a person uses it is [docs/guide/interface.md](../guide/interface.md); its browser tests are on [testing.md](testing.md).
+The web app in `apps/web`: the sky, the board's islands and their routes, how views follow the board, and the conventions of individual views. [rules/interface.md](../rules/interface.md) states the rules in short; this page has the detail and the incidents behind it. The interface as a person uses it is [docs/guide/interface.md](../guide/interface.md); its browser tests are on [testing.md](testing.md).
 
 ## The sky
 

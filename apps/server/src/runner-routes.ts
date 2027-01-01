@@ -64,7 +64,8 @@ export function runnerRoutes(
       c.json(enrollments.open(RunnerEnrollRequestSchema.parse(await c.req.json()))),
     );
     routes.post("/enroll/poll", enrollBody, async (c) => {
-      const { deviceCode } = RunnerEnrollPollSchema.parse(await c.req.json());
+      // What isn't JSON is refused here, or anyone could fill the log: polling has no rate limit.
+      const { deviceCode } = RunnerEnrollPollSchema.parse(await c.req.json().catch(() => null));
       const status = enrollments.poll(deviceCode);
       return status === null
         ? c.json({ error: "NOT_FOUND", message: "no such enrollment; it may have expired" }, 404)

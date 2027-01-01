@@ -1,6 +1,6 @@
 # Runners and the server
 
-The board server and the runners that run its turns: what a job carries, how runners connect, enroll, and stay connected, how people sign in, and what the server keeps about each runner's CLIs. [AGENTS.md](../../AGENTS.md) states the rules in short; this page has the detail and the incidents behind it. The protocol itself is [docs/plan.md section 7.1](../plan.md#71-the-runner-protocol); what each CLI's adapter does is on [adapters.md](adapters.md), and worktrees on [workspaces.md](workspaces.md).
+The board server and the runners that run its turns: what a job carries, how runners connect, enroll, and stay connected, how people sign in, and what the server keeps about each runner's CLIs. [rules/runners.md](../rules/runners.md) states the rules in short; this page has the detail and the incidents behind it. The protocol itself is [docs/plan.md section 7.1](../plan.md#71-the-runner-protocol); what each CLI's adapter does is on [adapters.md](adapters.md), and worktrees on [workspaces.md](workspaces.md).
 
 ## The server runs no turns
 
@@ -83,7 +83,7 @@ A move between sites can be slow: a 17 MB repository left one runner at about 34
 - **The runner.** The old runner's push and the new runner's clone are timed by the pack's size, `moveTransferMs`: ten minutes plus the bytes at `MOVE_FLOOR_BYTES_PER_SECOND`, 16 KiB/s, half the slowest rate measured, so about 4 h 40 min for a pack at the cap. The import carries the size the export measured as `bytes`, which a runner that predates it ignores, timing its clone for the cap. git's low-speed limit, `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME` in its environment, ends a transfer that moves under 1,000 bytes a second for five minutes, so a dead one ends long before its clock.
 - **The hub.** It waits for an export as long as a pack at the cap may take, and for an import as long as the exported size may, each plus its request timeout, rather than its ten-minute request clock alone. A runner that leaves fails its requests at once.
 
-Home pushes take the same route, so the same holds for them. A fetch's answer is still read whole before it is sent (Technical debt in `AGENTS.md`).
+Home pushes take the same route, so the same holds for them. A fetch's answer is still read whole before it is sent ([known debt](../rules/runners.md#known-debt)).
 
 ### A runner is renamed only by the user, once nothing runs there, with every record that names it
 
@@ -308,6 +308,18 @@ Neither `@hono/node-server` nor hono caps a request body, so a route that reads 
 The git routes, a home's and a move's, carry packs: they stream one into `git http-backend` and refuse one past 256 MiB as soon as it passes, and once a request is authorized they alone are free of the server's 300 s request deadline ([a move's transfer](#a-moves-transfer-takes-as-long-as-it-keeps-moving)). `/mcp` sets its own limits. A runner that reads a 413 takes it as a refusal and posts the body no more (`persist` in the daemon): a refused batch of steps is dropped while the turn's later steps go on, a refused answer leaves its request to time out on the server, and a refused outcome never arrives, so the server takes the turn as running until the runner registers again. A refused hello is tried again, every 15 seconds at the longest, as any refusal of a hello is but a 401 before the runner first connected. So no limit may come near a real body.
 
 A 413 closes the connection. `@hono/node-server` drops a connection whose body went unread after the answer, and while the 413 offered to keep it open, a client could send its next request there and see `other side closed`: against a bare hono route, 15 of 30 posts just over 1 MiB, sent between small requests with Node 24's fetch, did. The close stops that, but a client still sending a large body when the connection drops can see `EPIPE` or a reset instead of the 413, which a runner takes for the network and posts again until it reads the 413. With the runner's own client against a server on loopback, 3 to 13 of 30 outcomes over 8 MiB got `EPIPE`, and `persist` stopped after 1 to 7 posts in 60 trials, most often after the first. So a refused body costs a runner a few posts, never an endless retry.
+
+### An unexpected error is logged with its route and stack
+
+`app.onError` in `app.ts` gives each kind of error a route expects its own status, such as a `BoardError` or a `ZodError`. Any other is answered 500 `INTERNAL`, and the server logs one line at the `error` level, `answered an unexpected error with a 500`, with the method, the path without its query string, and the error's name, message, and stack. The headers, the query string, and the body stay out, since they carry tokens and what people wrote.
+
+A client that hangs up in the middle of its body, a closed tab or a runner that stopped, is answered nothing, so the `ECONNRESET` its read ends with is not logged (`hungUp`); any other error is, whether or not its client has left. `POST /runner/enroll/poll` takes no token and has no rate limit, so it answers a body that isn't JSON 400 itself, or a stranger could fill the log.
+
+V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack; on most routes a request whose body isn't JSON is one. A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
+
+A runner that can't do what a request asks of it answers in words of its own, and those come this way too: a quota read of a CLI with no sign-in on its runner is answered 500 and logged with the runner's reason.
+
+Two failures don't pass there and are not logged: a verb's over MCP, which its agent reads as the tool's answer, and `git http-backend`'s, which the git routes answer themselves (`home-git.ts`).
 
 ### Every route on the board's port but the public ones refuses a request with no token
 

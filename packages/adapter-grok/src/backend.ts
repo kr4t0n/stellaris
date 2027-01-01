@@ -98,8 +98,8 @@ export class GrokBackend implements AgentBackend {
 
   /**
    * Signs the runner in: gives `onUrl` the link to open in any browser, waits for the user to
-   * approve it there, for some twenty minutes at most, and answers when the key kept in `homeDir`
-   * expires. The key itself stays in the session's process.
+   * approve it there, for some twenty minutes at most, and answers when the key kept in the
+   * account's `signInDir` expires. The key itself stays in the session's process.
    */
   async signIn(onUrl: (url: string) => void): Promise<Date> {
     const sdk = await SdkProcess.start(this.options, os.tmpdir(), { ...QUIET, loginUrl: onUrl });

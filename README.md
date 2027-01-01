@@ -83,11 +83,11 @@ packages/
   adapter-grok/    Grok Build through Cursor's SDK
 helm/stellaris/    the Helm chart
 scripts/           npm packaging, image smoke tests, chart and iOS layout checks
-docs/              guides, the code's internals by area, and the design record
+docs/              guides, the code's rules and internals by area, and the design record
 data/              runtime data, ignored by git
 ```
 
-[AGENTS.md](./AGENTS.md#packages) describes each package in full.
+[AGENTS.md](./AGENTS.md#packages) says what each package does.
 
 ## Prerequisites
 
@@ -167,7 +167,7 @@ pnpm build          # compile every package and app with tsc -b
 pnpm typecheck      # the same tsc -b, since the build is the type check
 pnpm test           # vitest across packages and apps
 pnpm test:e2e       # Playwright against the built interface; build and build:web first
-pnpm lint           # oxlint, the iOS layout check, links, names' case; after build
+pnpm lint           # oxlint, iOS layout, links, names' case, doc sizes; after build
 pnpm lint:fix       # oxlint, applying the fixes it can
 pnpm format         # oxfmt, writing formatting
 pnpm format:check   # oxfmt, checking formatting
@@ -247,8 +247,9 @@ stop timeouts for each.
 
 [docs/README.md](./docs/README.md) lists the guides, to running a society, the
 interface, deploying, and the iOS app on an iPhone, and the code's internals by area.
-[AGENTS.md](./AGENTS.md) has the rules for changing the code, and
-[docs/plan.md](./docs/plan.md) the design record.
+[AGENTS.md](./AGENTS.md) has the rules for changing the code and says which page of
+[docs/rules](./docs/rules/) to read for each area, and [docs/plan.md](./docs/plan.md) is
+the design record.
 
 ## Project status
 

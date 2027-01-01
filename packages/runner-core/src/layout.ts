@@ -1,10 +1,11 @@
 import path from "node:path";
-import type { Name } from "@stellaris/shared";
+import type { CliKind, Name } from "@stellaris/shared";
 
 /**
  * Every path in a runner's own data directory: the board mirror, agent homes, project
- * repositories and worktrees, and what the runner last synced. The root is made absolute, since
- * paths reach git commands that run inside a repository and CLIs that run inside a worktree.
+ * repositories and worktrees, what its CLIs keep, and what the runner last synced. The root is
+ * made absolute, since paths reach git commands that run inside a repository and CLIs that run
+ * inside a worktree.
  */
 export class RunnerLayout {
   readonly root: string;
@@ -60,12 +61,27 @@ export class RunnerLayout {
     return path.join(this.root, "credentials.json");
   }
 
+  /** What a CLI has here rather than in the account's home. */
+  private cli(kind: CliKind): string {
+    return path.join(this.root, "clis", kind);
+  }
+
+  /** The folder Codex has in place of the account's `~/.codex`. */
+  get codexHome(): string {
+    return path.join(this.cli("codex"), "home");
+  }
+
+  /** The folder Antigravity has in place of the account's `~/.gemini`, by the name it asks for. */
+  get geminiDir(): string {
+    return path.join(this.cli("antigravity"), "home", ".gemini");
+  }
+
   /**
    * What Grok Build keeps: the SDK the runner installs, the home folder the SDK has in place of
-   * the account's, with its sign-in, and the sessions.
+   * the account's, and the sessions.
    */
   get grok(): { readonly sdkDir: string; readonly homeDir: string; readonly stateDir: string } {
-    const kept = path.join(this.root, "grok");
+    const kept = this.cli("grok");
     return {
       sdkDir: path.join(kept, "sdk"),
       homeDir: path.join(kept, "home"),

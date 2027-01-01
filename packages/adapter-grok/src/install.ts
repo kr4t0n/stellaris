@@ -10,6 +10,9 @@ const INSTALL_LIMIT_MS = 5 * 60_000;
 
 const REGISTRY = "https://registry.npmjs.org";
 
+/** What a folder's rename fails with where there is a folder already, by either code, or a file. */
+const TAKEN = ["ENOTEMPTY", "EEXIST", "ENOTDIR"];
+
 /**
  * What the folder asks npm for: the SDK, the zod it leaves to whoever installs it, and its native
  * half for this machine, which the SDK has as an optional package. npm goes on without an optional
@@ -49,14 +52,42 @@ export async function installSdk(sdkDir: string, options: InstallOptions = {}): 
     if (gap !== null) {
       throw new Error(gap);
     }
-    // Another process, as a sign-in beside a runner's start, may have put the same one there.
-    if (await holds(sdkDir, lock)) {
-      return;
-    }
-    await rm(sdkDir, { recursive: true, force: true });
-    await rename(staged, sdkDir);
+    await land(staged, sdkDir, lock);
   } finally {
     await rm(staged, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Puts `staged` in the place of `sdkDir`. Another process, as a sign-in beside a runner's start, may
+ * be doing the same: a rename replaces no folder with anything in it, so once one has landed, the
+ * other's fails, and it leaves the one there, which may be loading by then.
+ */
+async function land(staged: string, sdkDir: string, lock: string): Promise<void> {
+  if ((await renamed(staged, sdkDir, TAKEN)) || (await holds(sdkDir, lock))) {
+    return;
+  }
+  // Another version's goes aside in one step and is removed after, so its place is empty only
+  // between two renames. What the other process landed since the check goes too, for an equal one.
+  const aside = await mkdtemp(`${sdkDir}-`);
+  try {
+    await renamed(sdkDir, path.join(aside, "sdk"), ["ENOENT"]);
+    await land(staged, sdkDir, lock);
+  } finally {
+    await rm(aside, { recursive: true, force: true });
+  }
+}
+
+/** Renames a folder, and answers whether it did: not where that failed with one of `codes`. */
+async function renamed(from: string, to: string, codes: readonly string[]): Promise<boolean> {
+  try {
+    await rename(from, to);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && codes.includes(String(error.code))) {
+      return false;
+    }
+    throw error;
   }
 }
 

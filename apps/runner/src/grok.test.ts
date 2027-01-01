@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -116,6 +116,56 @@ describe("a runner that lists grok", () => {
     expect(await npmRuns()).toEqual(["ci"]);
   });
 
+  it("goes on with what 0.6.0 kept in a folder of another name, two starts at once too", async () => {
+    await run([]);
+    // As 0.6.0 left them, its sign-in in the home folder itself.
+    const [before, now] = [path.join(dataDir, "grok"), path.join(dataDir, "clis", "grok")];
+    await rename(now, before);
+    await rm(path.join(root, "home", ".cursor"), { recursive: true });
+    await rm(path.join(before, "home", ".cursor", "sdk"));
+    for (const file of ["home/.cursor/sdk/auth.json", "sessions/one/rules"]) {
+      await mkdir(path.dirname(path.join(before, file)), { recursive: true });
+      await writeFile(path.join(before, file), "Kept.");
+    }
+
+    for (const { output } of await Promise.all([run([]), run([])])) {
+      expect(output).toContain(REFUSED);
+      expect(output).not.toContain("installing");
+      expect(output).not.toContain("stays where it is");
+    }
+    expect(await npmRuns()).toEqual(["ci"]);
+    expect(await readFile(path.join(now, "sessions/one/rules"), "utf8")).toBe("Kept.");
+    const signIn = path.join(root, "home", ".cursor", "sdk", "auth.json");
+    expect(await readFile(signIn, "utf8")).toBe("Kept.");
+    await expect(stat(before)).rejects.toThrow("ENOENT");
+  });
+
+  it("leaves of 0.6.0's folder what the new one has too, and says which", async () => {
+    await run([]);
+    for (const file of ["home/settings", "sessions/one/rules"]) {
+      await mkdir(path.dirname(path.join(dataDir, "grok", file)), { recursive: true });
+      await writeFile(path.join(dataDir, "grok", file), "Kept.");
+    }
+    const { output } = await run([]);
+    expect(output).toContain(`${path.join(dataDir, "grok", "home")} stays where it is`);
+    expect(output).toContain(REFUSED);
+    expect(await readdir(path.join(dataDir, "grok"))).toEqual(["home"]);
+    const moved = path.join(dataDir, "clis", "grok", "sessions/one/rules");
+    expect(await readFile(moved, "utf8")).toBe("Kept.");
+  });
+
+  it("stops with a line in its log when 0.6.0's folder has nowhere to go", async () => {
+    await mkdir(path.join(dataDir, "grok", "sdk"), { recursive: true });
+    await writeFile(path.join(dataDir, "clis"), "");
+    const { code, output } = await run([]);
+    expect(code).toBe(1);
+    const now = path.join(dataDir, "clis", "grok");
+    expect(output.trimEnd().split("\n")).toEqual([expect.stringContaining(`mkdir '${now}'`)]);
+    expect(output).toContain("could not move Grok Build's folder: ENOTDIR: ");
+    expect(await readdir(path.join(dataDir, "grok"))).toEqual(["sdk"]);
+    expect(asked).toEqual([]);
+  });
+
   it("stops before it asks the board for anything when the SDK can't be installed", async () => {
     await npm(`echo 'npm error code EINTEGRITY' >&2; exit 1`);
     const { code, output } = await run([]);
@@ -136,11 +186,12 @@ describe("stellaris-runner login grok", () => {
     const { code, output } = await run(["login", "grok"]);
     expect(code).toBe(0);
     expect(output).toMatch(/approve the sign-in:\n\n {2}https:\/\/\S+\/loginDeepControl\?\S+\n\n/);
-    const home = path.join(dataDir, "grok", "home");
     expect(output).toMatch(/Signed in until \d{4}-\d\d-\d\dT[\d:.]+Z\. /);
+    // The account's, which every use of the SDK there shares.
+    const home = path.join(root, "home", ".cursor", "sdk");
     expect(output).toContain(`The key is kept in ${home}.\n`);
     expect(output).not.toContain("minted-key");
-    const kept = await readFile(path.join(home, ".cursor", "sdk", "auth.json"), "utf8");
+    const kept = await readFile(path.join(home, "auth.json"), "utf8");
     expect(JSON.parse(kept)).toMatchObject({ apiKey: "minted-key" });
   });
 

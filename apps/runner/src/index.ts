@@ -16,6 +16,7 @@ import {
 import { STELLARIS_VERSION, loadRunnerConfig } from "@stellaris/shared";
 import pino from "pino";
 import { buildBackends } from "./backends.js";
+import { moveGrok } from "./grok-folder.js";
 import { login } from "./login.js";
 import { repoint } from "./repoint.js";
 
@@ -44,8 +45,8 @@ if (args.includes("--help")) {
       "restart the runner with STELLARIS_SERVER_URL set to the same address.",
       "",
       "stellaris-runner login grok: signs the runner in to Grok Build through a link to open in any",
-      "browser. Run it as the runner's account with the runner's STELLARIS_RUNNER_DIR, where the",
-      "sign-in is kept, or give the runner an API key in GROK_BUILD_API_KEY instead.",
+      "browser. Run it as the runner's account, whose ~/.cursor/sdk keeps the sign-in, with the",
+      "runner's STELLARIS_RUNNER_DIR, or give the runner an API key in GROK_BUILD_API_KEY instead.",
     ].join("\n"),
   );
   process.exit(0);
@@ -82,6 +83,11 @@ const backends = (() => {
 
 // The runner's start waits for it, so no turn finds it missing; once there, it asks nobody anything.
 if (config.clis.includes("grok")) {
+  await moveGrok(layout, (line) => log.warn(line)).catch((error: unknown) =>
+    fail(
+      `could not move Grok Build's folder: ${error instanceof Error ? error.message : String(error)}. Clear the way for the new one, or leave grok out of STELLARIS_CLIS.`,
+    ),
+  );
   const installing = (): void => log.info(layout.grok, "installing Grok Build's SDK");
   await installSdk(layout.grok.sdkDir, { installing }).catch((error: unknown) =>
     fail(

@@ -1,12 +1,20 @@
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { AntigravityBackend } from "./backend.js";
 import { quotaFromUsage, startTelemetryGuard, type RunPrint } from "./quota.js";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
+
+/** A home for the test's account, and the folder agy has in it in place of the account's own. */
+async function ownFolder(name: string): Promise<{ home: string; geminiDir: string }> {
+  const home = await mkdtemp(path.join(os.tmpdir(), "stellaris-agy-"));
+  onTestFinished(() => rm(home, { recursive: true, force: true }));
+  return { home, geminiDir: path.join(home, "own", name) };
+}
 
 async function fixture(name: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(fixtures, name), "utf8"));
@@ -414,10 +422,11 @@ describe("AntigravityBackend.readQuota", () => {
         exitCode: 0,
       });
     };
+    const { home, geminiDir } = await ownFolder(".gemini");
     const quota = await new AntigravityBackend({
       runPrint,
-      geminiDir: "/srv/agy/.gemini",
-      env: { NO_PROXY: "googleapis.com", STELLARIS_RUNNER_TOKEN: "runner-secret" },
+      geminiDir,
+      env: { HOME: home, NO_PROXY: "googleapis.com", STELLARIS_RUNNER_TOKEN: "runner-secret" },
       now: () => AT,
     }).readQuota();
     expect(quota.windows.map((window) => window.key)).toEqual(["gemini-weekly", "3p-weekly"]);
@@ -426,7 +435,7 @@ describe("AntigravityBackend.readQuota", () => {
       ["-p", "/credits", "--output-format", "json"],
     ]);
     const env = calls[0]?.env ?? {};
-    expect(env["HOME"]).toBe("/srv/agy");
+    expect(env["HOME"]).toBe(path.dirname(geminiDir));
     expect(env["AGY_CLI_DISABLE_AUTO_UPDATE"]).toBe("true");
     for (const key of ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"]) {
       expect(env[key]).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -446,8 +455,9 @@ describe("AntigravityBackend.readQuota", () => {
       status: "none",
     });
     expect(asked).toEqual(["/usage"]);
+    const { home, geminiDir } = await ownFolder("state");
     await expect(
-      new AntigravityBackend({ runPrint, geminiDir: "/srv/agy/state" }).readQuota(),
-    ).rejects.toThrow("agy reads its quota from $HOME/.gemini, not /srv/agy/state");
+      new AntigravityBackend({ runPrint, geminiDir, env: { HOME: home } }).readQuota(),
+    ).rejects.toThrow(`agy reads its quota from $HOME/.gemini, not ${geminiDir}`);
   });
 });

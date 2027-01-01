@@ -199,7 +199,7 @@ export function runnerRoutes(
     const runner = c.get("runner");
     // Taken as it arrives, as a sync report's is.
     const sentUnder = hub.latestHello(runner);
-    const { cliGaps } = CliGapReportSchema.parse(await c.req.json());
+    const { cliGaps } = CliGapReportSchema.parse(await jsonBody(c));
     await hub.cliGapsChanged(runner, cliGaps, sentUnder);
     return c.json({ ok: true });
   });

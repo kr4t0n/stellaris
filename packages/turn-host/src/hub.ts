@@ -28,6 +28,7 @@ import {
   type BranchChanges,
   type BranchFile,
   type BranchFileDiff,
+  type CliGaps,
   type CliKind,
   type CliQuota,
   type ModelOption,
@@ -312,7 +313,12 @@ export class RunnerHub implements TurnRunner {
         `runner protocol ${hello.protocol} is not ${RUNNER_PROTOCOL}; upgrade the runner or the server`,
       );
     }
-    const welcome: RunnerWelcome = { name, version: this.version, boardSync: true };
+    const welcome: RunnerWelcome = {
+      name,
+      version: this.version,
+      boardSync: true,
+      cliGapReports: true,
+    };
     const skipped = (): RunnerWelcome => {
       this.log.info(
         { runner: name, version: hello.version },
@@ -456,6 +462,27 @@ export class RunnerHub implements TurnRunner {
         "runner synced its board copy",
       );
     }
+  }
+
+  /**
+   * What a runner's CLIs lack now, as a check since its hello found, which its record keeps in
+   * place of what the hello said. One that arrived before the runner's latest hello writes
+   * nothing, as with `boardSync`.
+   */
+  async cliGapsChanged(
+    runner: Name,
+    cliGaps: CliGaps,
+    sentUnder: AbortSignal | undefined = this.latestHello(runner),
+  ): Promise<void> {
+    await this.board.markRunner(runner, { cliGaps }, { signal: sentUnder }).catch((error) => {
+      if (sentUnder?.aborted !== true) {
+        throw error;
+      }
+      this.log.info(
+        { runner },
+        "skipped a report of what its CLIs lack from before the runner's latest hello",
+      );
+    });
   }
 
   /**

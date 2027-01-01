@@ -1,6 +1,7 @@
 import type { Board } from "@stellaris/board-core";
 import path from "node:path";
 import {
+  CliGapReportSchema,
   HeldWorkspacesSchema,
   FileReadSchema,
   isSafeRelativePath,
@@ -191,6 +192,15 @@ export function runnerRoutes(
     // arrived writes nothing once it has.
     const sentUnder = hub.latestHello(runner);
     await hub.boardSync(runner, RunnerSyncReportSchema.parse(await jsonBody(c)), sentUnder);
+    return c.json({ ok: true });
+  });
+
+  routes.post("/cli-gaps", body, async (c) => {
+    const runner = c.get("runner");
+    // Taken as it arrives, as a sync report's is.
+    const sentUnder = hub.latestHello(runner);
+    const { cliGaps } = CliGapReportSchema.parse(await jsonBody(c));
+    await hub.cliGapsChanged(runner, cliGaps, sentUnder);
     return c.json({ ok: true });
   });
 

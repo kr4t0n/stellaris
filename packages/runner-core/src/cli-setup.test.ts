@@ -115,11 +115,16 @@ describe("CliSetupCheck", () => {
     expect(await check.signedOut("antigravity")).toBeNull();
     expect(checks).toBe(4);
 
-    // A check that cannot tell leaves the read to go ahead, and the CLI out of the answer.
+    // A check that cannot tell lets the read go ahead, and the last answer stands: it found no
+    // sign-in, so the next read checks again.
     answer = SIGNED_OUT;
     await check.check();
     answer = new Error("agy acp did not answer session/new within 15000 ms");
     expect(await check.signedOut("antigravity")).toBeNull();
+    expect(check.last).toEqual({ antigravity: "signed_out" });
+    answer = null;
+    expect(await check.signedOut("antigravity")).toBeNull();
+    expect(checks).toBe(7);
     expect(check.last).toEqual({});
   });
 
@@ -133,6 +138,9 @@ describe("CliSetupCheck", () => {
     expect(said).toHaveLength(2);
     expect(cliSetupWarning("antigravity", MISSING)).toBe(
       "this runner offers antigravity, but agy is not on its PATH, so every antigravity turn on it fails: install agy there, or leave antigravity out of STELLARIS_CLIS. The board marks this runner until it connects with that fixed, as after a restart",
+    );
+    expect(cliSetupWarning("antigravity", SIGNED_OUT)).toMatch(
+      /\. The board marks this runner until a check finds it signed in$/,
     );
   });
 });

@@ -87,7 +87,7 @@ public struct CliGapMark: Sendable, Hashable {
   public let detail: String
 }
 
-/// What each CLI a runner offers lacked there when it last registered, one mark per CLI in the
+/// What each CLI a runner offers lacked there when it last reported, one mark per CLI in the
 /// order the runner lists them. A runner that has not said is not marked.
 public func cliGapMarks(_ runner: Runner) -> [CliGapMark] {
   runner.clis.compactMap { cli in

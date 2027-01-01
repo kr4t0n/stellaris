@@ -652,7 +652,7 @@ export const RunnerSchema = z.object({
    */
   gitIdentityMissing: z.array(GitIdentityPartSchema).optional(),
   /**
-   * What the CLIs it offers lacked there when it last registered, empty when none lacked anything;
+   * What the CLIs it offers lacked there when it last reported, empty when none lacked anything;
    * absent while the runner has not said, as one from before runners checked never does.
    */
   cliGaps: CliGapsSchema.optional(),

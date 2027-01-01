@@ -6,6 +6,7 @@ import {
   sessionKey,
   workspaceConversationOf,
   type AgentEvent,
+  type CliGaps,
   type CliKind,
   type CliQuota,
   type HeldWorkspace,
@@ -23,6 +24,7 @@ import { TurnControl } from "./control.js";
 import { runnerOs } from "./enroll.js";
 import { describeError } from "./errors.js";
 import { TurnExecutor, type RunnerLog } from "./executor.js";
+import { CliGapWatch } from "./cli-gap-watch.js";
 import { CliSetupCheck, signedOutQuota } from "./cli-setup.js";
 import { GitIdentityCheck } from "./git-identity.js";
 import { HomeSync } from "./home.js";
@@ -50,16 +52,24 @@ export interface RunnerDaemonOptions {
   readonly gitIdentity?: GitIdentityCheck | undefined;
   /**
    * The watch on the offered CLIs' programs and sign-ins, checked for the first hello unless it has
-   * an answer, for a hello again only once a connection has dropped, and before a quota read of a
-   * CLI it last found signed out; none unless set.
+   * an answer, for a hello again only once a connection has dropped, and, for a CLI it last found
+   * signed out, before a quota read and every `cliRecheckMs` while connected; none unless set.
    */
   readonly cliSetup?: CliSetupCheck | undefined;
+  /** How long between checks of the CLIs last found signed out, while connected; 5 minutes unless set. */
+  readonly cliRecheckMs?: number | undefined;
 }
 
 const SILENT: RunnerLog = { info() {}, warn() {}, error() {} };
 const MAX_RETRY_MS = 15_000;
 /** Long enough to outlast a server restart or a node's network coming back. */
 const POST_FOR_MS = 15 * 60_000;
+/**
+ * Someone who has just signed a CLI in is looking for the board's mark to go, while a CLI nobody
+ * signs in is checked for as long as the runner runs, each check starting its program for about a
+ * second and agy's leaving two log files behind.
+ */
+const CLI_RECHECK_MS = 5 * 60_000;
 /** Steps of a turn travel in small batches, so the live picture lags by at most this much. */
 const EVENT_BATCH_MS = 100;
 
@@ -81,15 +91,17 @@ export interface Persistence {
   readonly retryMs: number;
   /** How long to keep trying before giving up. */
   readonly forMs: number;
+  /** Gives up at once when it aborts, as the call is to do too. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 /**
- * Calls until it succeeds, the server refuses, or `forMs` has passed, waiting longer each time.
- * Null when it gave up, after `onFailure` heard of every failure.
+ * Calls until it succeeds, the server refuses, `forMs` has passed, or `signal` aborts, waiting
+ * longer each time. Null when it gave up, after `onFailure` heard of every failure but an abort.
  */
 export async function persist<T>(
   call: () => Promise<T>,
-  { retryMs, forMs }: Persistence,
+  { retryMs, forMs, signal }: Persistence,
   onFailure: (error: unknown) => void,
 ): Promise<T | null> {
   const until = Date.now() + forMs;
@@ -98,11 +110,14 @@ export async function persist<T>(
     try {
       return await call();
     } catch (error) {
+      if (signal?.aborted === true) {
+        return null;
+      }
       onFailure(error);
       if (!transient(error) || Date.now() + delay > until) {
         return null;
       }
-      await sleep(delay);
+      await sleep(delay, signal);
       delay = Math.min(delay * 2, MAX_RETRY_MS);
     }
   }
@@ -176,6 +191,7 @@ export class RunnerDaemon {
   private readonly postForMs: number;
   private readonly identity: GitIdentityCheck;
   private readonly cliSetup: CliSetupCheck | undefined;
+  private readonly gapWatch: CliGapWatch | undefined;
   private readonly running = new Map<string, Promise<void>>();
   /** The jobs running, whose workspaces a sweep leaves to the end of their turn. */
   private readonly jobs = new Map<string, TurnJob>();
@@ -203,6 +219,8 @@ export class RunnerDaemon {
   private syncing: Promise<void> | null = null;
   /** Whether a connection opened while a sync ran, which syncs again once that one ends. */
   private syncAgain = false;
+  /** The gap watch of each connection in turn; one waits for a check the one before left running. */
+  private watching: Promise<void> = Promise.resolve();
 
   constructor(options: RunnerDaemonOptions) {
     this.client = options.client;
@@ -216,6 +234,14 @@ export class RunnerDaemon {
     this.postForMs = options.postForMs ?? POST_FOR_MS;
     this.identity = options.gitIdentity ?? new GitIdentityCheck(this.log);
     this.cliSetup = options.cliSetup;
+    this.gapWatch =
+      options.cliSetup === undefined
+        ? undefined
+        : new CliGapWatch(
+            options.cliSetup,
+            (gaps, signal) => this.reportGaps(gaps, signal),
+            options.cliRecheckMs ?? CLI_RECHECK_MS,
+          );
     this.board = new TreeCopy(options.layout.board, options.layout.syncState("board"));
     this.homes = new HomeSync(options.layout, options.client.homeRemote(), this.log);
   }
@@ -277,6 +303,7 @@ export class RunnerDaemon {
     await this.executor.close();
     await this.warmChain;
     await this.loop?.catch(() => undefined);
+    await this.watching;
   }
 
   /** Tells the server which conversations are warm now. */
@@ -292,6 +319,16 @@ export class RunnerDaemon {
     );
   }
 
+  /** Tells the server what the CLIs lack now, trying again as a turn's posts do while connected. */
+  private async reportGaps(gaps: CliGaps, signal: AbortSignal): Promise<void> {
+    await persist(
+      () => this.client.cliGaps(gaps, signal),
+      { retryMs: this.retryMs, forMs: this.postForMs, signal },
+      (error) =>
+        this.log.warn({ error: describeError(error) }, "could not report what the CLIs lack"),
+    );
+  }
+
   private async connectLoop(
     opened: () => void,
     refused: (error: RunnerHttpError) => void,
@@ -300,11 +337,12 @@ export class RunnerDaemon {
     let everOpened = false;
     // Whether a stream has opened and ended since the CLIs were last checked. A CLI's check starts
     // its program (agy's opens a session, which leaves a conversation file behind), so a hello sends
-    // the last answer, from startup or an earlier hello, until a connection has dropped: a retry of a
-    // hello that never got through asks nothing again.
+    // the last answer until a connection has dropped: a retry of a hello that never got through asks
+    // nothing again.
     let recheck = false;
     while (!this.stopped) {
       let streamOpened = false;
+      const connection = new AbortController();
       try {
         const { all, resident, steerable, stoppable } = this.executor.clis;
         const [gitIdentityMissing, cliGaps] = await Promise.all([
@@ -354,6 +392,10 @@ export class RunnerDaemon {
             streamOpened = true;
             opened();
             void this.reportHeld();
+            const watch = this.gapWatch;
+            if (welcome.cliGapReports && watch !== undefined) {
+              this.watching = this.watching.then(() => watch.run(cliGaps ?? {}, connection.signal));
+            }
             // The server holds the runner's turns from its hello until it reports the copy synced.
             if (welcome.boardSync) {
               this.syncBoard();
@@ -374,6 +416,8 @@ export class RunnerDaemon {
         if (!this.stopped) {
           this.log.warn({ error: describeError(error) }, "runner connection failed");
         }
+      } finally {
+        connection.abort();
       }
       if (streamOpened) {
         recheck = true;
@@ -501,10 +545,11 @@ export class RunnerDaemon {
    * A CLI's plan quota, read without a turn, refused at once while the CLI is signed out: agy's read
    * would wait a minute for a sign-in code nobody can type, as long as the server waits for an
    * answer. A CLI the last check found signed out is checked again first, so one signed in since
-   * is read as before.
+   * is read as before, and the server hears that it is signed in.
    */
   private async quota(cli: CliKind): Promise<CliQuota | null> {
     const signedOut = (await this.cliSetup?.signedOut(cli)) ?? null;
+    this.gapWatch?.changed();
     if (signedOut !== null) {
       throw new Error(signedOutQuota(signedOut));
     }
@@ -682,6 +727,8 @@ export interface CreateRunnerOptions {
   readonly gitIdentity?: GitIdentityCheck | undefined;
   /** The watch on the CLIs' programs and sign-ins, as checked at startup; a new one unless set. */
   readonly cliSetup?: CliSetupCheck | undefined;
+  /** How long between checks of the CLIs last found signed out, while connected; 5 minutes unless set. */
+  readonly cliRecheckMs?: number | undefined;
 }
 
 /** A runner with its client, layout, and executor wired together; call `start` to connect it. */
@@ -717,6 +764,7 @@ export function createRunner(options: CreateRunnerOptions): RunnerDaemon {
     postForMs: options.postForMs,
     gitIdentity: options.gitIdentity,
     cliSetup: options.cliSetup ?? new CliSetupCheck(options.log ?? SILENT, options.backends),
+    cliRecheckMs: options.cliRecheckMs,
   });
   return daemon;
 }

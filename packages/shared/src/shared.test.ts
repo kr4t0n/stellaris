@@ -18,6 +18,7 @@ import {
   PlanStageSchema,
   RUNNER_PROTOCOL,
   RunnerHelloSchema,
+  RunnerWelcomeSchema,
   RunnerSchema,
   SEED_ROLES,
   sessionKey,
@@ -412,6 +413,12 @@ describe("runner hello", () => {
         cliGaps: { antigravity: "missing" },
       }).cliGaps,
     ).toEqual({ antigravity: "missing" });
+  });
+
+  it("takes a server whose welcome does not say so for one that takes no gap report", () => {
+    const welcome = { name: "pod", version: "0.6.1", boardSync: true };
+    expect(RunnerWelcomeSchema.parse(welcome).cliGapReports).toBe(false);
+    expect(RunnerWelcomeSchema.parse({ ...welcome, cliGapReports: true }).cliGapReports).toBe(true);
   });
 });
 

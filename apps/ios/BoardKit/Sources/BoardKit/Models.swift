@@ -658,7 +658,7 @@ public enum GitIdentityPart: String, Sendable, Hashable {
   case name, email
 }
 
-/// What a CLI a runner offers lacked there when it last registered: its program, or a sign-in.
+/// What a CLI a runner offers lacked there when it last reported: its program, or a sign-in.
 public enum CliGap: String, Sendable, Hashable {
   case missing
   case signedOut = "signed_out"

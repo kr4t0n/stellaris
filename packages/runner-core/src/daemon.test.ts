@@ -132,6 +132,12 @@ function reconnectingServer(held: {
   };
 }
 
+/** What a hello or a report says the CLIs lack, or undefined when it does not say. */
+function gapsIn(init: RequestInit | undefined): unknown {
+  const body: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+  return typeof body === "object" && body !== null && "cliGaps" in body ? body.cliGaps : undefined;
+}
+
 /**
  * A server whose first `before` hellos fail as fetch fails them, before they reach it; then it
  * welcomes a hello, ends that first stream at once, as a server that restarts does, fails the next
@@ -155,12 +161,7 @@ function flakyServer(before: number, after: number) {
         gaps.push(null);
         return Promise.reject(new TypeError("fetch failed"));
       }
-      const hello: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
-      gaps.push(
-        typeof hello === "object" && hello !== null && "cliGaps" in hello
-          ? hello.cliGaps
-          : undefined,
-      );
+      gaps.push(gapsIn(init));
       return Promise.resolve(Response.json({ name: "pod", version: "test" }));
     }
     if (url.pathname !== "/runner/stream") {
@@ -185,6 +186,64 @@ function flakyServer(before: number, after: number) {
       return streams;
     },
   };
+}
+
+/**
+ * A server for one runner that keeps each stream open until `cut` ends it or the runner lets it go,
+ * and whose welcome says it takes reports of what the CLIs lack when `takesReports` is set. It
+ * keeps what each hello and each report said, and fails the first `failing` reports as fetch does.
+ */
+function gapServer({
+  takesReports,
+  failing = 0,
+}: {
+  readonly takesReports: boolean;
+  readonly failing?: number;
+}) {
+  const hellos: unknown[] = [];
+  const reports: unknown[] = [];
+  let left = failing;
+  let cut: (() => void) | undefined;
+  const serve: typeof fetch = (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+    const signal = init?.signal ?? null;
+    if (signal?.aborted === true) {
+      return Promise.reject(signal.reason);
+    }
+    if (pathname === "/runner/hello") {
+      hellos.push(gapsIn(init));
+      const welcome = { name: "pod", version: "test" };
+      return Promise.resolve(
+        Response.json(takesReports ? { ...welcome, cliGapReports: true } : welcome),
+      );
+    }
+    if (pathname === "/runner/cli-gaps") {
+      if (!takesReports) {
+        return Promise.resolve(Response.json({ error: "NOT_FOUND" }, { status: 404 }));
+      }
+      if (left > 0) {
+        left -= 1;
+        return Promise.reject(new TypeError("fetch failed"));
+      }
+      reports.push(gapsIn(init));
+    }
+    if (pathname !== "/runner/stream") {
+      return Promise.resolve(Response.json({ ok: true }));
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(": attached\n\n"));
+        const ended = (): void => controller.error(signal?.reason);
+        signal?.addEventListener("abort", ended, { once: true });
+        cut = () => {
+          signal?.removeEventListener("abort", ended);
+          controller.close();
+        };
+      },
+    });
+    return Promise.resolve(new Response(body));
+  };
+  return { fetch: serve, hellos, reports, cut: () => cut?.() };
 }
 
 /** A runner on `serve` that tries again after 20 ms, doubling, and keeps what it warns of. */
@@ -392,6 +451,80 @@ describe("RunnerDaemon", () => {
     } finally {
       await runner.stop();
       await started;
+    }
+  });
+
+  /** A runner offering a CLI signed out until the test says otherwise, checked again every 20 ms. */
+  function signedOutRunner(serve: typeof fetch) {
+    const state = { signedIn: false, checks: 0 };
+    const agy: AgentBackend = {
+      kind: "antigravity",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.reject(new Error("no turns here")),
+      checkSetup: () => {
+        state.checks += 1;
+        return Promise.resolve(
+          state.signedIn
+            ? null
+            : { gap: "signed_out", detail: "agy has no sign-in", fix: "sign it in" },
+        );
+      },
+    };
+    const warnings: string[] = [];
+    const warn = (_context: object, message: string) => void warnings.push(message);
+    const log = { info() {}, warn, error: warn };
+    const runner = createRunner({
+      serverUrl: "http://server",
+      token: "test",
+      dataDir: dir,
+      backends: { antigravity: agy },
+      version: "test",
+      slots: 1,
+      retryMs: 5,
+      cliRecheckMs: 20,
+      fetch: serve,
+      log,
+      gitIdentity: new GitIdentityCheck(log, () => Promise.resolve([])),
+    });
+    return { runner, state, warnings };
+  }
+
+  it("tells the server of a sign-in found while connected, again until the server hears", async () => {
+    const server = gapServer({ takesReports: true, failing: 2 });
+    const { runner, state, warnings } = signedOutRunner(server.fetch);
+    await runner.start();
+    try {
+      await vi.waitFor(() => expect(state.checks).toBeGreaterThanOrEqual(3), RECONNECT_WAIT_MS);
+      expect(server.reports).toEqual([]);
+      state.signedIn = true;
+      await vi.waitFor(() => expect(server.reports).toEqual([{}]), RECONNECT_WAIT_MS);
+      expect(server.hellos).toEqual([{ antigravity: "signed_out" }]);
+      expect(warnings.slice(1)).toEqual(Array(2).fill("could not report what the CLIs lack"));
+      // Signed in, it is checked no more.
+      const { checks } = state;
+      await wait(200);
+      expect(state.checks).toBe(checks);
+      expect(server.reports).toHaveLength(1);
+    } finally {
+      await runner.stop();
+    }
+  });
+
+  it("checks and reports nothing between hellos to a server that takes no report", async () => {
+    const server = gapServer({ takesReports: false });
+    const { runner, state, warnings } = signedOutRunner(server.fetch);
+    await runner.start();
+    try {
+      state.signedIn = true;
+      await wait(300);
+      expect(state.checks).toBe(1);
+      // The next hello says it, once the connection has dropped.
+      server.cut();
+      await vi.waitFor(() => expect(server.hellos).toHaveLength(2), RECONNECT_WAIT_MS);
+      expect(server.hellos).toEqual([{ antigravity: "signed_out" }, {}]);
+      expect(warnings).toHaveLength(1);
+    } finally {
+      await runner.stop();
     }
   });
 

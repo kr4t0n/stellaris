@@ -4443,6 +4443,10 @@ describe("turns on a runner over the runner protocol", () => {
     expect(read.status).toBe(200);
     expect(CliQuotaSchema.parse(await read.json())).toMatchObject({ source: "read" });
     expect(checks).toBe(4);
+    // The board hears of the sign-in too, over the same connection.
+    await vi.waitFor(async () => expect((await board.readRunner("pod")).cliGaps).toEqual({}), {
+      timeout: 5_000,
+    });
     expect(reads).toEqual(["claude", "antigravity"]);
     // Found signed in, it is not checked again before a read.
     await hub.quota("pod", "antigravity");
@@ -6931,6 +6935,73 @@ describe("turns on a runner over the runner protocol", () => {
     });
     await hub.register("older", hello);
     expect(await board.readRunner("older")).not.toHaveProperty("cliGaps");
+
+    // A report that arrived before the runner's latest hello changes nothing that hello said.
+    const sentUnder = hub.latestHello("older");
+    await hub.register("older", { ...hello, cliGaps: { antigravity: "signed_out" } });
+    await hub.cliGapsChanged("older", {}, sentUnder);
+    expect((await board.readRunner("older")).cliGaps).toEqual({ antigravity: "signed_out" });
+    await hub.cliGapsChanged("older", {});
+    expect((await board.readRunner("older")).cliGaps).toEqual({});
+  });
+
+  it("clears a CLI's gap once it is signed in on the machine, while its runner stays connected", async () => {
+    const { board } = await Board.init(dir, { name: "cli-sign-in" });
+    const found: Record<"antigravity" | "grok", CliSetupGap | null> = {
+      antigravity: { gap: "signed_out", detail: "agy has no sign-in", fix: "sign it in" },
+      grok: { gap: "missing", detail: "its SDK is not installed", fix: "restart the runner" },
+    };
+    const checks = { antigravity: 0, grok: 0 };
+    const offered = (kind: "antigravity" | "grok"): AgentBackend => ({
+      kind,
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+      checkSetup: () => {
+        checks[kind] += 1;
+        return Promise.resolve(found[kind]);
+      },
+    });
+    const claude: AgentBackend = {
+      kind: "claude",
+      newSession: () => Promise.resolve("session-1"),
+      runTurn: () => Promise.resolve(completed("done")),
+    };
+    const { url } = await start(board, claude);
+    const { token } = await board.addRunner(USER, "laptop");
+    const hellos: string[] = [];
+    const laptop = createRunner({
+      serverUrl: url,
+      token,
+      dataDir: path.join(dir, "laptop"),
+      backends: { antigravity: offered("antigravity"), grok: offered("grok") },
+      version: "test",
+      slots: 1,
+      cliRecheckMs: 50,
+      fetch: (input, init) => {
+        const route = new URL(input instanceof Request ? input.url : String(input)).pathname;
+        if (route === "/runner/hello") {
+          hellos.push(route);
+        }
+        return fetch(input, init);
+      },
+    });
+    await laptop.start();
+    try {
+      expect((await board.readRunner("laptop")).cliGaps).toEqual({
+        antigravity: "signed_out",
+        grok: "missing",
+      });
+      found.antigravity = null;
+      await vi.waitFor(
+        async () => expect((await board.readRunner("laptop")).cliGaps).toEqual({ grok: "missing" }),
+        { timeout: 5_000 },
+      );
+      // No other hello brought it, and the CLI found missing was not checked again.
+      expect(hellos).toHaveLength(1);
+      expect(checks.grok).toBe(1);
+    } finally {
+      await laptop.stop();
+    }
   });
 
   it("enrolls a runner the user approves on the board, hands its token over once, and refuses a denied one", async () => {

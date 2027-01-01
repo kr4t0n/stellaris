@@ -106,7 +106,7 @@ export const RunnerHelloSchema = z.object({
    * What the CLIs it offers lack to run a turn on it, checked at startup and again once a connection
    * has dropped, without a turn or a model call; empty when none lacks anything, and leaving out a
    * CLI it could not check. Absent from a runner from before the check, so the board marks only
-   * what a runner reported.
+   * what a runner reported. A change found while connected comes as a `CliGapReport`.
    */
   cliGaps: CliGapsSchema.optional(),
   /** Turns the runner runs at once, or null for no limit. */
@@ -129,6 +129,11 @@ export const RunnerWelcomeSchema = z.object({
    * before does not, so the runner leaves its copy to each turn's pull.
    */
   boardSync: z.boolean().default(false),
+  /**
+   * Whether the server takes a `CliGapReport` between hellos; to a server from before, the runner
+   * sends none, and checks no CLI again for one.
+   */
+  cliGapReports: z.boolean().default(false),
 });
 export type RunnerWelcome = z.infer<typeof RunnerWelcomeSchema>;
 
@@ -854,6 +859,13 @@ export type RunnerAnswer = z.infer<typeof RunnerAnswerSchema>;
 
 /** The conversations a runner keeps warm right now, by session key. */
 export const WarmSessionsSchema = z.object({ warm: z.array(z.string()) });
+
+/**
+ * What a runner's CLIs lack now, all of them, once a check since its hello found a change, as a
+ * sign-in made on the machine: it replaces the hello's `cliGaps`.
+ */
+export const CliGapReportSchema = z.object({ cliGaps: CliGapsSchema });
+export type CliGapReport = z.infer<typeof CliGapReportSchema>;
 
 /**
  * The board's files as the file API lists them: a relative path, with forward slashes, to its

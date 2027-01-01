@@ -56,7 +56,7 @@ const PROGRAMS: Readonly<Record<CliKind, string>> = {
 };
 
 /**
- * What each CLI a runner offers lacked there when it last registered, one mark per CLI in the order
+ * What each CLI a runner offers lacked there when it last reported, one mark per CLI in the order
  * the runner lists them, as the git identity's mark words it. A runner that has not said, one from
  * before runners checked, is not marked.
  */

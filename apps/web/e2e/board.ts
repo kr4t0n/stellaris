@@ -1405,7 +1405,7 @@ export async function fakeBoard(
     quotas?: "reads" | "limited";
     grok?: boolean;
     pooled?: boolean;
-    /** What rig, with `pooled`, reported its agy lacked when it last registered. */
+    /** What rig, with `pooled`, last reported its agy lacked. */
     agyGap?: "missing" | "signed_out";
     uploads?: boolean;
     /** Links no pull request to the study whose sign-off names the user. */

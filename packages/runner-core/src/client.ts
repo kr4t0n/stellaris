@@ -5,6 +5,7 @@ import {
   RunnerMessageSchema,
   RunnerWelcomeSchema,
   TurnAckSchema,
+  type CliGaps,
   type RunnerAnswer,
   type RunnerHelloInput,
   type RunnerMessage,
@@ -200,6 +201,11 @@ export class RunnerClient {
 
   async warm(keys: readonly string[], signal?: AbortSignal): Promise<void> {
     await this.call("POST", "/runner/warm", { warm: keys }, signal);
+  }
+
+  /** What the runner's CLIs lack now, in place of what its hello said. */
+  async cliGaps(cliGaps: CliGaps, signal?: AbortSignal): Promise<void> {
+    await this.call("POST", "/runner/cli-gaps", { cliGaps }, signal);
   }
 
   /** The conversations' workspaces this runner holds, so those that ended while it was away go. */

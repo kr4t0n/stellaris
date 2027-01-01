@@ -41,7 +41,8 @@ const CHECKED_TREES = ["/api/", "/runner/"];
 
 /**
  * Every write, by method and path as the route table names it, that doesn't refuse a body that
- * isn't JSON with the board's 400, and why. Every other write in the table must.
+ * isn't JSON with the board's 400, and why. Every other write in the table must, but for those
+ * whose path ends in a wildcard, as the git routes' do, which the test doesn't ask.
  */
 const NO_JSON = new Map([
   ["POST /api/images", "its body is an image's bytes"],

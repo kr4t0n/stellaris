@@ -30,6 +30,7 @@ import {
 import { boardStreamBody } from "./board-stream.js";
 import type { EnrollmentDesk } from "./enrollment.js";
 import { HomeGit } from "./home-git.js";
+import { jsonBody } from "./json-body.js";
 import { liftDeadline } from "./serve.js";
 
 type RunnerEnv = { Variables: { runner: Name } };
@@ -62,11 +63,10 @@ export function runnerRoutes(
   if (enrollments !== undefined) {
     const enrollBody = limitBody(ENROLL_BODY_LIMIT_BYTES);
     routes.post("/enroll", enrollLimit ?? ((_c, next) => next()), enrollBody, async (c) =>
-      c.json(enrollments.open(RunnerEnrollRequestSchema.parse(await c.req.json()))),
+      c.json(enrollments.open(RunnerEnrollRequestSchema.parse(await jsonBody(c)))),
     );
     routes.post("/enroll/poll", enrollBody, async (c) => {
-      // What isn't JSON is refused here, or anyone could fill the log: polling has no rate limit.
-      const { deviceCode } = RunnerEnrollPollSchema.parse(await c.req.json().catch(() => null));
+      const { deviceCode } = RunnerEnrollPollSchema.parse(await jsonBody(c));
       const status = enrollments.poll(deviceCode);
       return status === null
         ? c.json({ error: "NOT_FOUND", message: "no such enrollment; it may have expired" }, 404)
@@ -92,7 +92,7 @@ export function runnerRoutes(
     // Its place among the runner's hellos is taken as it arrives, before its body is read, so one
     // that arrived before it, as an old process's after a restart, writes nothing once this has.
     const arrived = hub.helloArrived(runner);
-    const hello = RunnerHelloSchema.parse(await c.req.json());
+    const hello = RunnerHelloSchema.parse(await jsonBody(c));
     return c.json(await hub.register(runner, hello, arrived));
   });
 
@@ -151,7 +151,7 @@ export function runnerRoutes(
   });
 
   routes.post("/turns/:id/events", body, async (c) => {
-    const { entries } = TurnEventsSchema.parse(await c.req.json());
+    const { entries } = TurnEventsSchema.parse(await jsonBody(c));
     await hub.turnEvents(c.get("runner"), UlidSchema.parse(c.req.param("id")), entries);
     return c.json({ ok: true });
   });
@@ -166,23 +166,23 @@ export function runnerRoutes(
       await hub.turnOutcome(
         c.get("runner"),
         UlidSchema.parse(c.req.param("id")),
-        TurnOutcomeSchema.parse(await c.req.json()),
+        TurnOutcomeSchema.parse(await jsonBody(c)),
       ),
     ),
   );
 
   routes.post("/requests/:id", limitBody(RUNNER_ANSWER_LIMIT_BYTES), async (c) => {
-    hub.answer(c.get("runner"), c.req.param("id"), RunnerAnswerSchema.parse(await c.req.json()));
+    hub.answer(c.get("runner"), c.req.param("id"), RunnerAnswerSchema.parse(await jsonBody(c)));
     return c.json({ ok: true });
   });
 
   routes.post("/workspaces", body, async (c) => {
-    hub.heldWorkspaces(c.get("runner"), HeldWorkspacesSchema.parse(await c.req.json()).workspaces);
+    hub.heldWorkspaces(c.get("runner"), HeldWorkspacesSchema.parse(await jsonBody(c)).workspaces);
     return c.json({ ok: true });
   });
 
   routes.post("/warm", body, async (c) => {
-    hub.warmChanged(c.get("runner"), WarmSessionsSchema.parse(await c.req.json()).warm);
+    hub.warmChanged(c.get("runner"), WarmSessionsSchema.parse(await jsonBody(c)).warm);
     return c.json({ ok: true });
   });
 
@@ -191,7 +191,7 @@ export function runnerRoutes(
     // Taken as it arrives, as a hello's place is: a report sent before the runner's next hello
     // arrived writes nothing once it has.
     const sentUnder = hub.latestHello(runner);
-    await hub.boardSync(runner, RunnerSyncReportSchema.parse(await c.req.json()), sentUnder);
+    await hub.boardSync(runner, RunnerSyncReportSchema.parse(await jsonBody(c)), sentUnder);
     return c.json({ ok: true });
   });
 
@@ -206,7 +206,7 @@ export function runnerRoutes(
 
   routes.get("/board/manifest", async (c) => c.json({ files: await board.boardManifest() }));
   routes.post("/board/read", body, async (c) =>
-    c.json({ files: await board.readBoardFiles(FileReadSchema.parse(await c.req.json()).paths) }),
+    c.json({ files: await board.readBoardFiles(FileReadSchema.parse(await jsonBody(c)).paths) }),
   );
   // The whole projection in one answer for a runner's first copy, from the path after `after` on,
   // which takes as long as the link needs: a cut one is asked for again from where it stopped.

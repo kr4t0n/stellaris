@@ -317,13 +317,21 @@ A 413 closes the connection. `@hono/node-server` drops a connection whose body w
 
 `app.onError` in `app.ts` gives each kind of error a route expects its own status, such as a `BoardError` or a `ZodError`. Any other is answered 500 `INTERNAL`, and the server logs one line at the `error` level, `answered an unexpected error with a 500`, with the method, the path without its query string, and the error's name, message, and stack. The headers, the query string, and the body stay out, since they carry tokens and what people wrote.
 
-A client that hangs up in the middle of its body, a closed tab or a runner that stopped, is answered nothing, so the `ECONNRESET` its read ends with is not logged (`hungUp`); any other error is, whether or not its client has left. `POST /runner/enroll/poll` takes no token and has no rate limit, so it answers a body that isn't JSON 400 itself, or a stranger could fill the log.
+A client that hangs up in the middle of its body, a closed tab or a runner that stopped, is answered nothing, so the `ECONNRESET` its read ends with is not logged (`hungUp`); any other error is, whether or not its client has left.
 
-V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack; on most routes a request whose body isn't JSON is one. A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
+V8's message for text that isn't JSON quotes the text, so a `SyntaxError` is logged without its message, with `…` in its place in the stack: a citizen's `agent.json` damaged on the disk is one, while a request's body is refused before it gets there ([the refusal](#a-body-that-isnt-json-is-refused-with-a-400-and-not-logged)). A file system's error names the file it failed on, which for `POST /runner/board/read` is a path the runner asked for.
 
 A runner that can't do what a request asks of it answers in words of its own, and those come this way too: a quota read of a CLI with no sign-in on its runner is answered 500 and logged with the runner's reason.
 
 Two failures don't pass there and are not logged: a verb's over MCP, which its agent reads as the tool's answer, and `git http-backend`'s, which the git routes answer themselves (`home-git.ts`).
+
+### A body that isn't JSON is refused with a 400 and not logged
+
+A body that isn't JSON is its client's mistake, and a line for each would let a client fill the log: on `POST /runner/enroll/poll`, which takes no token and has no rate limit, a stranger. So every route that takes JSON reads it with `jsonBody` (`json-body.ts`), which answers 400 `VALIDATION`, "the request body is not JSON", for a word, JSON cut short, or nothing at all. It turns only the parser's `SyntaxError` into that refusal and throws any other failure to read the body as it came, so a client that hung up is still told apart (`hungUp`) and a failure of the server's own is still logged.
+
+Three routes answer such a body in their own way: `/api/verbs/:verb` takes it for no input, which the verb's schema then judges, so `read_inbox` runs and `create_task` is a 400; `/auth/app/token` answers 400 `invalid_request`; and `/mcp` a 400 with JSON-RPC's parse error. `route-table.test.ts` sends the three kinds of body to every write in the table but those whose path ends in a wildcard, which are middleware and the git routes, and those `NO_JSON` lists, which are these three, the user's image, and the writes that read no body, and checks each answer and that nothing was logged. So a new write that reads JSON some other way fails it, unless its path ends in a wildcard.
+
+Of a runner's posts that carry a body, only a turn's steps and its outcome (`persist` in the daemon) and a read of the board's files (`again` in the client) are sent again after a 500 and not after a 400; the runner treats the two alike for every other. None of the three is lost to this refusal: a runner sends what `JSON.stringify` wrote, with its length, so a body cut on the way ends as a hang-up, which the runner sees as a failed connection and sends again.
 
 ### Every route on the board's port but the public ones refuses a request with no token
 

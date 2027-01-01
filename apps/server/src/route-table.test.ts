@@ -40,6 +40,30 @@ const TERMINATORS = ["%0A", "%0D", "%E2%80%A8", "%E2%80%A9"];
 const CHECKED_TREES = ["/api/", "/runner/"];
 
 /**
+ * Every write, by method and path as the route table names it, that doesn't refuse a body that
+ * isn't JSON with the board's 400, and why. Every other write in the table must, but for those
+ * whose path ends in a wildcard, as the git routes' do, which the test doesn't ask.
+ */
+const NO_JSON = new Map([
+  ["POST /api/images", "its body is an image's bytes"],
+  ["POST /api/verbs/:verb", "takes it for no input, which the verb's own schema then judges"],
+  ["POST /auth/app/token", "answers it a 400 too, in OAuth's words"],
+  ["ALL /mcp", "answers it in the protocol's words"],
+  ["DELETE /api/sign-in", "reads no body"],
+  ["DELETE /api/runners/:name", "reads no body"],
+  ["POST /api/runners/:name/pause", "reads no body"],
+  ["POST /api/runners/:name/pause/:cli", "reads no body"],
+  ["POST /api/runners/:name/resume", "reads no body"],
+  ["POST /api/runners/:name/resume/:cli", "reads no body"],
+  ["POST /api/runners/:name/quota/:cli", "reads no body"],
+  ["POST /api/enrollments/:code/deny", "reads no body"],
+  ["POST /api/turns/:turnId/stop", "reads no body"],
+  ["POST /api/pause", "reads no body"],
+  ["POST /api/resume", "reads no body"],
+  ["POST /runner/turns/:id/received", "reads no body"],
+]);
+
+/**
  * A request path for a route's pattern, with each parameter filled from `values`, else with `x`,
  * and a trailing wildcard with `x`.
  */
@@ -77,6 +101,8 @@ describe("the route table", () => {
   let server: ServerType;
   let url: string;
   let userToken: string;
+  /** What the app logged. */
+  let logged: string[];
 
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), "stellaris-route-table-"));
@@ -88,10 +114,13 @@ describe("the route table", () => {
     await addWorkRoles(board);
     const host = new TurnHost({ board, mcpUrl: `${SERVER_TOKEN}/mcp`, residentIdleMs: 60_000 });
     hub = new RunnerHub({ board, host, version: "test" });
+    logged = [];
+    const keep = (_details: object, message: string): void => void logged.push(message);
     // Every dependency that adds routes, so the table holds all of them.
     app = createApp({
       board,
       version: "test",
+      log: { warn: keep, error: keep },
       runners: hub,
       enrollments: new EnrollmentDesk(board),
       signIn: {
@@ -162,6 +191,40 @@ describe("the route table", () => {
     }
     expect(refused).toEqual([]);
     expect(asked).toBeGreaterThan(keys.size);
+  });
+
+  it("refuses a body that isn't JSON on every write that reads one, and logs nothing", async () => {
+    const { token: runnerToken } = await board.addRunner(USER, "runner-1");
+    // A path ending in a wildcard is middleware's, or a git route's, whose body is a pack.
+    const writes = [...routeKeys()].filter((key) => !key.startsWith("GET ") && !key.endsWith("*"));
+    expect([...NO_JSON.keys()].filter((key) => !writes.includes(key))).toEqual([]);
+    const reads = writes.filter((key) => !NO_JSON.has(key));
+    for (const route of ["POST /api/wake", "POST /runner/enroll", "POST /runner/hello"]) {
+      expect(reads).toContain(route);
+    }
+
+    const bodies = ["x", '{"name":', ""];
+    const answers: string[] = [];
+    for (const key of reads) {
+      const [method = "", pattern = ""] = key.split(" ");
+      const token = pattern.startsWith("/runner/") ? runnerToken : userToken;
+      const target = pathOf(pattern, { slug: "demo", id: "01ARZ3NDEKTSV4RRFFQ69G5FAV" });
+      for (const body of bodies) {
+        const response = await fetch(`${url}${target}`, {
+          method: method === "ALL" ? "POST" : method,
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body,
+        });
+        answers.push(`${key} ${body}: ${response.status} ${await response.text()}`);
+      }
+    }
+    const refusal = { error: "VALIDATION", message: "the request body is not JSON" };
+    expect(answers).toEqual(
+      reads.flatMap((key) =>
+        bodies.map((body) => `${key} ${body}: 400 ${JSON.stringify(refusal)}`),
+      ),
+    );
+    expect(logged).toEqual([]);
   });
 
   it("refuses a malformed project slug on every route that takes one, naming no path", async () => {

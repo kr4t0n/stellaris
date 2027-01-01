@@ -90,17 +90,18 @@ describe("board server", () => {
       });
     const body = { agent: "eng-1", project: "demo", reason: "in-body" };
 
-    vi.spyOn(board, "requestWake").mockRejectedValueOnce(new TypeError("the queue is gone"));
+    vi.spyOn(board, "requestWake")
+      .mockRejectedValueOnce(new TypeError("the queue is gone"))
+      .mockImplementationOnce(async () => JSON.parse("in-file"));
     const thrown = await wake(JSON.stringify(body));
     expect(thrown.status).toBe(500);
     expect(await thrown.json()).toEqual({ error: "INTERNAL", message: "the queue is gone" });
-    // A parser's message quotes the body, to the client that sent it but never in the log.
-    const malformed = await wake("in-body");
-    expect(malformed.status).toBe(500);
-    expect(await malformed.json()).toMatchObject({ message: expect.stringContaining("in-body") });
-    // What the board refuses is no surprise.
+    // A parser's message quotes the text it was given, as a damaged file's, but never in the log.
+    expect((await wake(JSON.stringify(body))).status).toBe(500);
+    // What the board refuses is no surprise, nor is a body that isn't JSON.
     expect((await wake(JSON.stringify({ ...body, agent: "nobody" }))).status).toBe(404);
     expect((await wake("{}")).status).toBe(400);
+    expect((await wake("in-body")).status).toBe(400);
 
     const route = { level: 50, method: "POST", path: "/api/wake" };
     expect(lines.map((line) => JSON.parse(line))).toEqual([
@@ -120,7 +121,7 @@ describe("board server", () => {
         },
       }),
     ]);
-    for (const carried of [userToken, "in-query", "in-body"]) {
+    for (const carried of [userToken, "in-query", "in-body", "in-file"]) {
       expect(lines.join("")).not.toContain(carried);
     }
   });

@@ -37,6 +37,7 @@ import {
   githubAuthRoutes,
   type GithubAuthOptions,
 } from "./github-auth.js";
+import { jsonBody } from "./json-body.js";
 import { ENROLL_LIMIT, RateLimiter, rateLimit, SIGN_IN_LIMIT } from "./rate-limit.js";
 import type { ModelSource } from "./models.js";
 import type { QuotaSource } from "./quotas.js";
@@ -147,7 +148,7 @@ function bearer(c: Context<Env>): string | null {
 
 /**
  * What the log keeps of an unexpected error. A `SyntaxError` goes without its message, which quotes
- * the text that didn't parse, most often the request's body.
+ * the text that didn't parse, as a damaged file of the board's.
  */
 function loggable({ name, message, stack }: Error): object {
   return name === "SyntaxError"
@@ -251,7 +252,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   api.get("/society", async (c) => c.json(await board.society()));
   // The zone crons are read in when they name none, and every prompt tells the time in.
   api.put("/society/timezone", async (c) => {
-    const body = TimezoneBodySchema.parse(await c.req.json());
+    const body = TimezoneBodySchema.parse(await jsonBody(c));
     return c.json(await board.setTimezone(c.get("actor"), body.timezone));
   });
   api.get("/version", (c) => c.json({ version }));
@@ -334,7 +335,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   // when there is one, checks that and has the runner connect again under its new name.
   api.put("/runners/:name/name", async (c) => {
     const from = nameOf(c);
-    const body = RunnerRenameBodySchema.parse(await c.req.json());
+    const body = RunnerRenameBodySchema.parse(await jsonBody(c));
     return c.json(
       deps.runners === undefined
         ? await board.renameRunner(c.get("actor"), from, body.name)
@@ -354,7 +355,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   });
   // A new runner's token is shown once, here; the runner reports what it offers when it connects.
   api.post("/runners", async (c) => {
-    const body = RunnerBodySchema.parse(await c.req.json());
+    const body = RunnerBodySchema.parse(await jsonBody(c));
     return c.json(await board.addRunner(c.get("actor"), body.name));
   });
   // Runners waiting to be enrolled, which only the user approves, under a name, or denies.
@@ -371,7 +372,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
     });
     api.post("/enrollments/:code/approve", async (c) => {
       forUser(c);
-      const body = EnrollmentApprovalSchema.parse(await c.req.json());
+      const body = EnrollmentApprovalSchema.parse(await jsonBody(c));
       return c.json(await enrollments.approve(c.get("actor"), c.req.param("code"), body.name));
     });
     api.post("/enrollments/:code/deny", (c) => {
@@ -412,7 +413,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   // Governance the user does directly: retirement, charters, channels.
   api.post("/agents/:name/retire", async (c) => {
     const name = nameOf(c);
-    const body = RetireBodySchema.parse(await c.req.json());
+    const body = RetireBodySchema.parse(await jsonBody(c));
     const { tokenHash: _hash, ...agent } = await board.retireAgent(c.get("actor"), {
       name,
       reason: body.reason,
@@ -421,7 +422,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   });
   api.put("/agents/:name/model", async (c) => {
     const name = nameOf(c);
-    const body = ModelBodySchema.parse(await c.req.json());
+    const body = ModelBodySchema.parse(await jsonBody(c));
     const { tokenHash: _hash, ...agent } = await board.setAgentModel(
       c.get("actor"),
       name,
@@ -431,7 +432,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   });
   api.put("/agents/:name/effort", async (c) => {
     const name = nameOf(c);
-    const body = EffortBodySchema.parse(await c.req.json());
+    const body = EffortBodySchema.parse(await jsonBody(c));
     const { tokenHash: _hash, ...agent } = await board.setAgentEffort(
       c.get("actor"),
       name,
@@ -441,13 +442,13 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   });
   api.put("/agents/:name/cli", async (c) => {
     const name = nameOf(c);
-    const body = CliBodySchema.parse(await c.req.json());
+    const body = CliBodySchema.parse(await jsonBody(c));
     const { tokenHash: _hash, ...agent } = await board.setAgentCli(c.get("actor"), name, body);
     return c.json(agent);
   });
   api.put("/agents/:name/runner", async (c) => {
     const name = nameOf(c);
-    const body = HomeRunnerBodySchema.parse(await c.req.json());
+    const body = HomeRunnerBodySchema.parse(await jsonBody(c));
     const { tokenHash: _hash, ...agent } = await board.setAgentRunner(
       c.get("actor"),
       name,
@@ -492,13 +493,13 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   api.put("/roles/:name", async (c) => {
     const name = nameOf(c);
     const charter = RoleCharterSchema.parse({
-      ...z.record(z.string(), z.unknown()).parse(await c.req.json()),
+      ...z.record(z.string(), z.unknown()).parse(await jsonBody(c)),
       name,
     });
     return c.json(await board.setRoleCharter(c.get("actor"), charter));
   });
   api.post("/channels", async (c) => {
-    const body = ChannelBodySchema.parse(await c.req.json());
+    const body = ChannelBodySchema.parse(await jsonBody(c));
     return c.json({ channel: await board.addChannel(c.get("actor"), body) });
   });
 
@@ -530,7 +531,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
   // The user moves a project to another runner, carrying its repository; answered once it ends.
   api.put("/projects/:slug/runner", async (c) => {
     const slug = slugOf(c);
-    const body = ProjectRunnerBodySchema.parse(await c.req.json());
+    const body = ProjectRunnerBodySchema.parse(await jsonBody(c));
     if (deps.runners === undefined) {
       throw new BoardError("NOT_FOUND", "this board has no runners to move a project between");
     }
@@ -683,7 +684,7 @@ export function createApp(deps: AppDependencies): Hono<Env> {
     return c.json({ paused: false });
   });
   api.post("/wake", async (c) => {
-    const input = WakeRequestSchema.parse(await c.req.json());
+    const input = WakeRequestSchema.parse(await jsonBody(c));
     return c.json(await board.requestWake(c.get("actor"), input));
   });
 

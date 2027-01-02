@@ -12,7 +12,7 @@ import type {
 import type { AgentEvent, ModelOption } from "@stellaris/shared";
 import os from "node:os";
 import { kindOf, wordsOf } from "./failures.js";
-import { modelsOf } from "./models.js";
+import { AccountModels, modelsOf } from "./models.js";
 import { sdkGap, SdkProcess, SdkRefusal, type SdkProcessHandlers } from "./sdk-process.js";
 import { GrokSession, newSessionId, type GrokSessionOptions } from "./session.js";
 
@@ -39,7 +39,11 @@ export class GrokBackend implements AgentBackend {
   readonly steers = true;
   readonly stops = true;
 
-  constructor(private readonly options: GrokOptions) {}
+  private readonly models: AccountModels;
+
+  constructor(private readonly options: GrokOptions) {
+    this.models = new AccountModels(() => (options.now?.() ?? new Date()).getTime());
+  }
 
   newSession(): Promise<SessionId> {
     return Promise.resolve(newSessionId());
@@ -50,7 +54,7 @@ export class GrokBackend implements AgentBackend {
     start: ResidentStart,
     control?: TurnControl,
   ): Promise<ResidentSession> {
-    return GrokSession.start(this.options, spec, start, control);
+    return GrokSession.start(this.options, this.models, spec, start, control);
   }
 
   async runTurn(
@@ -58,7 +62,13 @@ export class GrokBackend implements AgentBackend {
     onEvent?: (event: AgentEvent) => void,
     control?: TurnControl,
   ): Promise<TurnResult> {
-    const session = await GrokSession.start(this.options, request.spec, request, control);
+    const session = await GrokSession.start(
+      this.options,
+      this.models,
+      request.spec,
+      request,
+      control,
+    );
     try {
       return await session.runTurn(request.prompt, onEvent, control);
     } finally {
@@ -66,9 +76,9 @@ export class GrokBackend implements AgentBackend {
     }
   }
 
-  /** The offered models as the service lists them for the sign-in. */
+  /** The models the service lists for the sign-in, asked anew. */
   async listModels(): Promise<ModelOption[]> {
-    return modelsOf(await this.ask((sdk) => sdk.models()));
+    return modelsOf(await this.models.read(() => this.ask((sdk) => sdk.models())));
   }
 
   /** Whether the SDK is there and the service takes its key, asked of the service with no model. */

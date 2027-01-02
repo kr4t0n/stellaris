@@ -42,9 +42,11 @@ function failureOf(error: unknown): SdkFailure {
     return { message: String(error) };
   }
   const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  const status = "status" in error && typeof error.status === "number" ? error.status : undefined;
   const sqlite = sqliteCodeOf(error);
   return {
-    message: error.message,
+    // Of the model list and the sign-in check, the SDK's words leave the service's HTTP status out.
+    message: status === undefined ? error.message : `HTTP ${status}: ${error.message}`,
     name: error.name,
     ...(code === undefined ? {} : { code }),
     ...(sqlite === undefined ? {} : { sqlite }),

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import type { Page, Route } from "@playwright/test";
 
@@ -1370,6 +1371,39 @@ const CODEX_MODELS = [
   },
 ];
 
+interface RecordedModel {
+  readonly id: string;
+  readonly displayName: string;
+  readonly parameters?: readonly {
+    readonly id: string;
+    readonly values: readonly { readonly value: string }[];
+  }[];
+  /** The default variant alone. */
+  readonly variants: readonly {
+    readonly params: readonly { readonly id: string; readonly value: string }[];
+  }[];
+}
+
+/** The 45 models Grok Build listed for an account, as its adapter's tests have them. */
+function grokModels() {
+  const file = new URL(
+    "../../../packages/adapter-grok/fixtures/models-recorded.json",
+    import.meta.url,
+  );
+  const recorded: readonly RecordedModel[] = JSON.parse(readFileSync(file, "utf8"));
+  return recorded.map(({ id, displayName, parameters = [], variants }) => {
+    const effort = parameters.find((each) => /^(?:reasoning_)?effort$|^reasoning$/.test(each.id));
+    const unset = variants[0]?.params.find((each) => each.id === effort?.id);
+    return {
+      id,
+      name: displayName,
+      isDefault: id === "grok-4.7",
+      efforts: (effort?.values ?? []).map(({ value }) => ({ id: value })),
+      ...(unset === undefined ? {} : { defaultEffort: unset.value }),
+    };
+  });
+}
+
 /**
  * A society of the user, a concierge, and a steward, with one skill proposal waiting on the user.
  * Decisions and the pause switch change the fake's state the way the board would. With `archived`,
@@ -2279,7 +2313,7 @@ export async function fakeBoard(
         return json(route, {
           runner: "pod",
           cli,
-          models: cli === "codex" ? CODEX_MODELS : CLAUDE_MODELS,
+          models: cli === "codex" ? CODEX_MODELS : cli === "grok" ? grokModels() : CLAUDE_MODELS,
         });
       }
       case "/api/agents/desk/turns":

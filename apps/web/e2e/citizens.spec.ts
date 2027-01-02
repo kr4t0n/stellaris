@@ -509,6 +509,49 @@ test("a citizen's CLI is switched from its mark, with a model and effort from th
   await expect(save).toBeDisabled();
 });
 
+/** Whether the text of a picker's row or trigger is cut. */
+function cut(button: Element): boolean {
+  const text = button.querySelector("span > span.block") ?? button.querySelector("span");
+  return text === null || text.scrollWidth > text.clientWidth;
+}
+
+test("one of Grok Build's 45 models is chosen on a phone, where the two called Auto read apart", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const board = await fakeBoard(page, { grok: true });
+  await page.goto("/citizen/desk");
+  const view = page.getByRole("region", { name: "Board content" });
+  await view.getByRole("button", { name: /^Switch CLI/ }).click();
+  await view.getByRole("button", { name: "grok", exact: true }).click();
+  const form = page.getByRole("form", { name: "Model of desk" });
+  const model = form.getByRole("button", { name: /^Model: / });
+  await expect(model).toHaveAccessibleName("Model: CLI default · Grok 4.7");
+  await model.click();
+  const autos = form.getByRole("button", { name: /^Auto · / });
+  await expect(autos).toHaveText(["Auto · auto-smart", "Auto · default"]);
+  // The list's own rows: the 45, and the CLI's default.
+  await expect(form.locator("button > span:first-child > span.block:first-child")).toHaveCount(46);
+  expect(await autos.first().evaluate(cut)).toBe(false);
+  expect(await autos.last().evaluate(cut)).toBe(false);
+
+  await autos.first().click();
+  await expect(model).toHaveAccessibleName("Model: Auto · auto-smart");
+  expect(await model.evaluate(cut)).toBe(false);
+  await model.click();
+  await form.getByRole("button", { name: /^Gemini Neon/ }).click();
+  await form.getByRole("button", { name: /^Effort: / }).click();
+  await form.getByRole("button", { name: /^xhigh/ }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  expect(board.writes).toEqual([
+    {
+      path: "/api/agents/desk/cli",
+      body: { cli: "grok", model: "gemini-4-neon", effort: "xhigh" },
+    },
+  ]);
+});
+
 test("a citizen's CLI is switched from its mark by keyboard alone", async ({ page }) => {
   const board = await fakeBoard(page);
   await page.goto("/citizen/desk");

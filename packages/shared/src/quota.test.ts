@@ -286,7 +286,7 @@ describe("pools", () => {
     });
   const RESET = "2026-10-13T15:50:00.000Z";
 
-  it("names Antigravity's pool by the citizen's model, Gemini's with none set, and none for the other CLIs", () => {
+  it("names Antigravity's pool by the citizen's model, Gemini's with none set, and none for Claude and Codex", () => {
     expect(quotaPool("antigravity", "gemini-4-neon")).toBe("gemini");
     expect(quotaPool("antigravity", "gemini-3.8-flash")).toBe("gemini");
     expect(quotaPool("antigravity", undefined)).toBe("gemini");
@@ -295,6 +295,17 @@ describe("pools", () => {
     expect(quotaPool("claude", "opus")).toBeNull();
     expect(quotaPool("codex", "gpt-6-astra")).toBeNull();
     expect(quotaPool(null, undefined)).toBeNull();
+  });
+
+  it("names Grok Build's pool by the citizen's model: Cursor's own, every other company's, and Auto", () => {
+    const pools = new Map([
+      ["grok", [undefined, null, "", "grok-4.7", "grok-5-beta", "composer-2.5", "composer-2"]],
+      ["3p", ["gemini-4-neon", "gpt-6.2-sol", "kimi-k3", "aws-bedrock-ergo-1-0", "autopilot-1"]],
+      ["auto", ["default", "auto", "auto-smart"]],
+    ]);
+    for (const [pool, models] of pools) {
+      expect(models.map((model) => quotaPool("grok", model))).toEqual(models.map(() => pool));
+    }
   });
 
   it("holds a pool's turns until its reset while the other pool's go", () => {
@@ -385,6 +396,12 @@ describe("pools", () => {
     expect(heldOn([pod], "pod", { cli: "antigravity", model: "gemini-4-neon" }, NOW)).toBe(false);
     expect(heldOn([pod], "pod", { cli: "antigravity" }, NOW)).toBe(false);
     expect(heldOn([pod], "pod", { cli: "claude", model: "claude-sonnet-4-6" }, NOW)).toBe(false);
+    // Other companies' models used up on Grok Build leave its own, and Auto, running.
+    const grok = { ...pod, quotas: { grok: refused("3p", null) } };
+    const held = [undefined, "grok-4.7", "composer-2.5", "default", "gemini-4-neon"].filter(
+      (model) => heldOn([grok], "pod", { cli: "grok", model }, NOW),
+    );
+    expect(held).toEqual(["gemini-4-neon"]);
     // A CLI with no pools holds every citizen on it, whatever its model, as before pools.
     const claude = {
       ...pod,

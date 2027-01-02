@@ -56,8 +56,17 @@ export function parseLine(line: string): Line {
   return JSON.parse(line);
 }
 
+/** The 45 models an account listed on 2026-12-30, each with its default variant alone. */
 export async function recordedModels(): Promise<{ readonly id: string }[]> {
   return JSON.parse(await readFile(path.join(FIXTURES, "models-recorded.json"), "utf8"));
+}
+
+/**
+ * The names the SDK's sub-agent tool offered a model on 2027-01-02, as that model wrote them out,
+ * under the listed model each is of. Left out is `inherit`, and 15 listed models have no name there.
+ */
+export async function recordedSubagentNames(): Promise<Record<string, readonly string[]>> {
+  return JSON.parse(await readFile(path.join(FIXTURES, "subagent-names-recorded.json"), "utf8"));
 }
 
 /** A prompt that ran and ended with this message. */
@@ -80,11 +89,13 @@ export interface Society {
   readonly stateDir: string;
   /** The home of the account the backend runs as. */
   readonly account: string;
-  /** A backend whose sessions play a script. */
+  /** A backend whose sessions play a script, on the recorded models unless it names others. */
   backend(script: Script, options?: Partial<GrokOptions>): Promise<GrokBackend>;
   request(more?: Partial<TurnRequest>): Promise<TurnRequest>;
-  /** Every call the fakes were sent so far. */
+  /** Every call the fakes were sent so far, but the reads of the model list. */
   calls(): Promise<Call[]>;
+  /** How many times the model list was read so far. */
+  listings(): Promise<number>;
   /** The rules file of a session. */
   rules(session: string): string;
   close(): Promise<void>;
@@ -111,6 +122,11 @@ export async function society(board: StubBoard): Promise<Society> {
     );
   }
   await writeFile(log, "");
+  const logged = async (): Promise<Call[]> =>
+    (await readFile(log, "utf8"))
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line): Call => JSON.parse(line));
   let scripts = 0;
   return {
     dir,
@@ -120,7 +136,7 @@ export async function society(board: StubBoard): Promise<Society> {
     backend: async (script, options = {}) => {
       scripts += 1;
       const file = path.join(dir, `script-${scripts}.json`);
-      await writeFile(file, JSON.stringify(script));
+      await writeFile(file, JSON.stringify({ models: await recordedModels(), ...script }));
       return new GrokBackend({
         sdkDir: dir,
         homeDir: path.join(dir, "home"),
@@ -151,11 +167,8 @@ export async function society(board: StubBoard): Promise<Society> {
       statusSchema: turnStatusJsonSchema(),
       ...more,
     }),
-    calls: async () =>
-      (await readFile(log, "utf8"))
-        .split("\n")
-        .filter((line) => line !== "")
-        .map((line): Call => JSON.parse(line)),
+    calls: async () => (await logged()).filter(({ call }) => call !== "models"),
+    listings: async () => (await logged()).filter(({ call }) => call === "models").length,
     rules: (session) => path.join(stateDir, session, "rules", "AGENTS.md"),
     close: () => rm(dir, { recursive: true, force: true }),
   };

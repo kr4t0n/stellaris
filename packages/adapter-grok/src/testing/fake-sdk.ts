@@ -31,6 +31,8 @@ export interface Script {
   /** What `Cursor.me` throws. */
   readonly me?: Failure | undefined;
   readonly models?: readonly unknown[] | undefined;
+  /** What a read of the model list throws. */
+  readonly listing?: Failure | undefined;
   /** What a sign-in throws once it has given its link; without it, the user approves it. */
   readonly login?: Failure | undefined;
 }
@@ -38,6 +40,8 @@ export interface Script {
 export interface Failure {
   readonly name?: string;
   readonly code?: string;
+  /** The HTTP status of the service's answer, which the words leave out. */
+  readonly status?: number;
   readonly msg: string;
   /** SQLite's result code, which an error of its own has and the SDK's holds as its cause. */
   readonly errcode?: number;
@@ -87,7 +91,12 @@ function thrown(failure: Failure): Error {
   if (failure.errcode !== undefined) {
     error.cause = Object.assign(new Error(failure.msg), { errcode: failure.errcode });
   }
-  return Object.assign(error, failure.code === undefined ? {} : { code: failure.code });
+  const { code, status } = failure;
+  return Object.assign(
+    error,
+    code === undefined ? {} : { code },
+    status === undefined ? {} : { status },
+  );
 }
 
 function next(): Line | undefined {
@@ -268,7 +277,13 @@ export const Cursor = {
     return { userEmail: "someone@example.com" };
   },
   models: {
-    list: (): Promise<unknown> => Promise.resolve(script.models ?? []),
+    async list(): Promise<unknown> {
+      log({ call: "models" });
+      if (script.listing !== undefined) {
+        throw thrown(script.listing);
+      }
+      return script.models ?? [];
+    },
   },
   auth: {
     /** Keeps the key in the home folder and answers with it, as the SDK does. */

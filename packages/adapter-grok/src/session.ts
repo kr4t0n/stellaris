@@ -17,8 +17,10 @@ import {
 import {
   addUsage,
   CliQuotaSchema,
+  grokPool,
   type AgentEvent,
   type CliQuota,
+  type GrokPool,
   type ResumeFailure,
   type TurnExitReason,
   type TurnStatus,
@@ -28,7 +30,14 @@ import type { SDKMessage } from "@cursor/sdk";
 import { checkBoard } from "./board.js";
 import { jsonObject } from "./json.js";
 import { brokeSchema, kindOf, refusesSession, wordsOf } from "./failures.js";
-import { modelChoice, OFFERED_NAMES, offersSubagent, takesOutputSchema } from "./models.js";
+import {
+  DEFAULT_MODEL,
+  INCLUDED_NAMES,
+  modelChoice,
+  offersSubagent,
+  takesOutputSchema,
+  type AccountModels,
+} from "./models.js";
 import type { ModelChoice, PromptEnd } from "./protocol.js";
 import { SdkProcess, SdkRefusal, within, type SdkProcessOptions } from "./sdk-process.js";
 import { callStep, resultStep, subagentModelOf } from "./steps.js";
@@ -87,10 +96,17 @@ function rulesOf(instructions: string): string {
     "",
     "## Sub-agents",
     "",
-    `Start a sub-agent only on ${OFFERED_NAMES}, by the names its tool lists them under, such as cursor-grok-4.5-high. A turn that starts one on any other model is stopped.`,
+    `Start a sub-agent only on the model you run on or on one of ${INCLUDED_NAMES}, by the names its tool lists them under, such as cursor-grok-4.5-high. A turn that starts one on any other model is stopped.`,
     "",
   ].join("\n");
 }
+
+/** What the board calls the models of each pool, where it says that their limit holds turns. */
+const POOL_LABELS: Readonly<Record<GrokPool, string>> = {
+  grok: "Grok and Composer models",
+  "3p": "third-party models",
+  auto: "Auto models",
+};
 
 /** How a rules file that goes on from the one before begins. */
 const CONTINUED = "# Your instructions, continued\n\n";
@@ -154,7 +170,7 @@ interface TurnRun {
   cut: "stopped" | "timeout" | "subagent" | undefined;
   /** Ends the board's check when the turn is cut. */
   readonly cutting: AbortController;
-  /** The model outside the offered ones that a sub-agent started on. */
+  /** The model that a sub-agent started on and that none may. */
   subagentModel: string | undefined;
   /** Whether the SDK refused the turn's prompt for the saved session, which it reads only then. */
   resumeRefused: boolean;
@@ -180,13 +196,18 @@ export class GrokSession implements ResidentSession {
   /** How the process ended, once it has. */
   private exit: string | undefined;
   private readonly recorded: string[] = [];
+  /** The model the citizen runs. */
+  private readonly model: string;
+  /** Every model the account has, by which a sub-agent's is told. */
+  private listed: readonly string[] = [];
 
   private constructor(
     private readonly options: GrokSessionOptions,
+    private readonly models: AccountModels,
     private readonly spec: AgentSpec,
     private readonly start: ResidentStart,
-    private readonly model: ModelChoice,
   ) {
+    this.model = spec.model ?? DEFAULT_MODEL;
     this.resuming = !start.newSession;
     this.total = start.newSession
       ? NOTHING_USED
@@ -214,6 +235,7 @@ export class GrokSession implements ResidentSession {
    */
   static async start(
     options: GrokSessionOptions,
+    models: AccountModels,
     spec: AgentSpec,
     start: ResidentStart,
     control?: TurnControl,
@@ -221,7 +243,7 @@ export class GrokSession implements ResidentSession {
     if (!SESSION_ID.test(start.session)) {
       throw new ResumeError("lost", `${start.session} is no session of this adapter's`);
     }
-    const session = new GrokSession(options, spec, start, modelChoice(spec.model, spec.effort));
+    const session = new GrokSession(options, models, spec, start);
     const stop = new AbortController();
     const detach = control?.attach({
       stop: () => {
@@ -265,7 +287,7 @@ export class GrokSession implements ResidentSession {
       throw new ResumeError("lost", `nothing is kept of session ${start.session}`);
     }
     const rulesDirs = await this.rulesFolders();
-    this.sdk = await SdkProcess.start(this.options, spec.cwd, {
+    const sdk = await SdkProcess.start(this.options, spec.cwd, {
       message: (message) => {
         this.record("msg", message);
         this.onMessage(message);
@@ -280,29 +302,43 @@ export class GrokSession implements ResidentSession {
         this.exit = words;
       },
     });
+    this.sdk = sdk;
     signal.throwIfAborted();
-    const opening = this.sdk.open({
-      session: start.session,
-      newSession: start.newSession,
-      model: this.model,
-      cwd: spec.cwd,
-      rulesDirs,
-      storeDir: this.storeDir,
-      mcp: start.mcp,
-    });
+    const opening = async (): Promise<true> => {
+      const model = await this.chooseModel(sdk);
+      try {
+        await sdk.open({
+          session: start.session,
+          newSession: start.newSession,
+          model,
+          cwd: spec.cwd,
+          rulesDirs,
+          storeDir: this.storeDir,
+          mcp: start.mcp,
+        });
+      } catch (error) {
+        throw openFailure(error, start.newSession);
+      }
+      return true;
+    };
     const limitMs = this.options.openLimitMs ?? OPEN_LIMIT_MS;
-    let opened: true | undefined;
-    try {
-      opened = await within(
-        opening.then(() => true as const),
-        limitMs,
-      );
-    } catch (error) {
-      throw openFailure(error, start.newSession);
-    }
-    if (opened === undefined) {
+    if ((await within(opening(), limitMs)) === undefined) {
       throw new TransientError(`Grok Build did not open the session within ${limitMs} ms`);
     }
+  }
+
+  /**
+   * The citizen's model and effort with the settings the service lists for it. A list it refuses
+   * says nothing of a saved session, and no model runs without one, on the service's own defaults.
+   */
+  private async chooseModel(sdk: SdkProcess): Promise<ModelChoice> {
+    const listed = await this.models
+      .including(this.model, () => sdk.models())
+      .catch((error: unknown) => {
+        throw openFailure(error, true);
+      });
+    this.listed = listed.map(({ id }) => id);
+    return modelChoice(listed, this.model, this.spec.effort);
   }
 
   /**
@@ -369,7 +405,7 @@ export class GrokSession implements ResidentSession {
       turn.started.add(message.call_id);
       turn.emit(callStep(message));
       const model = subagentModelOf(message);
-      if (!offersSubagent(model)) {
+      if (!offersSubagent(model, this.model, this.listed)) {
         turn.subagentModel = model;
         this.cut(turn, "subagent");
       }
@@ -439,7 +475,7 @@ export class GrokSession implements ResidentSession {
     try {
       const end = await this.process().prompt({
         text,
-        ...(takesOutputSchema(this.model.id)
+        ...(takesOutputSchema(this.model)
           ? { outputSchema: jsonObject(this.start.statusSchema) }
           : {}),
       });
@@ -512,7 +548,7 @@ export class GrokSession implements ResidentSession {
         agent: this.spec.agent,
         session: this.session,
         runner: this.spec.runner,
-        model: this.model.id,
+        model: this.model,
       });
       // A resumed session the board holds no total for starts from the record, or uncounted.
       const before = this.total ?? (await this.readTotal(NOTHING_USED));
@@ -552,7 +588,7 @@ export class GrokSession implements ResidentSession {
     // A stop handed over as the turn attached has ended it already, so the model gets no request.
     if (turn.cut === undefined) {
       await ask(
-        takesOutputSchema(this.model.id) ? prompt : `${prompt}\n\n${statusRequest(statusSchema)}`,
+        takesOutputSchema(this.model) ? prompt : `${prompt}\n\n${statusRequest(statusSchema)}`,
       );
     }
     if (status === null && turn.cut === undefined && ended(end)) {
@@ -603,7 +639,7 @@ export class GrokSession implements ResidentSession {
       error = `turn exceeded ${this.start.limits.timeoutMs} ms`;
     } else if (turn.cut === "subagent") {
       exitReason = "error";
-      error = `the turn was stopped since it started a sub-agent on ${turn.subagentModel}: sub-agents run only on ${OFFERED_NAMES}`;
+      error = `the turn was stopped since it started a sub-agent on ${turn.subagentModel}: sub-agents run only on the turn's own model or on one of ${INCLUDED_NAMES}`;
     } else if (ended(end)) {
       exitReason = "completed";
       error = status === null ? "the turn ended without a parsable status object" : undefined;
@@ -618,12 +654,15 @@ export class GrokSession implements ResidentSession {
       transient = kind === "transient";
       resumeFailed = turn.resumeRefused ? "retry" : undefined;
       if (kind === "limit") {
-        // The SDK gives no reset, so the board waits half an hour and lets one turn try.
+        // The SDK names neither what is used up nor a reset, so the board holds the models that draw
+        // on what this one does for half an hour, and lets one turn try.
+        const observedAt = (this.options.now?.() ?? new Date()).toISOString();
+        const key = grokPool(this.model);
         quota = CliQuotaSchema.parse({
-          observedAt: (this.options.now?.() ?? new Date()).toISOString(),
+          observedAt,
           source: "turn",
-          status: "limited",
-          limitedUntil: null,
+          status: "warning",
+          pools: [{ key, label: POOL_LABELS[key], limited: true, limitedUntil: null, observedAt }],
         });
       }
     }
@@ -641,7 +680,7 @@ export class GrokSession implements ResidentSession {
       exitReason,
       ...(error === undefined ? {} : { error }),
       session: this.session,
-      model: this.model.id,
+      model: this.model,
       ...(total === undefined ? {} : { sessionCostUsd: total.costUsd, sessionUsage: total.usage }),
       ...(turn.contextTokens === undefined ? {} : { contextTokens: turn.contextTokens }),
       ...(quota === undefined ? {} : { quota }),

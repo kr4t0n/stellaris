@@ -107,12 +107,21 @@ const during = async (
 };
 
 /** A turn whose prompt ended with this error. */
-const failed = async (error: object): Promise<unknown> => {
+const failed = async (error: object, model?: string): Promise<unknown> => {
   const backend = await place.backend(
     { lines: [{ k: "run" }, { k: "result", v: { status: "error", error } }] },
     { now: () => new Date("2026-12-30T12:00:00.000Z") },
   );
-  return backend.runTurn(await place.request());
+  return backend.runTurn(await place.request({ spec: await grokSpec({ model }) }));
+};
+
+/** A turn on `model` whose sub-agent runs on another, and which goes on if that one may. */
+const delegating = async (model: string, subagent: string): Promise<TurnResult> => {
+  const [run, ...rest] = reports();
+  const backend = await place.backend({
+    lines: [...(run === undefined ? [] : [run]), task("1", subagent), ...rest],
+  });
+  return backend.runTurn(await place.request({ spec: await grokSpec({ model }) }));
 };
 
 describe("a turn", () => {
@@ -272,31 +281,110 @@ describe("a turn", () => {
     });
   });
 
-  it("asks Composer for the status object in the prompt, since it refuses a schema", async () => {
-    const backend = await place.backend({ lines: says(JSON.stringify(STATUS)) });
-    const result = await backend.runTurn(
-      await place.request({ spec: await grokSpec({ model: "composer-2.5" }) }),
-    );
-    expect(result).toMatchObject({ exitReason: "completed", status: STATUS });
-    const sent = (await place.calls())[1];
-    expect(sent).not.toHaveProperty("outputSchema");
-    expect(sent?.["text"]).toMatch(
-      /^Do the work\.\n\nYour turn's last message is the status object/,
-    );
-    expect(sent?.["text"]).toContain('"needsUserDecision"');
+  it.each(["composer-2.5", "gemini-4-neon", "gpt-6.2-sol", "default"])(
+    "asks %s for the status object in the prompt, and sends it no schema",
+    async (model) => {
+      const backend = await place.backend({ lines: says(JSON.stringify(STATUS)) });
+      const result = await backend.runTurn(
+        await place.request({ spec: await grokSpec({ model }) }),
+      );
+      expect(result).toMatchObject({ exitReason: "completed", status: STATUS });
+      const sent = (await place.calls())[1];
+      expect(sent).not.toHaveProperty("outputSchema");
+      expect(sent?.["text"]).toMatch(
+        /^Do the work\.\n\nYour turn's last message is the status object/,
+      );
+      expect(sent?.["text"]).toContain('"needsUserDecision"');
+    },
+  );
+
+  it.each([
+    ["grok-4.7", "low", { context: "256k", fast: "false", reasoning_effort: "low" }],
+    ["grok-4.6", "high", { fast: "false", effort: "high" }],
+    ["grok-4.5", "high", { fast: "false", effort: "high" }],
+    ["composer-2.5", undefined, { fast: "false" }],
+    ["gemini-4-neon", "high", { context: "300k", reasoning_effort: "high" }],
+    ["gemini-4-neon", undefined, { context: "300k" }],
+    ["gpt-6.2-sol", "max", { context: "272k", fast: "false", reasoning: "max" }],
+    ["muse-spark-1.3", "minimal", { context: "300k", effort: "minimal" }],
+    ["aws-bedrock-ergo-1-0", undefined, { context: "300k" }],
+    ["gemini-3.1-pro", undefined, {}],
+    ["auto-smart", undefined, {}],
+  ])(
+    "runs %s at effort %s with its smaller context, never fast, as its own parameters name them",
+    async (model, effort, params) => {
+      const backend = await place.backend({ lines: reports() });
+      const spec = await grokSpec({ model, effort });
+      expect(await backend.runTurn(await place.request({ spec }))).toMatchObject({ model });
+      const [created] = await place.calls();
+      const sent = Object.entries(params).map(([id, value]) => ({ id, value }));
+      expect(created?.["model"]).toEqual({ id: model, params: sent });
+    },
+  );
+
+  it("takes the smaller context by its size, whatever order the service lists them in", async () => {
+    const context = {
+      id: "context",
+      values: [{ value: "1m" }, { value: "300k" }, { value: "2m" }],
+    };
+    const models = [{ id: "new-model", displayName: "New", parameters: [context] }];
+    const backend = await place.backend({ lines: reports(), models });
+    await backend.runTurn(await place.request({ spec: await grokSpec({ model: "new-model" }) }));
+    expect((await place.calls())[0]?.["model"]).toEqual({
+      id: "new-model",
+      params: [{ id: "context", value: "300k" }],
+    });
   });
 
-  it("refuses a model outside the plan's, and an effort the model doesn't take, before any process", async () => {
+  it("refuses a model the account doesn't list, and an effort the model doesn't take, before any session", async () => {
     const backend = await place.backend({ lines: [] });
     const run = async (more: Partial<TurnRequest["spec"]>): Promise<unknown> =>
       backend.runTurn(await place.request({ spec: await grokSpec(more) }));
-    await expect(run({ model: "gpt-6.2-sol" })).rejects.toThrow(
-      "gpt-6.2-sol is not offered on Grok Build here, only grok-4.7, grok-4.6, grok-4.5, or composer-2.5",
+    await expect(run({ model: "gpt-9" })).rejects.toThrow(
+      "gpt-9 is not a model Grok Build lists for the runner's account",
     );
     await expect(run({ model: "composer-2.5", effort: "high" })).rejects.toThrow(
       "composer-2.5 takes no reasoning effort",
     );
     expect(await place.calls()).toEqual([]);
+    expect(await readdir(place.stateDir)).toEqual([]);
+  });
+
+  it("reads the model list once an hour, and sooner for a model it doesn't name", async () => {
+    let now = Date.parse("2026-12-30T12:00:00.000Z");
+    const backend = await place.backend({ lines: reports() }, { now: () => new Date(now) });
+    const run = async (model: string, at: number): Promise<number> => {
+      const session = `agent-00000000-0000-4000-8000-0000000000${at}`;
+      const request = await place.request({ session, spec: await grokSpec({ model }) });
+      await backend.runTurn(request).catch(() => undefined);
+      return place.listings();
+    };
+    expect(await run("grok-4.7", 11)).toBe(1);
+    expect(await run("gemini-4-neon", 12)).toBe(1);
+    expect(await run("gpt-9", 13)).toBe(2);
+    now += 59 * 60_000;
+    expect(await run("grok-4.7", 14)).toBe(2);
+    now += 60_000;
+    expect(await run("grok-4.7", 15)).toBe(3);
+  });
+
+  it("opens no session while the service won't list its models, and gives up none it has", async () => {
+    await (await place.backend({ lines: reports() })).runTurn(await place.request());
+    const before = (await place.calls()).length;
+    const resume = async (listing: Failure): Promise<unknown> => {
+      const backend = await place.backend({ lines: reports(), listing });
+      return backend
+        .runTurn(await place.request({ newSession: false }))
+        .catch((error: unknown) => error);
+    };
+    expect(await resume({ code: "unavailable", msg: "away" })).toBeInstanceOf(TransientError);
+    const refused = await resume({ msg: "no" });
+    expect(refused).not.toBeInstanceOf(ResumeError);
+    expect(refused).toMatchObject({ message: "no" });
+    expect(await place.calls()).toHaveLength(before);
+    const again = await place.backend({ lines: reports() });
+    const resumed = await again.runTurn(await place.request({ newSession: false }));
+    expect(resumed).toMatchObject({ exitReason: "completed" });
   });
 
   it("lets a sub-agent run on Grok 4.5 by the name the tool that starts one has for it", async () => {
@@ -306,7 +394,7 @@ describe("a turn", () => {
     expect(result).toMatchObject({ exitReason: "completed", status: STATUS });
   });
 
-  it("stops the turn when a sub-agent starts on another company's model", async () => {
+  it("stops the turn when a sub-agent starts on a model neither its own nor an included one", async () => {
     const backend = await place.backend({
       lines: [
         { k: "run" },
@@ -322,9 +410,24 @@ describe("a turn", () => {
     expect(result).toMatchObject({
       exitReason: "error",
       error:
-        "the turn was stopped since it started a sub-agent on gpt-6.2-sol-high: sub-agents run only on grok-4.7, grok-4.6, grok-4.5, or composer-2.5",
+        "the turn was stopped since it started a sub-agent on gpt-6.2-sol-high: sub-agents run only on the turn's own model or on one of grok-4.7, grok-4.6, grok-4.5, and composer-2.5",
     });
     expect((await place.calls()).filter(({ call: name }) => name === "cancel")).toHaveLength(1);
+  });
+
+  it.each([
+    ["gemini-4-neon", "gemini-4-neon", "completed"],
+    ["gemini-4-neon", "gemini-4-neon-high", "completed"],
+    ["gemini-4-neon", "cursor-grok-4.5-high", "completed"],
+    ["gemini-4-neon", "gemini-4-argon-high", "error"],
+    ["gemini-4-neon", "gpt-6.2-sol", "error"],
+    // Another model whose name begins with the turn's own.
+    ["gpt-5.4", "gpt-5.4-high", "completed"],
+    ["gpt-5.4", "gpt-5.4-mini-high", "error"],
+    ["gpt-5.4", "gpt-5.4-mini", "error"],
+    ["grok-4.7", "gemini-4-neon-high", "error"],
+  ])("on %s, a sub-agent on %s leaves the turn %s", async (model, subagent, exitReason) => {
+    expect(await delegating(model, subagent)).toMatchObject({ exitReason });
   });
 });
 
@@ -336,7 +439,9 @@ describe("a session", () => {
     const { session = "" } = await first.runTurn(await place.request());
     const began = await readFile(place.rules(session), "utf8");
     expect(began).toMatch(/^You are eng-1\.\n\n## Sub-agents\n/);
-    expect(began).toContain("grok-4.7, grok-4.6, grok-4.5, or composer-2.5");
+    expect(began).toContain(
+      "only on the model you run on or on one of grok-4.7, grok-4.6, grok-4.5, and composer-2.5,",
+    );
 
     const second = await place.backend({ lines: reports() });
     await second.runTurn(await place.request(later));
@@ -421,6 +526,10 @@ describe("a session", () => {
     const locked = await resume({ code: "ERR_SQLITE_ERROR", msg: "locked", errcode: 5 });
     expect(locked).not.toBeInstanceOf(ResumeError);
     expect(locked).toMatchObject({ message: "locked" });
+    const refused = await resume({ code: "unknown", status: 403, msg: "[unknown] {}" });
+    expect(refused).not.toBeInstanceOf(ResumeError);
+    expect(refused).not.toBeInstanceOf(TransientError);
+    expect(refused).toMatchObject({ message: "HTTP 403: [unknown] {}" });
   });
 
   /** A turn whose session opens and whose prompt the SDK refuses. */
@@ -679,21 +788,30 @@ describe("a steer and a stop", () => {
 });
 
 describe("a failure", () => {
-  it("holds the turns that wait once the plan is used up", async () => {
-    const spent = { message: "Usage limit exceeded", code: "PRO_USER_USAGE_LIMIT" };
-    const result = await failed(spent);
-    expect(result).toMatchObject({
-      exitReason: "error",
-      error: "usage limit reached: Usage limit exceeded",
-      quota: {
-        observedAt: "2026-12-30T12:00:00.000Z",
-        source: "turn",
-        status: "limited",
-        limitedUntil: null,
-      },
-    });
-    expect(result).not.toHaveProperty("transient");
-  });
+  it.each([
+    [undefined, "grok", "Grok and Composer models"],
+    ["composer-2.5", "grok", "Grok and Composer models"],
+    ["gemini-4-neon", "3p", "third-party models"],
+    ["default", "auto", "Auto models"],
+  ])(
+    "on %s, holds the turns of the %s pool alone once a limit is used up",
+    async (model, key, label) => {
+      const spent = { message: "Usage limit exceeded", code: "PRO_USER_USAGE_LIMIT" };
+      const result = await failed(spent, model);
+      const observedAt = "2026-12-30T12:00:00.000Z";
+      expect(result).toMatchObject({
+        exitReason: "error",
+        error: "usage limit reached: Usage limit exceeded",
+        quota: {
+          observedAt,
+          source: "turn",
+          status: "warning",
+          pools: [{ key, label, limited: true, limitedUntil: null, observedAt }],
+        },
+      });
+      expect(result).not.toHaveProperty("transient");
+    },
+  );
 
   it("goes again for a service that is away, and not for a request it refused", async () => {
     expect(await failed({ message: "The service is away", code: "unavailable" })).toMatchObject({

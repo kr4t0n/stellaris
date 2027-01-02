@@ -97,6 +97,13 @@ const SAID: readonly (readonly [FailureKind, SdkFailure])[] = [
   ["other", { code: "unknown", message: "HTTP 402" }],
   ["other", { code: "unknown", message: "HTTP 413" }],
   ["other", { code: "unknown", message: "API key exchange failed with status 403: Forbidden" }],
+  // Of the model list and the sign-in check, with the status the process puts before the words.
+  ["other", { name: "ConfigurationError", code: "unknown", message: "HTTP 400: [unknown] {}" }],
+  ["other", { name: "UnknownAgentError", code: "unknown", message: "HTTP 403: [unknown] {}" }],
+  ["transient", { name: "UnknownAgentError", code: "unknown", message: "HTTP 408: [unknown] {}" }],
+  ["transient", { name: "RateLimitError", code: "unknown", message: "HTTP 429: {}" }],
+  ["transient", { name: "NetworkError", code: "unknown", message: "HTTP 503: [unknown] {}" }],
+  ["auth", { name: "AuthenticationError", code: "unknown", message: "HTTP 401: {}" }],
   ["other", { code: "OPENAI", message: "Request blocked" }],
   ["other", { name: "ConfigurationError", message: "Bad model name" }],
 ];

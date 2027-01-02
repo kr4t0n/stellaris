@@ -31,6 +31,7 @@ export function Picker({
   value,
   onChange,
   listClassName = "inset-x-0",
+  spans = false,
 }: {
   /** What is being chosen, for the trigger's accessible name. */
   label: string;
@@ -39,6 +40,8 @@ export function Picker({
   onChange: (value: string) => void;
   /** Where the list sits and how wide it is; as wide as the trigger unless a narrow one needs more. */
   listClassName?: string;
+  /** Places the list in the nearest positioned element around the picker, not under the trigger. */
+  spans?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -79,7 +82,7 @@ export function Picker({
 
   const current = choices[selected];
   return (
-    <div ref={root} className="relative min-w-0 flex-1">
+    <div ref={root} className={`min-w-0 flex-1 ${spans ? "" : "relative"}`}>
       <button
         ref={trigger}
         type="button"

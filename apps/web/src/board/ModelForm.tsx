@@ -132,42 +132,48 @@ export function ModelForm({
         save.mutate();
       }}
     >
-      <div className="flex items-center gap-2">
-        {models.isPending ? (
-          <p className="min-w-0 flex-1 truncate text-meta">Asking {cli} for its models…</p>
-        ) : models.error !== null ? (
-          <p role="alert" className="min-w-0 flex-1 truncate text-xs text-red-400">
-            {cli} did not list its models: {failureOf(models.error)}
-          </p>
-        ) : (
-          <>
-            <Picker
-              label="Model"
-              choices={choicesOf(listed, unlisted)}
-              value={choice}
-              onChange={chooseModel}
-            />
-            {efforts.length === 0 && effortUnlisted === null ? null : (
-              <div className="flex w-32 shrink-0">
-                <Picker
-                  label="Effort"
-                  choices={effortChoicesOf(modelOf(choice), effortUnlisted)}
-                  value={effort}
-                  onChange={setEffort}
-                  listClassName="right-0 w-64"
-                />
-              </div>
-            )}
-          </>
-        )}
-        <Button onClick={onDone}>Cancel</Button>
-        <Button
-          variant="primary"
-          type="submit"
-          disabled={save.isPending || !changed || models.error !== null}
-        >
-          {save.isPending ? "Saving…" : "Save"}
-        </Button>
+      {/* Beside pickers this wide the buttons stay in their row; in a narrower form they go below. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex min-w-0 flex-[1_1_264px] items-center gap-2">
+          {models.isPending ? (
+            <p className="min-w-0 flex-1 truncate text-meta">Asking {cli} for its models…</p>
+          ) : models.error !== null ? (
+            <p role="alert" className="min-w-0 flex-1 truncate text-xs text-red-400">
+              {cli} did not list its models: {failureOf(models.error)}
+            </p>
+          ) : (
+            <>
+              <Picker
+                label="Model"
+                choices={choicesOf(listed, unlisted)}
+                value={choice}
+                onChange={chooseModel}
+                spans
+              />
+              {efforts.length === 0 && effortUnlisted === null ? null : (
+                <div className="flex w-32 shrink-0">
+                  <Picker
+                    label="Effort"
+                    choices={effortChoicesOf(modelOf(choice), effortUnlisted)}
+                    value={effort}
+                    onChange={setEffort}
+                    listClassName="right-0 w-64"
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <div className="ml-auto flex gap-2">
+          <Button onClick={onDone}>Cancel</Button>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={save.isPending || !changed || models.error !== null}
+          >
+            {save.isPending ? "Saving…" : "Save"}
+          </Button>
+        </div>
       </div>
       <Failure error={save.error} />
     </form>

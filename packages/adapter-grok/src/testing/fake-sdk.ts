@@ -31,6 +31,8 @@ export interface Script {
   /** What `Cursor.me` throws. */
   readonly me?: Failure | undefined;
   readonly models?: readonly unknown[] | undefined;
+  /** What a read of the model list throws. */
+  readonly listing?: Failure | undefined;
   /** What a sign-in throws once it has given its link; without it, the user approves it. */
   readonly login?: Failure | undefined;
 }
@@ -268,7 +270,13 @@ export const Cursor = {
     return { userEmail: "someone@example.com" };
   },
   models: {
-    list: (): Promise<unknown> => Promise.resolve(script.models ?? []),
+    async list(): Promise<unknown> {
+      log({ call: "models" });
+      if (script.listing !== undefined) {
+        throw thrown(script.listing);
+      }
+      return script.models ?? [];
+    },
   },
   auth: {
     /** Keeps the key in the home folder and answers with it, as the SDK does. */

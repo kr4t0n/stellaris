@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SDK_VERSION } from "./index.js";
 import { startStubBoard, type StubBoard } from "./testing/board.js";
-import { recordedModels, society, type Society } from "./testing/harness.js";
+import { society, type Society } from "./testing/harness.js";
 
 let board: StubBoard;
 let place: Society;
@@ -18,24 +18,37 @@ afterEach(async () => {
   await board.close();
 });
 
-it("lists the plan's four models of all the service offers, with each one's efforts", async () => {
-  const all = await recordedModels();
-  expect(all.map(({ id }) => id)).toContain("gpt-6.2-sol");
-  const backend = await place.backend({ lines: [], models: all });
-  const models = await backend.listModels();
-  expect(
-    models.map(({ id, isDefault, defaultEffort, efforts }) => [
+it("lists every model the service does, in its order, each with its own efforts", async () => {
+  const models = await (await place.backend({ lines: [] })).listModels();
+  expect(models).toHaveLength(45);
+  expect(models.filter(({ isDefault }) => isDefault).map(({ id }) => id)).toEqual(["grok-4.7"]);
+  // Each of the three names the service has for an effort, and none.
+  expect(models.filter(({ efforts }) => efforts.length > 0)).toHaveLength(35);
+  const shown = new Map(
+    models.map(({ id, name, defaultEffort, efforts }) => [
       id,
-      isDefault,
-      defaultEffort,
-      efforts.map((effort) => effort.id).join(" "),
+      [name, defaultEffort, efforts.map((effort) => effort.id).join(" ")],
     ]),
-  ).toEqual([
-    ["grok-4.7", true, "high", "low medium high xhigh"],
-    ["grok-4.6", false, "high", "low medium high xhigh"],
-    ["composer-2.5", false, undefined, ""],
-    ["grok-4.5", false, "high", "low medium high"],
+  );
+  expect([...shown.keys()].slice(0, 6)).toEqual([
+    "auto-smart",
+    "default",
+    "grok-4.7",
+    "grok-4.6",
+    "composer-2.5",
+    "gemini-4-neon",
   ]);
+  expect(shown.get("grok-4.7")).toEqual(["Grok 4.7", "high", "low medium high xhigh"]);
+  expect(shown.get("grok-4.5")).toEqual(["Grok 4.5", "high", "low medium high"]);
+  expect(shown.get("composer-2.5")).toEqual(["Composer 2.5", undefined, ""]);
+  expect(shown.get("gemini-4-neon")).toEqual(["Gemini Neon", "high", "low medium high xhigh"]);
+  expect(shown.get("gpt-5.5")).toEqual(["GPT-5.5", "medium", "none low medium high extra-high"]);
+  expect(shown.get("muse-spark-1.3")).toEqual([
+    "Muse Spark 1.3",
+    "high",
+    "minimal low medium high xhigh max",
+  ]);
+  expect(shown.get("gemini-3.1-pro")).toEqual(["Gemini 3.1 Pro", undefined, ""]);
 });
 
 describe("the setup check", () => {

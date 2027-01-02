@@ -9,7 +9,7 @@ import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { GrokBackend, type GrokOptions } from "./backend.js";
 import { startStubBoard, type StubBoard } from "./testing/board.js";
-import { CHILD, society, type Society } from "./testing/harness.js";
+import { CHILD, recordedModels, society, type Society } from "./testing/harness.js";
 
 /**
  * The real `@cursor/sdk`, with no key and a local server in its service's place: what the SDK does
@@ -30,15 +30,22 @@ let backendUrl: string;
 let refusal: object | "none" | undefined;
 /** What the SDK sent of the workspace and the rules with each prompt, which the service asks for. */
 let contexts: string[];
+/** Everything the SDK sent of its prompts. */
+let asked: string[];
 /** The keys the SDK signed in with. */
 let keysUsed: (string | undefined)[];
+/** How many times the service listed its models. */
+let listings: number;
 
 beforeEach(async () => {
   board = await startStubBoard("turn-token");
   place = await society(board);
   refusal = undefined;
   contexts = [];
+  asked = [];
   keysUsed = [];
+  listings = 0;
+  const models = JSON.stringify({ items: await recordedModels() });
   let run: ServerResponse | undefined;
   service = createServer((request, response) => {
     const answer = (status: number, type: string, body: string | Buffer): void => {
@@ -51,6 +58,9 @@ beforeEach(async () => {
         keysUsed.push(request.headers.authorization);
       }
       answer(200, "application/json", JSON.stringify({ accessToken: "a", refreshToken: "b" }));
+    } else if (request.url === "/v1/models") {
+      listings += 1;
+      answer(200, "application/json", models);
     } else if (request.url === "/aiserver.v1.DashboardService/CreateServiceToken") {
       answer(200, "application/proto", bytesField(1, Buffer.from("minted-key")));
     } else if (request.url === "/agent.v1.AgentService/RunSSE") {
@@ -60,6 +70,7 @@ beforeEach(async () => {
       void (async () => {
         const sent = appended(await buffer(request));
         answer(200, "application/proto", "");
+        asked.push(sent);
         if (sent.includes("AGENTS.md")) {
           contexts.push(sent);
           if (refusal === "none") {
@@ -152,12 +163,36 @@ function errorDetails(code: number, title: string, detail: string): object {
   return { type: "aiserver.v1.ErrorDetails", value: value.toString("base64").replace(/=+$/, "") };
 }
 
+/** A sign-in as the SDK keeps one, with this key. */
+async function signedIn(home: string, apiKey: string): Promise<string> {
+  const file = path.join(home, ".cursor", "sdk", "auth.json");
+  const kept = {
+    version: 1,
+    backendUrl,
+    createdAtMs: Date.now(),
+    apiKey,
+    apiKeyExpiresAtMs: Date.now() + 86_400_000,
+  };
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(kept), { mode: 0o600 });
+  return file;
+}
+
+/** What the service refuses a prompt with once the plan is used up: 10 is PRO_USER_USAGE_LIMIT. */
+const SPENT = {
+  code: "resource_exhausted",
+  message: "Error",
+  details: [errorDetails(10, "", "No")],
+};
+
 it("starts a session, resumes it in another process, and finds it from no other folder", async () => {
+  refusal = SPENT;
+  await signedIn(place.dir, "account-key");
   const started = await backend.runTurn(await place.request());
-  // It gets as far as asking for the model.
+  // It gets as far as asking the model.
   expect(started).toMatchObject({
     exitReason: "error",
-    error: expect.stringMatching(/^Not logged in to Grok Build: /),
+    error: expect.stringMatching(/^usage limit reached: /),
   });
 
   const later: Partial<TurnRequest> = { newSession: false };
@@ -178,6 +213,8 @@ it("starts a session, resumes it in another process, and finds it from no other 
 });
 
 it("keeps a session in the SDK's own database, which a message is added to and never written again", async () => {
+  refusal = SPENT;
+  await signedIn(place.dir, "account-key");
   await backend.runTurn(await place.request());
   const files = await readdir(place.stateDir, { recursive: true });
   expect(files.filter((file) => path.basename(file) === "index.db")).toHaveLength(1);
@@ -187,6 +224,7 @@ it("keeps a session in the SDK's own database, which a message is added to and n
 /** Runs a turn the service answers, and gives the session's store of its checkpoints. */
 async function answered(): Promise<string> {
   refusal = "none";
+  await signedIn(place.dir, "account-key");
   const first = await backend.runTurn(await place.request());
   expect(first).toMatchObject({ exitReason: "completed", finalText: "Done." });
   const files = await readdir(place.stateDir, { recursive: true });
@@ -233,16 +271,18 @@ it("reads a plan used up from the service's refusal, and holds the turns that wa
   // PRO_USER_USAGE_LIMIT, 10 in the SDK's table of codes.
   const details = [errorDetails(10, "You've hit your usage limit", "Upgrade to continue.")];
   refusal = { code: "resource_exhausted", message: "Error", details };
+  await signedIn(place.dir, "account-key");
   expect(await backend.runTurn(await place.request())).toMatchObject({
     exitReason: "error",
     error: "usage limit reached: You've hit your usage limit Upgrade to continue.",
-    quota: { source: "turn", status: "limited", limitedUntil: null },
+    quota: { source: "turn", pools: [{ key: "grok", limited: true, limitedUntil: null }] },
   });
 });
 
 it("sends instructions no rules file can hold whole, and again after a first prompt that was refused", async () => {
   const instructions = Array.from({ length: 5_000 }, (_, at) => `Rule ${at}: à la carte.`);
-  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  refusal = SPENT;
+  await signedIn(place.dir, "account-key");
   await backend.runTurn(await place.request({ instructions: instructions.join("\n") }));
   await backend.runTurn(await place.request({ newSession: false, instructions: "Changed." }));
   expect(contexts).toHaveLength(2);
@@ -252,7 +292,8 @@ it("sends instructions no rules file can hold whole, and again after a first pro
 });
 
 it("sends the board's tools, the project's rules and ours, no credit line for Cursor, and nothing of the account's own but its sign-in", async () => {
-  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  refusal = SPENT;
+  await signedIn(place.dir, "account-key");
   const ran = path.join(place.dir, "hook-ran");
   for (const folder of [".cursor", ".claude", ".codex", ".agents", ".grok"]) {
     const skill = path.join(place.dir, folder, "skills", "planted");
@@ -282,8 +323,32 @@ it("sends the board's tools, the project's rules and ours, no credit line for Cu
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 });
 
+it("sends another company's model with the smaller context the service listed for it", async () => {
+  refusal = SPENT;
+  await signedIn(place.dir, "account-key");
+  const { spec } = await place.request();
+  const run = async (model: string, session: string): Promise<unknown> =>
+    backend.runTurn(await place.request({ session, spec: { ...spec, model } }));
+  const spent = { pools: [{ key: "3p", limited: true }] };
+  expect(await run("gemini-4-neon", "agent-00000000-0000-4000-8000-000000000001")).toMatchObject({
+    quota: spent,
+  });
+  expect(await run("gpt-6.2-sol", "agent-00000000-0000-4000-8000-000000000002")).toMatchObject({
+    quota: spent,
+  });
+  expect(
+    asked.filter((text) => text.includes("gemini-4-neon") && text.includes("300k")),
+  ).not.toEqual([]);
+  expect(asked.filter((text) => text.includes("gpt-6.2-sol") && text.includes("272k"))).not.toEqual(
+    [],
+  );
+  expect(asked.filter((text) => /context.{0,8}1m/s.test(text))).toEqual([]);
+  // One read for both sessions.
+  expect(listings).toBe(1);
+});
+
 it("signs in with a link, keeps the key in the account's own folder, and runs with it", async () => {
-  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  refusal = SPENT;
   const urls: string[] = [];
   const expires = await backend.signIn((url) => urls.push(url));
   expect(urls).toEqual([expect.stringMatching(/^https:\/\/.*\/loginDeepControl\?challenge=/)]);
@@ -302,21 +367,6 @@ it("signs in with a link, keeps the key in the account's own folder, and runs wi
   expect(new Set(keysUsed)).toEqual(new Set(["Bearer minted-key"]));
 });
 
-/** A sign-in as the SDK keeps one, with this key. */
-async function signedIn(home: string, apiKey: string): Promise<string> {
-  const file = path.join(home, ".cursor", "sdk", "auth.json");
-  const kept = {
-    version: 1,
-    backendUrl,
-    createdAtMs: Date.now(),
-    apiKey,
-    apiKeyExpiresAtMs: Date.now() + 86_400_000,
-  };
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(kept), { mode: 0o600 });
-  return file;
-}
-
 /** The folders of the SDK's sign-in in a home, the one it reads first. */
 async function signInFolders(home: string): Promise<string[]> {
   const names = await readdir(path.join(home, ".cursor"));
@@ -324,7 +374,7 @@ async function signInFolders(home: string): Promise<string[]> {
 }
 
 it("runs with a sign-in the account has, and with one the runner kept itself before", async () => {
-  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  refusal = SPENT;
   const own = path.join(place.dir, "own");
   await signedIn(own, "runner-key");
   await backend.runTurn(await place.request());
@@ -340,7 +390,7 @@ it("runs with a sign-in the account has, and with one the runner kept itself bef
 });
 
 it("keeps the account's sign-in over one the runner kept itself, which it leaves beside the link", async () => {
-  refusal = { code: "resource_exhausted", message: "Error", details: [errorDetails(10, "", "No")] };
+  refusal = SPENT;
   const own = path.join(place.dir, "own");
   await signedIn(own, "runner-key");
   await signedIn(place.dir, "account-key");

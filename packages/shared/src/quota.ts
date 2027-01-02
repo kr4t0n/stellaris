@@ -62,10 +62,11 @@ export type QuotaExtraUsage = z.infer<typeof QuotaExtraUsageSchema>;
 /**
  * A pool of a CLI's models that share their windows apart from its other models, so the CLI can
  * refuse one pool's models while the others run: Antigravity's Gemini models and its third-party
- * ones, Claude and GPT. `quotaPool` names the pool a citizen's turns draw from.
+ * ones, Claude and GPT, or Grok Build's (`GrokPool`). `quotaPool` names the pool a citizen's turns
+ * draw from.
  */
 export const QuotaPoolSchema = z.object({
-  /** The pool's key, as `quotaPool` gives it: `gemini` or `3p` for Antigravity. */
+  /** The pool's key, as `quotaPool` gives it, as `gemini` or `3p` for Antigravity. */
   key: z.string().min(1).max(40),
   /** What the CLI calls the pool, such as `Claude and GPT models`. */
   label: z.string().min(1).max(80).optional(),
@@ -140,13 +141,31 @@ export function mergeQuota(previous: CliQuota | undefined, next: CliQuota): CliQ
 export const ANTIGRAVITY_POOLS = { gemini: "gemini", thirdParty: "3p" } as const;
 
 /**
+ * Grok Build's pools: Cursor's own models, Grok and Composer, which its plans include, every other
+ * company's, which are paid for apart, and Auto, whose use counts as either by the plan and by the
+ * model that answers, so its limit says nothing of theirs.
+ */
+export type GrokPool = "grok" | "3p" | "auto";
+
+/** The pool a Grok Build model draws from, by its name; with none set, the adapter runs a Grok one. */
+export function grokPool(model: string | null | undefined): GrokPool {
+  if (model === undefined || model === null || model === "" || /^(?:grok|composer)-/.test(model)) {
+    return "grok";
+  }
+  return model === "default" || /^auto(?:-|$)/.test(model) ? "auto" : "3p";
+}
+
+/**
  * The pool a citizen's turns on `cli` draw from, by the citizen's model, or null for a CLI whose
  * models share one quota, as Claude's and Codex's do. Antigravity meters its Gemini models apart
  * from its third-party ones and picks a Gemini model when none is set, so a model named `gemini-…`,
  * or none, is `gemini`, and any other `3p`. The keys are the stems of agy's own bucket ids
- * (`gemini-5h`, `3p-weekly`).
+ * (`gemini-5h`, `3p-weekly`). Grok Build's are `grokPool`'s.
  */
 export function quotaPool(cli: CliKind | null, model: string | null | undefined): string | null {
+  if (cli === "grok") {
+    return grokPool(model);
+  }
   if (cli !== "antigravity") {
     return null;
   }

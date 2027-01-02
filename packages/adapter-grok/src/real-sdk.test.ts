@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
-import { ResumeError, type TurnRequest } from "@stellaris/runner-core";
+import { ResumeError, TransientError, type TurnRequest } from "@stellaris/runner-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { GrokBackend, type GrokOptions } from "./backend.js";
 import { startStubBoard, type StubBoard } from "./testing/board.js";
@@ -36,6 +36,8 @@ let asked: string[];
 let keysUsed: (string | undefined)[];
 /** How many times the service listed its models. */
 let listings: number;
+/** What the service answers a question about the account with, in place of what was asked. */
+let accountStatus: number | undefined;
 
 beforeEach(async () => {
   board = await startStubBoard("turn-token");
@@ -45,6 +47,7 @@ beforeEach(async () => {
   asked = [];
   keysUsed = [];
   listings = 0;
+  accountStatus = undefined;
   const models = JSON.stringify({ items: await recordedModels() });
   let run: ServerResponse | undefined;
   service = createServer((request, response) => {
@@ -58,6 +61,8 @@ beforeEach(async () => {
         keysUsed.push(request.headers.authorization);
       }
       answer(200, "application/json", JSON.stringify({ accessToken: "a", refreshToken: "b" }));
+    } else if (accountStatus !== undefined && request.url?.startsWith("/v1/") === true) {
+      answer(accountStatus, "application/json", "{}");
     } else if (request.url === "/v1/models") {
       listings += 1;
       answer(200, "application/json", models);
@@ -346,6 +351,32 @@ it("sends another company's model with the smaller context the service listed fo
   // One read for both sessions.
   expect(listings).toBe(1);
 });
+
+it.each([
+  [400, "HTTP 400: [unknown] {}", false],
+  [402, "HTTP 402: [unknown] {}", false],
+  [403, "HTTP 403: [unknown] {}", false],
+  [404, "HTTP 404: [unknown] {}", false],
+  [408, "HTTP 408: [unknown] {}", true],
+  [429, "HTTP 429: {}", true],
+  [503, "HTTP 503: [unknown] {}", true],
+])(
+  "says that the service answered the model list with %i, and tries again only what passes",
+  async (status, words, passes) => {
+    refusal = SPENT;
+    await signedIn(place.dir, "account-key");
+    await backend.runTurn(await place.request());
+    accountStatus = status;
+    backend = new GrokBackend(options);
+    const error: unknown = await backend
+      .runTurn(await place.request({ newSession: false }))
+      .catch((thrown: unknown) => thrown);
+    expect(error).toMatchObject({ message: words });
+    expect(error instanceof TransientError).toBe(passes);
+    expect(error).not.toBeInstanceOf(ResumeError);
+    await expect(backend.checkSetup()).rejects.toThrow(words);
+  },
+);
 
 it("signs in with a link, keeps the key in the account's own folder, and runs with it", async () => {
   refusal = SPENT;

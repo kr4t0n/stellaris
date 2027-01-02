@@ -72,8 +72,9 @@ const TRANSIENT_CODES = new Set([
 
 /**
  * An HTTP status that refuses the request itself, any 4xx but a timeout's and a rate limit's. The
- * SDK gives most of them the code of an answer it can't read, `unknown` or `internal`, and the
- * status only in the words: "HTTP 402", "API key exchange failed with status 403".
+ * SDK gives most of them the code of an answer it can't read, `unknown` or `internal`, so the
+ * words tell, its own or those `child.ts` puts before them: "HTTP 402", "API key exchange failed
+ * with status 403", "HTTP 403: [unknown] {}".
  */
 const REFUSED_STATUS = /\b(?:HTTP|status) 4(?!08|29)\d\d\b/;
 
@@ -110,11 +111,13 @@ const MACHINE_CODES = new Set([5, 6, 7, 8, 10, 13, 14]);
 
 /**
  * Whether the SDK refused a saved session for a reason of its own, as a store that has lost what it
- * kept. A sign-in, a limit, the service out of reach, or the machine says nothing of the session.
+ * kept. A sign-in, a limit, the service out of reach or refusing the request, or the machine says
+ * nothing of the session.
  */
 export function refusesSession(failure: SdkFailure): boolean {
   return (
     kindOf(failure) === "other" &&
+    !REFUSED_STATUS.test(failure.message) &&
     (failure.sqlite === undefined || !MACHINE_CODES.has(failure.sqlite))
   );
 }

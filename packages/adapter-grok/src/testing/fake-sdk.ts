@@ -40,6 +40,8 @@ export interface Script {
 export interface Failure {
   readonly name?: string;
   readonly code?: string;
+  /** The HTTP status of the service's answer, which the words leave out. */
+  readonly status?: number;
   readonly msg: string;
   /** SQLite's result code, which an error of its own has and the SDK's holds as its cause. */
   readonly errcode?: number;
@@ -89,7 +91,12 @@ function thrown(failure: Failure): Error {
   if (failure.errcode !== undefined) {
     error.cause = Object.assign(new Error(failure.msg), { errcode: failure.errcode });
   }
-  return Object.assign(error, failure.code === undefined ? {} : { code: failure.code });
+  const { code, status } = failure;
+  return Object.assign(
+    error,
+    code === undefined ? {} : { code },
+    status === undefined ? {} : { status },
+  );
 }
 
 function next(): Line | undefined {

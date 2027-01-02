@@ -526,6 +526,10 @@ describe("a session", () => {
     const locked = await resume({ code: "ERR_SQLITE_ERROR", msg: "locked", errcode: 5 });
     expect(locked).not.toBeInstanceOf(ResumeError);
     expect(locked).toMatchObject({ message: "locked" });
+    const refused = await resume({ code: "unknown", status: 403, msg: "[unknown] {}" });
+    expect(refused).not.toBeInstanceOf(ResumeError);
+    expect(refused).not.toBeInstanceOf(TransientError);
+    expect(refused).toMatchObject({ message: "HTTP 403: [unknown] {}" });
   });
 
   /** A turn whose session opens and whose prompt the SDK refuses. */

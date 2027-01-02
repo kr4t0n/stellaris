@@ -61,6 +61,14 @@ export async function recordedModels(): Promise<{ readonly id: string }[]> {
   return JSON.parse(await readFile(path.join(FIXTURES, "models-recorded.json"), "utf8"));
 }
 
+/**
+ * The names the SDK's sub-agent tool offered a model on 2027-01-02, as that model wrote them out,
+ * under the listed model each is of. Left out is `inherit`, and 15 listed models have no name there.
+ */
+export async function recordedSubagentNames(): Promise<Record<string, readonly string[]>> {
+  return JSON.parse(await readFile(path.join(FIXTURES, "subagent-names-recorded.json"), "utf8"));
+}
+
 /** A prompt that ran and ended with this message. */
 export function says(result: string, more: Record<string, unknown> = {}): Line[] {
   return [

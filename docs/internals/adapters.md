@@ -232,7 +232,7 @@ Claude Code has no call that waits on a sub-agent, whose end it reports by itsel
 
 `packages/adapter-grok` drives Grok Build, the product Cursor became, through Cursor's TypeScript SDK, `@cursor/sdk` 1.7.0. A runner builds it only where `STELLARIS_CLIS` names `grok`: unset, it names the other three.
 
-**Eleven turns have run on a real sign-in through a runner**, on 2026-12-31, against a board of their own, with SDK 1.7.0 on `grok-4.7` at low effort and on `composer-2.5`. The sections below call them the live turns. By the service's record they drew 95 cents of the plan, and after the first, the plan's own usage page had gone up by 7 cents, where its record said 6.5. No live turn has met a usage limit, run on an account with another plan, or made a commit on Composer.
+**Fourteen turns have run on a real sign-in through a runner**, against a board of their own, with SDK 1.7.0: eleven on 2026-12-31, on `grok-4.7` at low effort and on `composer-2.5`, and three in one session on 2027-01-02, on `gemini-4-neon` at low effort. The sections below call them the live turns. By the service's record the eleven drew 95 cents of the plan and the three 34 cents, and after the first of the eleven, the plan's own usage page had gone up by 7 cents, where its record said 6.5. No live turn has met a usage limit, made a commit on Composer or Gemini, or run on any other model.
 
 `KEEPS_FIRST_INSTRUCTIONS` is true for it, which holds only while a session's instructions come in the same rules files. So its adapter keeps their paths for a session's whole life. This was seen on 2026-12-30, with `@cursor/sdk` 1.7.0 on `grok-4.7`, in two sessions whose rules file named a code word, from the word the model answered, not from the request the SDK sent:
 
@@ -311,7 +311,7 @@ A board call shows as a call of the SDK's `mcp` tool, the server and the tool in
 
 ### A turn ends with the status object, by schema where the model takes one
 
-On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. On every other model the prompt asks for the object in words (`takesOutputSchema`). Composer refuses a prompt that has a schema, before any model call, and by the SDK's own types so does every model but Claude, GPT, and Grok ones, so Gemini too; GPT models could take one, which no live turn has tried. Either way a turn that ended without a valid object is asked once more. Every live turn that ran to its end, on Grok and on Composer, ended with a valid one.
+On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. On every other model the prompt asks for the object in words (`takesOutputSchema`). Composer and Gemini 4 Neon refuse a prompt that has a schema, before any model call, each with the words "Use a Claude, GPT or Grok model". So Claude's and GPT models could take one, which no live turn has tried. Either way a turn that ended without a valid object is asked once more. Every live turn that ran to its end, on Grok, Composer, and Gemini, ended with a valid one.
 
 ### A steer is taken at once and shown once the model has it
 
@@ -319,7 +319,7 @@ On the Grok models each prompt carries the status schema (`outputSchema`), and t
 
 ### Every model the account lists is offered, each with the settings listed for it
 
-The SDK lists the models an account may use (`Cursor.models.list`), 45 for one account on 2026-12-30, and the adapter offers them all, in the service's order. Only the default, `grok-4.7`, and the four models any sub-agent may run on are named in our code, so a new model needs no release. Live turns have run on Grok and Composer models alone: whether a session takes every other model the list names, and how those behave, is not measured.
+The SDK lists the models an account may use (`Cursor.models.list`), 45 for one account on 2026-12-30 and the same 45 on 2027-01-02, and the adapter offers them all, in the service's order. Only the default, `grok-4.7`, and the four models any sub-agent may run on are named in our code, so a new model needs no release. The SDK checks a model's id before it opens a session, and on 2027-01-02 that check named the same 45. Live turns have run on three of them, `grok-4.7`, `composer-2.5`, and `gemini-4-neon`: how the others behave is not measured.
 
 What a prompt sends with its model comes from the list too (`modelChoice`), as the models differ. The setting for an effort is `reasoning` on 22 of the 45, `reasoning_effort` on 10, and `effort` on 3, and 10 models take none. Left unset, 22 run with a context of 1M, and all five Grok and Composer models as their fast variant. So every prompt sends:
 
@@ -337,7 +337,7 @@ By Cursor's [pricing page](https://docs.grok.com/build/agents-window/models-and-
 
 The model names the model of a sub-agent it starts, and may name any the account has, so a citizen on `grok-4.7` could run up use on a model nobody chose for it. Hence the rule: a sub-agent runs on the turn's own model, which the user chose, or on one of those four. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-shares-the-accounts-sign-in) now, and it writes no hook there yet. So the rules file states the rule, and a turn whose own call starts a sub-agent on any other model is cancelled and fails, saying which.
 
-The tool that starts a sub-agent has names of its own for the models: `composer-2.5`, and the Grok ones with an effort, such as `grok-4.7-low`, `cursor-grok-4.6-low`, and `cursor-grok-4.5-high`. It refuses a plain `grok-4.5`. So the rules file says to use the tool's names, and `offersSubagent` reads them: a name means the longest listed id it begins with, so `gpt-5.4-mini-high` is not GPT-5.4. What the tool calls another company's models is not measured. A name that begins with no listed id stops the turn, so a citizen on such a model may have to name none, which is taken to mean the turn's own.
+The tool that starts a sub-agent has names of its own for the models, most with an effort: `composer-2.5`, `grok-4.7-low`, `cursor-grok-4.5-high`, `gemini-4-neon-low`. It refuses a plain `grok-4.5`. So the rules file says to use the tool's names, and `offersSubagent` reads them: a name means the longest listed id it begins with, so `gpt-5.4-mini-high` is not GPT-5.4. A name that begins with no listed id stops the turn. On 2027-01-02 a live turn on Gemini wrote out the names its tool had: `inherit`, which the tool says to use unless the user asked for another model, and 130 more, each of which the rule reads as the one model it names (`models.test.ts`). That turn then ran a sub-agent as `gemini-4-neon-low`, its own model. The names cover 30 of the 45 models. A citizen on one of the other 15, such as `gemini-4-carbon`, has `inherit` or no name at all for its own model, and both are taken to mean that.
 
 The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. On live turns the service ran such a one on its file's model and named that model in the call, where the adapter sees it, unless the turn's own model had named another, which then won. So one whose file names another company's model should stop the turn, unless it is the turn's own, which no live turn has tried.
 
@@ -356,7 +356,7 @@ The two count input differently: a run's `inputTokens` holds the cached tokens, 
 The record can lag. The adapter reads it again for up to 5 s, until it holds at least what the turn's own prompts reported, and otherwise counts those, so that the next turn counts what was missing. On live turns the record held a request some 1.5 s after its answer. Two things still come too late for a turn's count, and count in the session's next turn, or in none after its last:
 
 - **A request the SDK makes for itself**, one a turn, of some 8,000 to 11,000 tokens and about 0.3 cents, when it comes after the turn's end.
-- **The last requests of a turn that started a sub-agent.** The sub-agent's tokens make the record look complete before they are in it. The three live turns that had one recorded 1.2 to 1.7 cents less than the 6.5 to 21.1 they drew.
+- **The last requests of a turn that started a sub-agent.** The sub-agent's tokens make the record look complete before they are in it. The three live turns on Grok and Composer that had one recorded 1.2 to 1.7 cents less than the 6.5 to 21.1 they drew; the one on Gemini recorded all of its 17.7.
 
 `contextTokens` is the input of the last request the session's own thread made.
 

@@ -110,9 +110,10 @@ export class AccountModels {
 
 /**
  * Whether a sub-agent may run on the model its call names: the turn's own, or an included one. The
- * tool that starts one lists them by names of its own, with an effort, such as `grok-4.7-low` and
- * `cursor-grok-4.5-high`, and takes `grok-4.5` from no call. Of the listed models a name may begin
- * with, the longest is meant: `gpt-5.4-mini-high` is GPT-5.4 Mini, not GPT-5.4.
+ * tool that starts one lists them by names of its own, most with an effort, such as
+ * `gemini-4-neon-low` and `cursor-grok-4.5-high`, and takes `grok-4.5` from no call. Of the listed
+ * models a name may begin with, the longest is meant: `gpt-5.4-mini-high` is GPT-5.4 Mini, not
+ * GPT-5.4.
  */
 export function offersSubagent(
   model: string | undefined,
@@ -130,8 +131,9 @@ export function offersSubagent(
 }
 
 /**
- * Whether the model is given a schema for its last message. Composer refuses the prompt that has
- * one, and by the SDK's types so does every model but Claude's, GPT, and Grok; only Grok has run.
+ * Whether the model is given a schema for its last message. Composer and Gemini 4 Neon refuse the
+ * prompt that has one. By the refusal's own words Claude's and GPT models take one, which has not
+ * been run.
  */
 export function takesOutputSchema(model: string): boolean {
   return model.startsWith("grok-");

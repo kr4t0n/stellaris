@@ -311,27 +311,41 @@ A board call shows as a call of the SDK's `mcp` tool, the server and the tool in
 
 ### A turn ends with the status object, by schema where the model takes one
 
-On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. Composer refuses a prompt that has one, before any model call, so there the prompt asks for the object in words. Either way a turn that ended without a valid one is asked once more. Every live turn that ran to its end, on both models, ended with a valid one.
+On the Grok models each prompt carries the status schema (`outputSchema`), and the SDK checks the last message against it. On every other model the prompt asks for the object in words (`takesOutputSchema`). Composer refuses a prompt that has a schema, before any model call, and by the SDK's own types so does every model but Claude, GPT, and Grok ones, so Gemini too; GPT models could take one, which no live turn has tried. Either way a turn that ended without a valid object is asked once more. Every live turn that ran to its end, on Grok and on Composer, ended with a valid one.
 
 ### A steer is taken at once and shown once the model has it
 
 `run.steer` settles only when the model has the text, which can be after the request that is running and outlast the board's wait for an answer. A command that is running need not hold it: on a live turn on Composer the SDK moved the command to the background, and the model had the text 0.2 s after it was posted. So the adapter takes a steer at once and emits `steered` when the SDK says it was delivered; one the prompt ended without shows no step, and its posts stay unread for the next turn. A stop cancels the run, and kills the process if the turn has not ended within 15 s. A live turn on Composer, stopped while a command ran, ended within 1 s with the command gone, and the session's next turn carried on from it in a new process.
 
-### Four models are offered, and a sub-agent on any other stops the turn
+### Every model the account lists is offered, each with the settings listed for it
 
-The SDK lists every model the account may use, 45 in the runs. The adapter offers `grok-4.7`, `grok-4.6`, `grok-4.5`, and `composer-2.5`, and refuses a turn on any other. By Cursor's pricing page, read on 2026-12-30, those four are in every paid plan's included use, and other companies' models, which most of the rest are, always cost extra on the X Subscription. Every prompt sets `fast` off and, on `grok-4.7`, the 256k context, since the service's defaults are the other way.
+The SDK lists the models an account may use (`Cursor.models.list`), 45 for one account on 2026-12-30, and the adapter offers them all, in the service's order. Only the default, `grok-4.7`, and the four models any sub-agent may run on are named in our code, so a new model needs no release. Live turns have run on Grok and Composer models alone: whether a session takes every other model the list names, and how those behave, is not measured.
 
-The model names the model of a sub-agent it starts, and may name any the account has. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-shares-the-accounts-sign-in) now, and it writes no hook there yet. So the rules file names the four, and a turn whose own call starts a sub-agent on any other is cancelled and fails, saying which.
+What a prompt sends with its model comes from the list too (`modelChoice`), as the models differ. The setting for an effort is `reasoning` on 22 of the 45, `reasoning_effort` on 10, and `effort` on 3, and 10 models take none. Left unset, 22 run with a context of 1M, and all five Grok and Composer models as their fast variant. So every prompt sends:
 
-The tool that starts a sub-agent has names of its own for the models: `composer-2.5`, and the Grok ones with an effort, such as `grok-4.7-low`, `cursor-grok-4.6-low`, and `cursor-grok-4.5-high`. It refuses a plain `grok-4.5`. So the rules file says to use the tool's names, and `offersSubagent` reads them.
+- **The smallest context the model lists**, where it lists any: 256k for `grok-4.7`, which runs at 500k unset, 300k for Gemini 4 Neon, and 272k for 13 GPT models.
+- **`fast` off**, where the model has it.
+- **The citizen's effort**, when it has one, under the model's own name for it. A citizen with an effort on a model that takes none fails its turn, as does one on a model the account no longer lists.
 
-The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. On live turns the service ran such a one on its file's model and named that model in the call, where the adapter sees it, unless the turn's own model had named another, which then won. So one whose file names another company's model should stop the turn, which no live turn has tried.
+Two of the models are both called "Auto": `default`, and `auto-smart`, which also has an `optimize_for` that no prompt sets. The picker shows each model's id beside its name, which tells them apart.
+
+A session reads the list as it opens. The adapter keeps it for an hour for the sessions after it, and reads it again when a citizen's model isn't in it, since Cursor [limits an account](https://forum.cursor.com/t/173940/9) to 30 such reads a minute, and the SDK makes one of its own for each session it opens in a new process. Past that limit, a session doesn't open and its turn is `transient`. The list needs a sign-in, so without one a turn fails as its session opens.
+
+### A sub-agent runs on its turn's own model or an included one, or the turn stops
+
+By Cursor's [pricing page](https://docs.grok.com/build/agents-window/models-and-pricing), read on 2027-01-02, the included usage of every paid plan of the X Subscription covers `grok-4.7`, `grok-4.6`, `grok-4.5`, and `composer-2.5`, and other companies' models are paid for from the first request. The [older Cursor plans](https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans) differ: Pro, Pro+, Ultra, and Teams have a second monthly pool, Other Models, which a request to another company's model draws from, a sub-agent's included, even where the turn's own model is a Grok one. The board can't tell which plan an account has.
+
+The model names the model of a sub-agent it starts, and may name any the account has, so a citizen on `grok-4.7` could run up use on a model nobody chose for it. Hence the rule: a sub-agent runs on the turn's own model, which the user chose, or on one of those four. The SDK has no option that limits them. Its `subagentStart` hook can refuse one by model, but hooks load from the workspace, the SDK's home folder, or the machine's own configuration, and one in the session's rules folder didn't run. The home folder is [the adapter's own](#the-sdk-has-a-home-folder-of-its-own-which-shares-the-accounts-sign-in) now, and it writes no hook there yet. So the rules file states the rule, and a turn whose own call starts a sub-agent on any other model is cancelled and fails, saying which.
+
+The tool that starts a sub-agent has names of its own for the models: `composer-2.5`, and the Grok ones with an effort, such as `grok-4.7-low`, `cursor-grok-4.6-low`, and `cursor-grok-4.5-high`. It refuses a plain `grok-4.5`. So the rules file says to use the tool's names, and `offersSubagent` reads them: a name means the longest listed id it begins with, so `gpt-5.4-mini-high` is not GPT-5.4. What the tool calls another company's models is not measured. A name that begins with no listed id stops the turn, so a citizen on such a model may have to name none, which is taken to mean the turn's own.
+
+The SDK also offers the sub-agents of the project's `.cursor/agents` and `.claude/agents`, and tells the service the `model` each file sets, `sonnet` or `gpt-5.9` alike. On live turns the service ran such a one on its file's model and named that model in the call, where the adapter sees it, unless the turn's own model had named another, which then won. So one whose file names another company's model should stop the turn, unless it is the turn's own, which no live turn has tried.
 
 What that leaves:
 
 - **Its first request may have been sent by then**, and charged.
 - **A sub-agent that a sub-agent starts is not seen.**
-- **A sub-agent may run on a model's fast variant**, since `fast` is a setting of the prompt's model alone. One whose file said `grok-4.5` ran as `cursor-grok-4.5-high-fast`, and drew 8.2 cents for its 31,560 tokens.
+- **A sub-agent may run on a model's fast variant**, since `fast` is a setting of the prompt's model alone. One whose file said `grok-4.5` ran as `cursor-grok-4.5-high-fast`, and drew 8.2 cents for its 31,560 tokens. The context is such a setting too, so a sub-agent may also run with a larger one than its turn, which is not measured.
 
 ### A turn's use comes from the service's record, which counts sub-agents
 
@@ -348,13 +362,19 @@ The record can lag. The adapter reads it again for up to 5 s, until it holds at 
 
 ### A plan used up holds the turns that wait, and a service that is away brings them back
 
-`failures.ts` sorts a failure by the SDK's code. A usage limit, or a spending limit the account set, ends the turn as `usage limit reached: …` with a quota that is limited and has no reset, since the SDK gives none, so the board lets one turn try each half hour ([the hold](runners.md#a-limited-clis-turns-wait-on-its-runner-until-the-limit-lifts)). So does a code that asks for a paid plan, as the SDK answers those too with a call to upgrade. Requests too close together, and a service or a model's provider that is away, are `transient`: so are a stream cut each time the SDK tries it (`aborted`, after some 400 s), one that goes silent (`canceled`, after some 250 s), and an answer with no code of its own, as an HTTP 500 or 408 (`unknown`). Any other 4xx but a 429 is not, though the SDK gives most of them the same code, or `internal`: the status is in the words (`HTTP 402`, `API key exchange failed with status 403`), and the turn fails.
+`failures.ts` sorts a failure by the SDK's code. A usage limit, or a spending limit the account set, ends the turn as `usage limit reached: …` with a quota whose pool of models is limited and has no reset, since the SDK gives none, so the board lets one turn try each half hour ([the hold](runners.md#a-limited-clis-turns-wait-on-its-runner-until-the-limit-lifts)). So does a code that asks for a paid plan, as the SDK answers those too with a call to upgrade. Requests too close together, and a service or a model's provider that is away, are `transient`: so are a stream cut each time the SDK tries it (`aborted`, after some 400 s), one that goes silent (`canceled`, after some 250 s), and an answer with no code of its own, as an HTTP 500 or 408 (`unknown`). Any other 4xx but a 429 is not, though the SDK gives most of them the same code, or `internal`: the status is in the words (`HTTP 402`, `API key exchange failed with status 403`), and the turn fails.
+
+The SDK doesn't say which models a limit covers, so the adapter names the pool of the turn's model (`grokPool` in `shared`), and only citizens in that pool wait:
+
+- **`grok`**: the models named `grok-…` and `composer-…`, and a citizen with none set.
+- **`3p`**: every other company's, which are paid for apart from Cursor's own, or from a pool of their own on an older plan.
+- **`auto`**: the two Auto models. Whether their use counts as Cursor's own or as another company's depends on the plan and on the model that answers, so their limit says nothing of the other pools', nor theirs of it.
+
+A limit that covers the whole account, as a spending limit may, is met once by each pool.
 
 `RATE_LIMITED` is `transient` too, unless its words tell of a plan used up. It is in the SDK's group for an upgrade, but it is also a limit of minutes, which the SDK waits out when the service says for how long, up to five minutes in all. Past that, the adapter gets the code and the words, not the wait.
 
-No live run has met a limit. `real-sdk.test.ts` has the real SDK refused by a local server in the service's own form, and `failures.test.ts` sorts the refusals that Cursor's docs and its forum quote. One of them stays unclear: a bare `resource_exhausted` was [a plan used up](https://forum.cursor.com/t/164248/12) in one of Cursor's answers and [a model at capacity](https://forum.cursor.com/t/173940/9) in another. The SDK itself goes on trying it, so it is `transient`: a plan used up that comes that way is tried again three times and then at each heartbeat, and doesn't hold the CLI.
-
-Cursor also [limits an account](https://forum.cursor.com/t/173940/9) to 30 reads of its model list a minute, and creating a session in a new process makes one. Past that, a session doesn't open and its turn is `transient` too.
+No live run has met a limit. `real-sdk.test.ts` has the real SDK refused by a local server in the service's own form, and `failures.test.ts` sorts the refusals that Cursor's docs and its forum quote. One of them stays unclear: a bare `resource_exhausted` was [a plan used up](https://forum.cursor.com/t/164248/12) in one of Cursor's answers and [a model at capacity](https://forum.cursor.com/t/173940/9) in another. The SDK itself goes on trying it, so it is `transient`: a plan used up that comes that way is tried again three times and then at each heartbeat, and holds nothing. What Cursor answers once the credit for other companies' models runs out is not measured.
 
 A key the service refuses reads `Not logged in to Grok Build: …`, and `checkSetup` finds it by asking the service who the key is, which calls no model.
 

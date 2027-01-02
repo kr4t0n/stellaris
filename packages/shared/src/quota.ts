@@ -142,8 +142,9 @@ export const ANTIGRAVITY_POOLS = { gemini: "gemini", thirdParty: "3p" } as const
 
 /**
  * Grok Build's pools: Cursor's own models, Grok and Composer, which its plans include, every other
- * company's, which are paid for apart, and Auto, whose use counts as either by the plan and by the
- * model that answers, so its limit says nothing of theirs.
+ * company's, which its plans count apart or leave out, and Auto, whose use counts as either by the
+ * plan and by the model that answers, so its limit says nothing of theirs. An account may yet have
+ * one pool for them all, which nothing the SDK says tells, and then each of these meets its limit.
  */
 export type GrokPool = "grok" | "3p" | "auto";
 
